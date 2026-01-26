@@ -13,11 +13,11 @@ export default function Home() {
   </div>
   
   <div className="flex space-x-6">
-    <a href="/" className="text-gray-700 hover:text-blue-600 font-medium">Home</a>
-    <a href="/dashboard" className="text-gray-700 hover:text-blue-600 font-medium">Dashboard</a>
-    <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
-    <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">About</a>
-  </div>
+  <a href="/" className="text-gray-700 hover:text-blue-600 font-medium">Home</a>
+  <a href="/dashboard" className="text-gray-700 hover:text-blue-600 font-medium">Dashboard</a>
+  <a href="/chat" className="text-gray-700 hover:text-blue-600 font-medium">AI Chat</a>
+  <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
+</div>
   
   <a href="/dashboard" className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition">
     Enter Dashboard

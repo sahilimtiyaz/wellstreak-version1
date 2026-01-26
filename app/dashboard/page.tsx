@@ -142,19 +142,27 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center space-x-6">
-            <button className="flex items-center space-x-2 px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">
-              <Globe className="w-4 h-4" />
-              <span>Global</span>
-            </button>
-            <button 
-              onClick={fetchDashboardData}
-              className="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-medium hover:shadow-lg"
-            >
-              Refresh Data
-            </button>
-          </div>
+  <button className="flex items-center space-x-2 px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">
+    <Globe className="w-4 h-4" />
+    <span>Global</span>
+  </button>
+  <a 
+    href="/chat"
+    className="flex items-center space-x-2 px-4 py-2 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg hover:shadow-lg"
+  >
+    <span>💬 Chat with AI</span>
+  </a>
+  <button 
+    onClick={fetchDashboardData}
+    className="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-medium hover:shadow-lg"
+  >
+    Refresh Data
+  </button>
+</div>
         </div>
       </nav>
+
+    
 
       {/* Main Dashboard */}
       <main className="max-w-7xl mx-auto p-6">
