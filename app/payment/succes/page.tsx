@@ -9,9 +9,27 @@ export default function PaymentSuccess() {
         </div>
         
         <h1 className="text-4xl font-bold text-gray-900 mb-4">Payment Successful! 🎉</h1>
-        <p className="text-gray-600 mb-8">
+        <p className="text-gray-600 mb-6">
           Welcome to WellStreak AI Premium. Your AI workforce is being activated.
         </p>
+        
+        <div className="bg-blue-50 p-6 rounded-xl mb-8">
+          <h3 className="font-bold text-gray-900 mb-2">What happens next:</h3>
+          <ul className="text-left text-gray-700 space-y-2">
+            <li className="flex items-center">
+              <div className="w-2 h-2 bg-green-500 rounded-full mr-3"></div>
+              AI staff being deployed (2-5 minutes)
+            </li>
+            <li className="flex items-center">
+              <div className="w-2 h-2 bg-green-500 rounded-full mr-3"></div>
+              Welcome email sent with credentials
+            </li>
+            <li className="flex items-center">
+              <div className="w-2 h-2 bg-green-500 rounded-full mr-3"></div>
+              Access to dashboard activated
+            </li>
+          </ul>
+        </div>
         
         <div className="space-y-4">
           <a 
@@ -21,10 +39,10 @@ export default function PaymentSuccess() {
             Go to Dashboard
           </a>
           <a 
-            href="/pricing" 
+            href="/" 
             className="block w-full py-4 border-2 border-gray-300 text-gray-700 rounded-xl font-bold text-lg hover:bg-gray-50 transition"
           >
-            Upgrade Plan
+            Back to Home
           </a>
         </div>
         
