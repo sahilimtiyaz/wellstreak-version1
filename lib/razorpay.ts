@@ -7,6 +7,6 @@ export const razorpay = new Razorpay({
 
 // Test credentials (remove in production)
 export const testRazorpay = new Razorpay({
-  key_id: 'rzp_test_xxxxxxxxxxxx',
-  key_secret: 'xxxxxxxxxxxxxxxxxxxx'
+  key_id: 'rzp_test_S8VYHnll16v413',
+  key_secret: '12gSh7x0XmawQjCiNNFtRG06'
 });
