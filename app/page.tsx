@@ -9,14 +9,14 @@ export default function Home() {
           <div className="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
             <span className="text-white font-bold text-xl">⚡</span>
           </div>
-          <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
+         
           <span className="text-2xl font-bold text-gray-900">WellStreak</span>
         </div>
         
         <div className="flex space-x-6">
           <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">Home</a>
           <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">Features</a>
-          <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
+           <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
           <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">About</a>
         </div>
         
