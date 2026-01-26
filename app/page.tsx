@@ -40,9 +40,9 @@ export default function Home() {
           <button className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold text-lg hover:shadow-xl transition shadow-lg">
             Start Free Trial
           </button>
-          <button className="px-8 py-4 border-2 border-gray-300 text-gray-700 rounded-xl font-bold text-lg hover:bg-gray-50 transition">
-            Watch Demo
-          </button>
+          <a href="/dashboard" className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold text-lg hover:shadow-xl transition shadow-lg inline-block text-center">
+  Enter Dashboard
+</a>
         </div>
 
         {/* Logo Showcase */}
