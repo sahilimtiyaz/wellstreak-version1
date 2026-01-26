@@ -1,13 +1,48 @@
+// Server Component - Add this at the very top
+import { supabase } from '@/lib/supabase';
+
+async function getAIData() {
+  const { data: aiStaff, error } = await supabase
+    .from('ai_staff')
+    .select('*')
+    .order('messages_today', { ascending: false });
+  
+  if (error) {
+    console.error(error);
+    return [];
+  }
+  
+  return aiStaff || [];
+}
+
+async function getSecurityLogs() {
+  const { data: logs, error } = await supabase
+    .from('security_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(5);
+  
+  if (error) {
+    console.error(error);
+    return [];
+  }
+  
+  return logs || [];
+}
 "use client";
 
-import { Shield, Users, BarChart, Activity, Lock, Globe } from "lucide-react";
-import { useState } from "react";
-
-export default function Dashboard() {
-  const [securityScore] = useState(98);
-  const [activeStaff] = useState(24);
-  const [revenue] = useState("$42.8K");
-  const [systemHealth] = useState(100);
+export default async function Dashboard() {
+  const aiStaff = await getAIData();
+  const securityLogs = await getSecurityLogs();
+  
+  // Calculate stats
+  const activeStaff = aiStaff.length;
+  const totalMessages = aiStaff.reduce((sum, staff) => sum + (staff.messages_today || 0), 0);
+  const securityScore = 98; // Can calculate from logs
+  const systemHealth = 100;
+  
+  // Rest of your component code...
+}
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50">
@@ -87,22 +122,26 @@ export default function Dashboard() {
         </div>
 
         {/* AI Staff Management */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
-          <h2 className="text-2xl font-bold mb-6">🤖 AI Workforce Management</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {["Sales AI", "Support AI", "HR AI", "Marketing AI", "Operations AI", "Custom AI"].map((role, index) => (
-              <div key={index} className="border rounded-xl p-4 hover:bg-gray-50 cursor-pointer">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-semibold">{role}</h3>
-                    <p className="text-sm text-gray-600">Active • 24/7</p>
-                  </div>
-                  <div className={`w-3 h-3 rounded-full ${index < 2 ? "bg-green-500" : "bg-yellow-500"}`}></div>
-                </div>
-              </div>
-            ))}
+        {/* AI Staff Management */}
+<div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
+  <h2 className="text-2xl font-bold mb-6">🤖 Live AI Workforce ({activeStaff} Active)</h2>
+  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {aiStaff.map((staff) => (
+      <div key={staff.id} className="border rounded-xl p-4 hover:bg-gray-50">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-semibold">{staff.name}</h3>
+            <p className="text-sm text-gray-600">{staff.role}</p>
+            <p className="text-xs text-blue-600 mt-1">
+              {staff.messages_today} messages today
+            </p>
           </div>
+          <div className={`w-3 h-3 rounded-full ${staff.status === 'active' ? 'bg-green-500' : 'bg-yellow-500'}`}></div>
         </div>
+      </div>
+    ))}
+  </div>
+</div>
 
         {/* Security Panel */}
         <div className="bg-gradient-to-r from-gray-900 to-black text-white rounded-2xl p-6">
