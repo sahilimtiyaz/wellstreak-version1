@@ -5,25 +5,24 @@ export default function Home() {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50">
       {/* Navigation */}
       <nav className="flex items-center justify-between p-6">
-        <div className="flex items-center space-x-2">
-          <div className="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
-            <span className="text-white font-bold text-xl">⚡</span>
-          </div>
-         
-          <span className="text-2xl font-bold text-gray-900">WellStreak</span>
-        </div>
-        
-        <div className="flex space-x-6">
-          <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">Home</a>
-          <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">Features</a>
-           <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
-          <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">About</a>
-        </div>
-        
-        <button className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition">
-          Get Started
-        </button>
-      </nav>
+  <div className="flex items-center space-x-2">
+    <div className="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
+      <span className="text-white font-bold text-xl">⚡</span>
+    </div>
+    <span className="text-2xl font-bold text-gray-900">WellStreak</span>
+  </div>
+  
+  <div className="flex space-x-6">
+    <a href="/" className="text-gray-700 hover:text-blue-600 font-medium">Home</a>
+    <a href="/dashboard" className="text-gray-700 hover:text-blue-600 font-medium">Dashboard</a>
+    <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
+    <a href="#" className="text-gray-700 hover:text-blue-600 font-medium">About</a>
+  </div>
+  
+  <a href="/dashboard" className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition">
+    Enter Dashboard
+  </a>
+</nav>
 
       {/* Hero Section */}
       <main className="max-w-6xl mx-auto px-6 py-20 text-center">

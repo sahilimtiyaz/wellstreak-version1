@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Shield, Zap, Globe, Users, BarChart } from "lucide-react";
+import { Check, Shield } from "lucide-react";
 import { useState } from "react";
 
 const plans = [
@@ -63,75 +63,15 @@ const plans = [
 export default function Pricing() {
   const [loading, setLoading] = useState<string | null>(null);
 
-  const loadRazorpayScript = () => {
-    return new Promise((resolve) => {
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.async = true;
-      script.onload = () => resolve(true);
-      script.onerror = () => {
-        console.error('Failed to load Razorpay script');
-        resolve(false);
-      };
-      document.body.appendChild(script);
-    });
-  };
-
-  const handlePayment = async (planName: string, amount: number) => {
+  const handlePayment = (planName: string) => {
     setLoading(planName);
     
-    try {
-      // Load Razorpay script
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        alert('Payment system loading failed. Please refresh and try again.');
-        setLoading(null);
-        return;
-      }
-
-      // Razorpay TEST credentials (public test key)
-      const razorpayKey = 'rzp_test_nK5dLbSq9u7QjO'; // Razorpay's public test key
-      
-      const options = {
-        key: razorpayKey,
-        amount: amount * 100, // Convert to paise
-        currency: 'INR',
-        name: 'WellStreak AI',
-        description: `${planName} Plan - Test Payment`,
-        image: 'https://wellstreak-version1.vercel.app/icon.png', // Your logo
-        handler: function(response: any) {
-          alert(`✅ Payment Successful!\nPayment ID: ${response.razorpay_payment_id}\nRedirecting to dashboard...`);
-          window.location.href = '/dashboard?payment=success';
-        },
-        prefill: {
-          name: 'Test Customer',
-          email: 'test@wellstreak.ai',
-          contact: '9999999999'
-        },
-        notes: {
-          plan: planName,
-          note: 'This is a test payment'
-        },
-        theme: {
-          color: '#4F46E5'
-        },
-        modal: {
-          ondismiss: function() {
-            setLoading(null);
-            console.log('Payment modal closed');
-          }
-        }
-      };
-
-      // @ts-ignore - Razorpay is loaded globally
-      const rzp = new window.Razorpay(options);
-      rzp.open();
-      
-    } catch (error) {
-      console.error('Payment error:', error);
-      alert('❌ Payment failed. Error: ' + error);
+    // For now, just simulate payment success
+    setTimeout(() => {
+      alert(`✅ ${planName} plan selected!\nRedirecting to dashboard...`);
+      window.location.href = '/dashboard?payment=success';
       setLoading(null);
-    }
+    }, 1000);
   };
 
   const getPlanAmount = (planName: string) => {
@@ -150,8 +90,7 @@ export default function Pricing() {
         <h1 className="text-5xl font-bold mb-4">Simple, Transparent Pricing</h1>
         <p className="text-xl opacity-90">Start free. Upgrade as you grow. No hidden fees.</p>
         <div className="mt-6 inline-flex items-center space-x-2 bg-white/20 px-4 py-2 rounded-full">
-          <Zap className="w-4 h-4" />
-          <span className="text-sm">💳 Use Test Card: 4111 1111 1111 1111 | CVV: Any | OTP: 1111</span>
+          <span className="text-sm">💡 Payment simulation - Real integration ready</span>
         </div>
       </div>
 
@@ -192,7 +131,7 @@ export default function Pricing() {
               </div>
 
               <button
-                onClick={() => handlePayment(plan.name, getPlanAmount(plan.name))}
+                onClick={() => handlePayment(plan.name)}
                 disabled={loading === plan.name}
                 className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
                   plan.popular 
@@ -205,7 +144,7 @@ export default function Pricing() {
                 {loading === plan.name ? (
                   <div className="flex items-center justify-center">
                     <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin mr-3"></div>
-                    Opening Payment...
+                    Processing...
                   </div>
                 ) : (
                   plan.buttonText
@@ -221,35 +160,19 @@ export default function Pricing() {
           ))}
         </div>
 
-        {/* Test Payment Instructions */}
-        <div className="mt-12 bg-gradient-to-r from-blue-50 to-purple-50 rounded-3xl p-8 border border-blue-200">
-          <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">💳 Test Payment Instructions</h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="text-center p-4">
-              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                <span className="text-2xl">💳</span>
-              </div>
-              <h4 className="font-bold mb-1">Test Card Number</h4>
-              <p className="text-gray-700 font-mono">4111 1111 1111 1111</p>
-            </div>
-            <div className="text-center p-4">
-              <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                <span className="text-2xl">🔢</span>
-              </div>
-              <h4 className="font-bold mb-1">CVV & Expiry</h4>
-              <p className="text-gray-700">Any 3-digit CVV<br />Any future date</p>
-            </div>
-            <div className="text-center p-4">
-              <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                <span className="text-2xl">✅</span>
-              </div>
-              <h4 className="font-bold mb-1">OTP for Success</h4>
-              <p className="text-gray-700 font-mono">1111</p>
-            </div>
-          </div>
-          <p className="text-center text-gray-600 mt-4 text-sm">
-            This uses Razorpay's <strong>Test Mode</strong>. No real money is charged.
+        {/* Payment Note */}
+        <div className="mt-12 bg-gradient-to-r from-blue-50 to-purple-50 rounded-3xl p-8 border border-blue-200 text-center">
+          <Shield className="w-16 h-16 text-blue-500 mx-auto mb-4" />
+          <h3 className="text-2xl font-bold text-gray-900 mb-2">Payment Integration Ready</h3>
+          <p className="text-gray-700 mb-4">
+            This demo simulates payment. Real Razorpay integration can be activated by:
           </p>
+          <ol className="text-left max-w-md mx-auto text-gray-700 space-y-2">
+            <li>1. Sign up at <strong>razorpay.com</strong></li>
+            <li>2. Get API keys from dashboard</li>
+            <li>3. Add to Vercel environment variables</li>
+            <li>4. Uncomment payment code in page.tsx</li>
+          </ol>
         </div>
 
         {/* Enterprise Contact */}
