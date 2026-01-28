@@ -17,11 +17,12 @@ export default function Home() {
   <a href="/dashboard" className="text-gray-700 hover:text-blue-600 font-medium">Dashboard</a>
   <a href="/chat" className="text-gray-700 hover:text-blue-600 font-medium">AI Chat</a>
   <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
+  <a href="/login" className="text-gray-700 hover:text-blue-600 font-medium">Login</a>
 </div>
   
-  <a href="/dashboard" className="px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition">
-    Enter Dashboard
-  </a>
+  <a href="/signup" className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold text-lg hover:shadow-xl transition shadow-lg inline-block">
+  Start Free Trial
+</a>
 </nav>
 
       {/* Hero Section */}
