@@ -2,18 +2,106 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { loadClientCompanyContext, type ClientCompanyContext } from "@/lib/client-context";
+import { supabase } from "@/lib/supabase";
 
-const navItems = [
-  { href: "/", label: "Home" },
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/chat", label: "AI Chat" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/support", label: "Support" },
-];
+type NavItem = {
+  href: string;
+  label: string;
+};
+
+function initials(name: string | null | undefined) {
+  const safe = (name ?? "").trim();
+  if (!safe) {
+    return "WS";
+  }
+  const parts = safe.split(/\s+/).slice(0, 2);
+  return parts.map((item) => item[0]?.toUpperCase() ?? "").join("");
+}
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [context, setContext] = useState<ClientCompanyContext | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const isAuthenticated = Boolean(context?.userId);
+  const hasWorkspace = Boolean(context?.companyId);
+
+  const navItems = useMemo<NavItem[]>(() => {
+    const items: NavItem[] = [{ href: "/", label: "Home" }];
+    if (isAuthenticated && hasWorkspace) {
+      items.push({ href: "/dashboard", label: "Dashboard" }, { href: "/chat", label: "AI Chat" });
+    }
+    items.push({ href: "/pricing", label: "Pricing" }, { href: "/support", label: "Support" });
+    return items;
+  }, [isAuthenticated, hasWorkspace]);
+
+  useEffect(() => {
+    let active = true;
+
+    const hydrateAuth = async () => {
+      const ctx = await loadClientCompanyContext();
+      if (!active) {
+        return;
+      }
+      setContext(ctx);
+      setAuthReady(true);
+    };
+
+    void hydrateAuth();
+
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) {
+        return;
+      }
+
+      if (!session) {
+        setContext(null);
+        setAuthReady(true);
+        return;
+      }
+
+      void hydrateAuth();
+    });
+
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onWindowClick = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target || !menuRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("mousedown", onWindowClick);
+    return () => window.removeEventListener("mousedown", onWindowClick);
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setMenuOpen(false);
+    setContext(null);
+    router.push("/");
+    router.refresh();
+  };
+
+  const dashboardHref = hasWorkspace ? "/dashboard" : "/signup";
+  const profileName = context?.fullName ?? "Workspace Owner";
+  const profileRole = context?.role ? context.role.toUpperCase() : "OWNER";
 
   return (
     <header className="glass-nav header-shell sticky top-0 z-40">
@@ -52,14 +140,71 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link href="/login" className="btn-ghost px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
-            <span className="sm:hidden">Log in</span>
-            <span className="hidden sm:inline">Login</span>
-          </Link>
-          <Link href="/signup" className="btn-brand px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
-            <span className="sm:hidden">Trial</span>
-            <span className="hidden sm:inline">Start Trial</span>
-          </Link>
+          {!authReady ? (
+            <div className="h-9 w-24 rounded-xl border border-white/15 bg-white/5 sm:h-10 sm:w-32" />
+          ) : !isAuthenticated ? (
+            <>
+              <Link href="/login" className="btn-ghost px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
+                <span className="sm:hidden">Log in</span>
+                <span className="hidden sm:inline">Login</span>
+              </Link>
+              <Link href="/signup" className="btn-brand px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
+                <span className="sm:hidden">Trial</span>
+                <span className="hidden sm:inline">Start Trial</span>
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link href={dashboardHref} className="btn-brand px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
+                {hasWorkspace ? (
+                  <>
+                    <span className="sm:hidden">Open</span>
+                    <span className="hidden sm:inline">Open Workspace</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="sm:hidden">Setup</span>
+                    <span className="hidden sm:inline">Complete Setup</span>
+                  </>
+                )}
+              </Link>
+
+              <div ref={menuRef} className="relative">
+                <button
+                  type="button"
+                  className="profile-trigger"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  aria-expanded={menuOpen}
+                  aria-label="Open profile menu"
+                >
+                  <span className="profile-avatar">{initials(profileName)}</span>
+                  <span className="hidden max-w-32 truncate text-left text-xs font-semibold text-white/90 sm:block">
+                    {profileName}
+                  </span>
+                </button>
+
+                {menuOpen ? (
+                  <div className="profile-menu">
+                    <p className="px-3 py-2 text-[11px] font-semibold tracking-[0.12em] text-white/60">{profileRole}</p>
+                    <p className="border-b border-white/10 px-3 pb-2 text-xs text-white/70">
+                      {hasWorkspace ? "Workspace connected" : "Workspace setup pending"}
+                    </p>
+                    <Link href={dashboardHref} className="profile-menu-item">
+                      {hasWorkspace ? "Dashboard" : "Create Workspace"}
+                    </Link>
+                    {hasWorkspace ? (
+                      <Link href="/chat" className="profile-menu-item">
+                        AI Chat
+                      </Link>
+                    ) : null}
+                    <button type="button" onClick={() => void handleLogout()} className="profile-menu-item w-full text-left">
+                      Logout
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </>
+          )}
         </div>
       </div>
 

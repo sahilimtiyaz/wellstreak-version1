@@ -1,4 +1,9 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
+import { loadClientCompanyContext } from "@/lib/client-context";
 
 const painPoints = [
   "Leads drop because teams cannot respond in seconds around the clock.",
@@ -48,6 +53,25 @@ const testimonials = [
 ];
 
 export default function HomePage() {
+  const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const load = async () => {
+      const context = await loadClientCompanyContext();
+      if (!active) {
+        return;
+      }
+      setIsWorkspaceReady(Boolean(context?.companyId));
+    };
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <div className="min-h-screen overflow-x-hidden grid-overlay">
       <SiteHeader />
@@ -65,12 +89,18 @@ export default function HomePage() {
               channels with business-defined rules and subscription-ready operations.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="/signup" className="btn-brand px-5 py-3">
-                Start Free Trial
-              </a>
-              <a href="/dashboard" className="btn-ghost px-5 py-3 font-semibold">
-                Open Dashboard
-              </a>
+              {isWorkspaceReady ? (
+                <Link href="/dashboard" className="btn-brand px-5 py-3">
+                  Open Dashboard
+                </Link>
+              ) : (
+                <Link href="/signup" className="btn-brand px-5 py-3">
+                  Start Free Trial
+                </Link>
+              )}
+              <Link href={isWorkspaceReady ? "/chat" : "/pricing"} className="btn-ghost px-5 py-3 font-semibold">
+                {isWorkspaceReady ? "Open AI Chat" : "View Pricing"}
+              </Link>
             </div>
           </div>
 

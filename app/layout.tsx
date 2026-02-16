@@ -46,6 +46,8 @@ export default function RootLayout({
               </div>
               <div className="ai-mouth" />
               <div className="ai-scan-line" />
+              <div className="ai-face-laser ai-face-laser-a" />
+              <div className="ai-face-laser ai-face-laser-b" />
             </div>
             <div className="ai-neck" />
           </div>
