@@ -6,12 +6,16 @@ import { useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { supabase } from "@/lib/supabase";
 
+type OAuthProvider = "google" | "github" | "facebook";
+
 function getAuthMessage(message: string) {
-  if (message.toLowerCase().includes("email not confirmed")) {
+  const normalized = message.toLowerCase();
+
+  if (normalized.includes("email not confirmed")) {
     return "Email not verified yet. Check your inbox/spam for the verification link, then log in.";
   }
 
-  if (message.toLowerCase().includes("invalid login credentials")) {
+  if (normalized.includes("invalid login credentials")) {
     return "Invalid email or password.";
   }
 
@@ -25,7 +29,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
+  const appUrl = typeof window !== "undefined" ? window.location.origin : process.env.NEXT_PUBLIC_APP_URL || "";
 
   const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -46,22 +50,21 @@ export default function LoginPage() {
     router.push("/dashboard");
   };
 
-  const handleGoogle = async () => {
+  const handleOAuth = async (provider: OAuthProvider) => {
     setLoading(true);
     setError(null);
 
-    const { error: googleError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider,
       options: {
         redirectTo: `${appUrl}/auth/callback?next=/dashboard`,
       },
     });
 
-    if (googleError) {
-      const message = googleError.message.includes("Unsupported provider")
-        ? "Google login is disabled in Supabase. Enable Google provider in Supabase Auth > Providers and add redirect URL: " +
-          `${appUrl}/auth/callback`
-        : googleError.message;
+    if (oauthError) {
+      const message = oauthError.message.includes("Unsupported provider")
+        ? `${provider} login is not enabled for the Supabase project used by NEXT_PUBLIC_SUPABASE_URL.`
+        : oauthError.message;
 
       setError(message);
       setLoading(false);
@@ -100,18 +103,29 @@ export default function LoginPage() {
                 {loading ? "Logging in..." : "Login"}
               </button>
             </form>
-            <button onClick={handleGoogle} className="btn-ghost mt-3 w-full px-4 py-3 font-semibold" disabled={loading}>
-              Continue with Google
-            </button>
+
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <button onClick={() => void handleOAuth("google")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+                Google
+              </button>
+              <button onClick={() => void handleOAuth("github")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+                GitHub
+              </button>
+              <button onClick={() => void handleOAuth("facebook")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+                Facebook
+              </button>
+            </div>
+
             <p className="mt-5 text-sm muted">
               No account yet?{" "}
               <Link href="/signup" className="font-semibold text-white">
                 Create workspace
               </Link>
-            </p>
+            </p>`r`n            <Link href="/auth/health" className="mt-3 inline-block text-sm font-semibold text-blue-300 hover:text-blue-200">Run Auth Diagnostics</Link>
           </section>
         </div>
       </main>
     </div>
   );
 }
+

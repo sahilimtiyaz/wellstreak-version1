@@ -12,6 +12,13 @@ function getParam(name: string) {
   return params.get(name);
 }
 
+function fallbackEmail(id: string, email?: string | null) {
+  if (email && email.length > 0) {
+    return email;
+  }
+  return `${id}@wellstreak.local`;
+}
+
 export default function AuthCallbackPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -35,17 +42,18 @@ export default function AuthCallbackPage() {
         return;
       }
 
+      const user = userResult.user;
       const fullName =
-        typeof userResult.user.user_metadata?.full_name === "string"
-          ? userResult.user.user_metadata.full_name
-          : userResult.user.email?.split("@")[0] || "Workspace Owner";
+        typeof user.user_metadata?.full_name === "string"
+          ? user.user_metadata.full_name
+          : user.email?.split("@")[0] || "Workspace Owner";
 
       await fetch("/api/users/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id: userResult.user.id,
-          email: userResult.user.email,
+          id: user.id,
+          email: fallbackEmail(user.id, user.email),
           fullName,
           role: "owner",
         }),
@@ -54,7 +62,7 @@ export default function AuthCallbackPage() {
       const { data: profile } = await supabase
         .from("users")
         .select("company_id")
-        .eq("id", userResult.user.id)
+        .eq("id", user.id)
         .maybeSingle();
 
       if (!profile?.company_id) {
