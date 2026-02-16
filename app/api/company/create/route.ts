@@ -1,0 +1,75 @@
+import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { FREE_TRIAL_DAYS } from "@/lib/constants";
+import { supabaseServer } from "@/lib/supabase-server";
+
+type CompanyCreatePayload = {
+  companyName: string;
+  industry: string;
+  size: string;
+  country: string;
+  businessGoals: string[];
+  referralSource?: string;
+  selectedPlan: string;
+};
+
+export async function POST(request: Request) {
+  try {
+    const scope = readCompanyScopedHeaders(request);
+    const userId = scope?.userId ?? request.headers.get("x-user-id");
+    if (!userId) {
+      return fail("Missing x-user-id header.", 401);
+    }
+
+    const body = (await request.json()) as CompanyCreatePayload;
+    if (!body.companyName || !body.industry || !body.size || !body.country || !body.selectedPlan) {
+      return fail("Missing required onboarding fields.", 400);
+    }
+
+    const trialEnds = new Date();
+    trialEnds.setDate(trialEnds.getDate() + FREE_TRIAL_DAYS);
+
+    const { data: company, error: companyError } = await supabaseServer
+      .from("companies")
+      .insert({
+        company_name: body.companyName,
+        industry: body.industry,
+        size: body.size,
+        country: body.country,
+        subscription_plan: body.selectedPlan,
+        trial_ends_at: trialEnds.toISOString(),
+      })
+      .select("id, company_name, trial_ends_at, subscription_plan")
+      .single();
+
+    if (companyError || !company) {
+      return fail("Failed to create company.", 500, companyError?.message);
+    }
+
+    const { error: userUpdateError } = await supabaseServer
+      .from("users")
+      .update({
+        company_id: company.id,
+      })
+      .eq("id", userId);
+
+    if (userUpdateError) {
+      return fail("Company was created but user-company linkage failed.", 500, userUpdateError.message);
+    }
+
+    const { error: onboardingError } = await supabaseServer.from("onboarding_profiles").upsert({
+      user_id: userId,
+      company_id: company.id,
+      goals: body.businessGoals,
+      referral_source: body.referralSource ?? null,
+      completed_at: new Date().toISOString(),
+    });
+
+    if (onboardingError) {
+      return fail("Company created but onboarding profile save failed.", 500, onboardingError.message);
+    }
+
+    return ok(company, 201);
+  } catch (error) {
+    return fail("Unexpected error while creating company.", 500, String(error));
+  }
+}

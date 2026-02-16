@@ -1,72 +1,102 @@
-import Image from 'next/image';
+import Link from "next/link";
+import { SiteHeader } from "@/app/components/site-header";
 
-export default function Home() {
+const modules = [
+  {
+    title: "Authentication + Onboarding",
+    detail:
+      "Email/password, Google login, role-protected access, and organization-level onboarding data capture.",
+  },
+  {
+    title: "AI Employee System",
+    detail:
+      "Sales AI, Support AI, and HR AI with tone control, action constraints, and escalation behavior.",
+  },
+  {
+    title: "Training Architecture",
+    detail:
+      "Company knowledge stored in structured blocks: product, pricing, FAQs, objections, and policy content.",
+  },
+  {
+    title: "Multi-Platform Routing",
+    detail:
+      "Phase 1 includes Webchat and API-ready integration plumbing for WhatsApp, Instagram, and Messenger.",
+  },
+  {
+    title: "Revenue Engine",
+    detail:
+      "7-day trial, Razorpay subscriptions, plan locks, referral commission, and conversion tracking.",
+  },
+  {
+    title: "Control Dashboard",
+    detail:
+      "Conversation analytics, active employee monitoring, integration status, and quick operations panel.",
+  },
+];
+
+export default function HomePage() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50">
-      {/* Navigation */}
-      <nav className="flex items-center justify-between p-6">
-  <div className="flex items-center space-x-2">
-    <div className="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
-      <span className="text-white font-bold text-xl">⚡</span>
-    </div>
-    <span className="text-2xl font-bold text-gray-900">WellStreak</span>
-  </div>
-  
-  <div className="flex space-x-6">
-  <a href="/" className="text-gray-700 hover:text-blue-600 font-medium">Home</a>
-  <a href="/dashboard" className="text-gray-700 hover:text-blue-600 font-medium">Dashboard</a>
-  <a href="/chat" className="text-gray-700 hover:text-blue-600 font-medium">AI Chat</a>
-  <a href="/pricing" className="text-gray-700 hover:text-blue-600 font-medium">Pricing</a>
-  <a href="/login" className="text-gray-700 hover:text-blue-600 font-medium">Login</a>
-</div>
-  
-  <a href="/signup" className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold text-lg hover:shadow-xl transition shadow-lg inline-block">
-  Start Free Trial
-</a>
-</nav>
+    <div className="app-shell min-h-screen">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-7xl px-6 pb-24 pt-14">
+        <section className="grid gap-10 lg:grid-cols-2 lg:items-center">
+          <div>
+            <p className="mb-4 inline-flex rounded-full border border-[var(--border)] bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">
+              B2B SaaS AI Workforce Automation
+            </p>
+            <h1 className="font-[var(--font-space-grotesk)] text-4xl font-bold leading-tight md:text-6xl">
+              Structured AI Employees for Sales, Support, and HR.
+            </h1>
+            <p className="mt-5 max-w-xl text-lg text-[var(--ink-muted)]">
+              WellStreak-io helps SMBs hire, train, and deploy AI Employees that respond 24/7 under business-defined
+              rules across web and messaging channels.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/signup" className="rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white">
+                Start 7-Day Free Trial
+              </Link>
+              <Link href="/dashboard" className="rounded-xl border border-[var(--border)] bg-white px-5 py-3 font-semibold">
+                Open Dashboard
+              </Link>
+            </div>
+          </div>
+          <div className="card-soft p-6 md:p-8">
+            <p className="text-sm font-semibold text-[var(--brand)]">Core Value Proposition</p>
+            <h2 className="mt-2 text-2xl font-bold">Replace repetitive workloads without increasing headcount.</h2>
+            <ul className="mt-5 space-y-3 text-[var(--ink-muted)]">
+              <li>24/7 lead response and support handling</li>
+              <li>Company-scoped data isolation and role boundaries</li>
+              <li>Structured prompt generation from controlled knowledge</li>
+              <li>Subscription-ready SaaS architecture with referral logic</li>
+            </ul>
+          </div>
+        </section>
 
-      {/* Hero Section */}
-      <main className="max-w-6xl mx-auto px-6 py-20 text-center">
-        <h1 className="text-5xl md:text-7xl font-bold text-gray-900 mb-6">
-          AI Workforce That
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600"> Works 24/7</span>
-        </h1>
-        
-        <p className="text-xl text-gray-600 mb-10 max-w-3xl mx-auto">
-          Deploy AI employees for sales, support, and operations. 
-          No hiring. No training. Just results.
-        </p>
-        
-        <div className="flex flex-col md:flex-row justify-center space-y-4 md:space-y-0 md:space-x-6">
-          <button className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold text-lg hover:shadow-xl transition shadow-lg">
-            Start Free Trial
-          </button>
-          <a href="/dashboard" className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold text-lg hover:shadow-xl transition shadow-lg inline-block text-center">
-  Enter Dashboard
-</a>
-        </div>
-
-        {/* Logo Showcase */}
-        <div className="mt-20">
-          <h2 className="text-2xl font-semibold text-gray-700 mb-8">Trusted by forward-thinking businesses</h2>
-          <div className="flex flex-wrap justify-center gap-8">
-            {['Tech', 'Real Estate', 'E-commerce', 'Healthcare', 'Education'].map((industry) => (
-              <div key={industry} className="bg-white p-6 rounded-2xl shadow-lg hover:shadow-xl transition">
-                <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-blue-100 to-purple-100 rounded-full flex items-center justify-center">
-                  <span className="text-2xl">🚀</span>
-                </div>
-                <p className="font-semibold text-gray-800">{industry}</p>
-              </div>
+        <section className="mt-16">
+          <h2 className="font-[var(--font-space-grotesk)] text-3xl font-bold">Product Modules</h2>
+          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {modules.map((module) => (
+              <article key={module.title} className="card p-5">
+                <h3 className="text-lg font-semibold">{module.title}</h3>
+                <p className="mt-2 text-sm text-[var(--ink-muted)]">{module.detail}</p>
+              </article>
             ))}
           </div>
-        </div>
-      </main>
+        </section>
 
-      {/* Footer */}
-      <footer className="mt-20 p-8 border-t border-gray-200 text-center text-gray-600">
-        <p>© 2024 WellStreak AI. All rights reserved.</p>
-        <p className="mt-2 text-sm">AI-powered workforce automation platform</p>
-      </footer>
+        <section className="mt-16 card p-6 md:p-8">
+          <h2 className="text-2xl font-bold">Technical Stack</h2>
+          <p className="mt-2 text-[var(--ink-muted)]">
+            Next.js App Router + TypeScript + TailwindCSS + Supabase + OpenAI + Razorpay, deployed on Vercel.
+          </p>
+          <div className="mt-5 grid gap-3 text-sm text-[var(--ink-muted)] md:grid-cols-2">
+            <p>Frontend: Next.js 14+ App Router</p>
+            <p>Backend: API routes with modular service logic</p>
+            <p>Database: Supabase PostgreSQL + Auth + RLS</p>
+            <p>Payments: Razorpay orders + signature verification + webhooks</p>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }

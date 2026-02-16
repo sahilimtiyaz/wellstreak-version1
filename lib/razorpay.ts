@@ -1,12 +1,15 @@
-import Razorpay from 'razorpay';
+import Razorpay from "razorpay";
 
-export const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
-  key_secret: process.env.RAZORPAY_KEY_SECRET!
-});
+export function createRazorpayClient() {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
-// Test credentials (remove in production)
-export const testRazorpay = new Razorpay({
-  key_id: 'rzp_test_S8VYHnll16v413',
-  key_secret: '12gSh7x0XmawQjCiNNFtRG06'
-});
+  if (!keyId || !keySecret) {
+    throw new Error("Missing Razorpay credentials.");
+  }
+
+  return new Razorpay({
+    key_id: keyId,
+    key_secret: keySecret,
+  });
+}

@@ -1,53 +1,46 @@
-import { NextResponse } from "next/server";
-import Razorpay from "razorpay";
+import { fail, ok } from "@/lib/api";
+import { PLAN_CONFIG } from "@/lib/constants";
+import { createRazorpayClient } from "@/lib/razorpay";
+import type { PlanType } from "@/lib/types";
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
-  key_secret: process.env.RAZORPAY_KEY_SECRET!,
-});
-
-const PLANS = {
-  trial: { amount: 0, label: "7 Day Free Trial" },
-  monthly_single: { amount: 299900, label: "Monthly – 1 AI Staff" },
-  monthly_all: { amount: 749900, label: "Monthly – All AI Staff" },
-  yearly_single: { amount: 3579900, label: "Yearly – 1 AI Staff" },
-  yearly_all: { amount: 8989900, label: "Yearly – All AI Staff" },
+const LEGACY_PLAN_MAP: Record<string, PlanType | "trial"> = {
+  trial: "trial",
+  monthly_single: "single_monthly",
+  yearly_single: "single_yearly",
+  monthly_all: "team_monthly",
+  yearly_all: "team_yearly",
 };
 
 export async function POST(req: Request) {
   try {
-    const { planId } = await req.json();
-    const plan = PLANS[planId as keyof typeof PLANS];
-
-    if (!plan) {
-      return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
+    const { planId } = (await req.json()) as { planId?: string };
+    if (!planId || !LEGACY_PLAN_MAP[planId]) {
+      return fail("Invalid plan", 400);
     }
 
-    if (plan.amount === 0) {
-      return NextResponse.json({
+    if (LEGACY_PLAN_MAP[planId] === "trial") {
+      return ok({
         trial: true,
-        plan: plan.label,
+        plan: "7 Day Free Trial",
       });
     }
 
+    const plan = PLAN_CONFIG[LEGACY_PLAN_MAP[planId] as PlanType];
+    const razorpay = createRazorpayClient();
     const order = await razorpay.orders.create({
-      amount: plan.amount,
+      amount: plan.amountInPaise,
       currency: "INR",
       receipt: `wellstreak_${Date.now()}`,
     });
 
-    return NextResponse.json({
+    return ok({
       orderId: order.id,
       amount: order.amount,
       currency: "INR",
-      key: process.env.RAZORPAY_KEY_ID,
+      key: process.env.RAZORPAY_KEY_ID ?? "",
       plan: plan.label,
     });
-  } catch (err) {
-    console.error(err);
-    return NextResponse.json(
-      { error: "Failed to create order" },
-      { status: 500 }
-    );
+  } catch (error) {
+    return fail("Failed to create order", 500, String(error));
   }
 }

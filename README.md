@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WellStreak-io
 
-## Getting Started
+B2B SaaS AI workforce automation platform built with Next.js App Router, Supabase, OpenAI, Razorpay, and deployed on Vercel.
 
-First, run the development server:
+## Product Scope
+
+- Structured AI employees: `sales`, `support`, `hr`
+- Step-based onboarding and company setup
+- AI training with controlled knowledge blocks
+- Multi-platform integration model (webchat now, social channels phased)
+- SaaS billing with trial + referral system
+- Company-scoped analytics and operational dashboard
+
+## Tech Stack
+
+- Frontend: Next.js (App Router), TypeScript, Tailwind CSS
+- Backend: Next.js API routes
+- Database/Auth: Supabase PostgreSQL + Supabase Auth
+- LLM: OpenAI API (`/api/ai/message`)
+- Billing: Razorpay create-order/verify/webhook routes
+- Deployment: Vercel
+
+## Environment Variables
+
+Create `.env.local` with:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+OPENAI_API_KEY=
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Database Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Run `supabase/schema.sql` in the Supabase SQL editor.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Key tables:
+- `users`
+- `companies`
+- `onboarding_profiles`
+- `employees`
+- `employee_training`
+- `integrations`
+- `conversations`
+- `subscriptions`
+- `referrals`
 
-## Learn More
+## API Blueprint Implemented
 
-To learn more about Next.js, take a look at the following resources:
+### Company
+- `POST /api/company/create`
+- `GET /api/company/me`
+- `PUT /api/company/update`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Users
+- `POST /api/users/create`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Employees
+- `POST /api/employees/create`
+- `GET /api/employees/list`
+- `PUT /api/employees/update`
+- `DELETE /api/employees/delete`
 
-## Deploy on Vercel
+### Training
+- `POST /api/training/add`
+- `GET /api/training/list`
+- `DELETE /api/training/remove`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### AI Engine
+- `POST /api/ai/message`
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Integrations
+- `POST /api/integrations/connect`
+- `GET /api/integrations/list`
+- `PUT /api/integrations/toggle`
+
+### Payments
+- `POST /api/payments/create-order`
+- `POST /api/payments/verify`
+- `POST /api/payments/webhook`
+- `POST /api/razorpay/create-order` (legacy compatibility)
+
+### Referral
+- `GET /api/referral/my-code`
+- `GET /api/referral/stats`
+
+### Analytics
+- `GET /api/analytics/summary`
+- `GET /api/analytics/conversations`
+- `GET /api/analytics/usage`
+
+## Run Locally
+
+```bash
+npm install
+npm run dev
+```
+
+## Notes
+
+- Vercel deployment assumptions are preserved.
+- Replace demo company header logic (`x-company-id`) with real session-derived tenancy middleware before production launch.
