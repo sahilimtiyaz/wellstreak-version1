@@ -14,13 +14,6 @@
   --success: #34d399;
 }
 
-@theme inline {
-  --color-background: var(--bg);
-  --color-foreground: var(--ink);
-  --font-sans: var(--font-manrope);
-  --font-mono: var(--font-space-grotesk);
-}
-
 *,
 *::before,
 *::after {
@@ -40,6 +33,125 @@ body {
     linear-gradient(180deg, #070d1b 0%, #060b17 100%);
   color: var(--ink);
   font-family: var(--font-manrope), sans-serif;
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+}
+
+.laser-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  perspective: 1200px;
+}
+
+.laser-bg::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(circle at 12% 15%, rgba(58, 120, 255, 0.22), transparent 40%),
+    radial-gradient(circle at 85% 12%, rgba(33, 209, 224, 0.18), transparent 36%),
+    radial-gradient(circle at 50% 74%, rgba(72, 138, 255, 0.16), transparent 45%);
+  filter: blur(8px);
+  animation: laserAurora 16s ease-in-out infinite;
+}
+
+.laser-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 58%, transparent 34%, rgba(4, 9, 22, 0.62) 100%);
+}
+
+.laser-floor {
+  position: absolute;
+  inset: -16% -40% -48% -40%;
+  background-image: linear-gradient(rgba(87, 125, 201, 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(87, 125, 201, 0.18) 1px, transparent 1px);
+  background-size: 42px 42px;
+  transform-origin: center;
+  transform: rotateX(74deg) translateY(38%);
+  mask-image: radial-gradient(circle at 50% 42%, black 18%, transparent 74%);
+  opacity: 0.58;
+  animation: laserFloorDrift 24s linear infinite;
+}
+
+.laser-haze {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 56%, rgba(70, 127, 255, 0.2), transparent 52%);
+  filter: blur(14px);
+  animation: laserHazePulse 6.8s ease-in-out infinite;
+}
+
+.laser-core {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 18rem;
+  height: 18rem;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(130, 196, 255, 0.42) 0%, rgba(79, 140, 255, 0.16) 38%, transparent 72%);
+  filter: blur(2px);
+  animation: laserCorePulse 5s ease-in-out infinite;
+}
+
+.laser-beam {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  width: 180vmax;
+  height: 2px;
+  transform-origin: center;
+  border-radius: 9999px;
+  opacity: 0.44;
+  background: linear-gradient(90deg, transparent 4%, rgba(90, 188, 255, 0.95) 46%, rgba(79, 140, 255, 0.95) 54%, transparent 96%);
+  filter: drop-shadow(0 0 16px rgba(96, 172, 255, 0.6)) drop-shadow(0 0 28px rgba(72, 122, 255, 0.45));
+}
+
+.laser-beam-a {
+  animation: laserSweepA 11s ease-in-out infinite;
+}
+
+.laser-beam-b {
+  opacity: 0.36;
+  animation: laserSweepB 8.5s ease-in-out infinite;
+}
+
+.laser-beam-c {
+  opacity: 0.28;
+  animation: laserSweepC 13s ease-in-out infinite;
+}
+
+.laser-beam-d {
+  opacity: 0.22;
+  animation: laserSweepD 17s ease-in-out infinite;
+}
+
+.laser-column {
+  position: absolute;
+  top: 8%;
+  width: 2px;
+  height: 72%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(128, 215, 255, 0), rgba(112, 196, 255, 0.95), rgba(128, 215, 255, 0));
+  filter: drop-shadow(0 0 12px rgba(101, 190, 255, 0.58));
+  opacity: 0.36;
+}
+
+.laser-column-a {
+  left: 28%;
+  animation: laserColumnShiftA 9.4s ease-in-out infinite;
+}
+
+.laser-column-b {
+  left: 74%;
+  animation: laserColumnShiftB 12.6s ease-in-out infinite;
 }
 
 a {
@@ -265,7 +377,76 @@ a {
   100% { left: 130%; }
 }
 
+@keyframes laserAurora {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.9; }
+  50% { transform: translate3d(0, -1.5%, 0) scale(1.05); opacity: 1; }
+}
+
+@keyframes laserFloorDrift {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 96px, 96px 0; }
+}
+
+@keyframes laserHazePulse {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.92; transform: scale(1.08); }
+}
+
+@keyframes laserCorePulse {
+  0%, 100% { opacity: 0.74; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+}
+
+@keyframes laserSweepA {
+  0%, 100% { transform: translate(-50%, -50%) rotate(10deg) scaleX(0.82); }
+  50% { transform: translate(-50%, -50%) rotate(-16deg) scaleX(1.12); }
+}
+
+@keyframes laserSweepB {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-34deg) scaleX(0.68); }
+  50% { transform: translate(-50%, -50%) rotate(28deg) scaleX(1.08); }
+}
+
+@keyframes laserSweepC {
+  0%, 100% { transform: translate(-50%, -50%) rotate(44deg) scaleX(0.72); }
+  50% { transform: translate(-50%, -50%) rotate(-39deg) scaleX(1); }
+}
+
+@keyframes laserSweepD {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-65deg) scaleX(0.6); }
+  50% { transform: translate(-50%, -50%) rotate(58deg) scaleX(0.95); }
+}
+
+@keyframes laserColumnShiftA {
+  0%, 100% { transform: translateY(0) scaleY(1); opacity: 0.25; }
+  50% { transform: translateY(2%) scaleY(1.08); opacity: 0.5; }
+}
+
+@keyframes laserColumnShiftB {
+  0%, 100% { transform: translateY(0) scaleY(0.94); opacity: 0.2; }
+  50% { transform: translateY(-2%) scaleY(1.14); opacity: 0.48; }
+}
+
 @media (max-width: 768px) {
+  .laser-column-b,
+  .laser-beam-d {
+    display: none;
+  }
+
+  .laser-beam {
+    opacity: 0.28;
+  }
+
+  .laser-floor {
+    opacity: 0.42;
+    background-size: 30px 30px;
+  }
+
+  .laser-core {
+    width: 12rem;
+    height: 12rem;
+  }
+
   .illustration-3d {
     transform: none;
     animation: none;

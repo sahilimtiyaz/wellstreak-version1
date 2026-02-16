@@ -26,7 +26,18 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${manrope.variable} ${spaceGrotesk.variable} antialiased`}>
-        {children}
+        <div aria-hidden className="laser-bg">
+          <div className="laser-floor" />
+          <div className="laser-haze" />
+          <div className="laser-core" />
+          <div className="laser-beam laser-beam-a" />
+          <div className="laser-beam laser-beam-b" />
+          <div className="laser-beam laser-beam-c" />
+          <div className="laser-beam laser-beam-d" />
+          <div className="laser-column laser-column-a" />
+          <div className="laser-column laser-column-b" />
+        </div>
+        <div className="app-shell">{children}</div>
       </body>
     </html>
   );
