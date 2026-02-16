@@ -10,6 +10,7 @@
   --panel-strong: rgba(18, 30, 57, 0.95);
   --brand: #4f8cff;
   --brand-2: #31d6c8;
+  --lux: #f6d08a;
   --danger: #ff6f91;
   --success: #34d399;
 }
@@ -99,6 +100,78 @@ body {
   background: radial-gradient(circle, rgba(130, 196, 255, 0.42) 0%, rgba(79, 140, 255, 0.16) 38%, transparent 72%);
   filter: blur(2px);
   animation: laserCorePulse 5s ease-in-out infinite;
+}
+
+.laser-crown {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 32rem;
+  height: 32rem;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(109, 172, 255, 0.24);
+  box-shadow: 0 0 0 20px rgba(86, 146, 255, 0.06), 0 0 80px rgba(101, 178, 255, 0.18), inset 0 0 40px rgba(89, 142, 255, 0.12);
+  animation: laserCrownSpin 18s linear infinite;
+}
+
+.laser-brand-lockup {
+  position: absolute;
+  left: 50%;
+  top: 13%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  text-align: center;
+  animation: laserBrandFloat 10.5s ease-in-out infinite;
+}
+
+.laser-brand-title {
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: clamp(1.4rem, 3vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  color: rgba(211, 234, 255, 0.62);
+  text-shadow: 0 0 16px rgba(87, 177, 255, 0.45), 0 0 34px rgba(99, 160, 255, 0.3);
+}
+
+.laser-brand-sub {
+  margin-top: 0.6rem;
+  font-size: clamp(0.56rem, 1.15vw, 0.78rem);
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  color: rgba(246, 208, 138, 0.64);
+  text-shadow: 0 0 14px rgba(246, 208, 138, 0.28);
+}
+
+.laser-tag {
+  position: absolute;
+  left: 50%;
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: clamp(0.5rem, 0.86vw, 0.7rem);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: rgba(186, 223, 255, 0.38);
+  text-shadow: 0 0 10px rgba(84, 160, 255, 0.24);
+  white-space: nowrap;
+}
+
+.laser-tag-a {
+  top: 72%;
+  animation: laserTagSweepA 21s linear infinite;
+}
+
+.laser-tag-b {
+  top: 80%;
+  color: rgba(246, 208, 138, 0.36);
+  text-shadow: 0 0 12px rgba(246, 208, 138, 0.2);
+  animation: laserTagSweepB 26s linear infinite;
+}
+
+.laser-tag-c {
+  top: 88%;
+  animation: laserTagSweepC 30s linear infinite;
 }
 
 .laser-beam {
@@ -397,6 +470,34 @@ a {
   50% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
 }
 
+@keyframes laserCrownSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes laserBrandFloat {
+  0%, 100% { opacity: 0.66; transform: translateX(-50%) translateY(0); }
+  50% { opacity: 0.9; transform: translateX(-50%) translateY(-6px); }
+}
+
+@keyframes laserTagSweepA {
+  from { transform: translateX(-12%); opacity: 0.16; }
+  50% { opacity: 0.56; }
+  to { transform: translateX(-88%); opacity: 0.16; }
+}
+
+@keyframes laserTagSweepB {
+  from { transform: translateX(-90%); opacity: 0.12; }
+  50% { opacity: 0.48; }
+  to { transform: translateX(-10%); opacity: 0.12; }
+}
+
+@keyframes laserTagSweepC {
+  from { transform: translateX(-18%); opacity: 0.14; }
+  50% { opacity: 0.42; }
+  to { transform: translateX(-82%); opacity: 0.14; }
+}
+
 @keyframes laserSweepA {
   0%, 100% { transform: translate(-50%, -50%) rotate(10deg) scaleX(0.82); }
   50% { transform: translate(-50%, -50%) rotate(-16deg) scaleX(1.12); }
@@ -437,6 +538,18 @@ a {
     opacity: 0.28;
   }
 
+  .laser-brand-lockup {
+    top: 10%;
+  }
+
+  .laser-brand-title {
+    letter-spacing: 0.2em;
+  }
+
+  .laser-tag-c {
+    display: none;
+  }
+
   .laser-floor {
     opacity: 0.42;
     background-size: 30px 30px;
@@ -445,6 +558,12 @@ a {
   .laser-core {
     width: 12rem;
     height: 12rem;
+  }
+
+  .laser-crown {
+    width: 20rem;
+    height: 20rem;
+    box-shadow: 0 0 0 12px rgba(86, 146, 255, 0.04), 0 0 44px rgba(101, 178, 255, 0.15), inset 0 0 24px rgba(89, 142, 255, 0.1);
   }
 
   .illustration-3d {

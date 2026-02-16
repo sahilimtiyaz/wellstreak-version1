@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/app/components/site-header";
-import { buildCompanyCreatePayloadVariants, isCompaniesSchemaCacheError } from "@/lib/company-profile";
+import { buildCompanyCreatePayloadVariants, isCompaniesCompatibilityRetryError } from "@/lib/company-profile";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import type { PlanType } from "@/lib/types";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
@@ -202,7 +202,7 @@ export default function SignupPage() {
       }
 
       companyInsertErrorMessage = attempt.error?.message ?? companyInsertErrorMessage;
-      if (!isCompaniesSchemaCacheError(attempt.error)) {
+      if (!isCompaniesCompatibilityRetryError(attempt.error)) {
         break;
       }
     }

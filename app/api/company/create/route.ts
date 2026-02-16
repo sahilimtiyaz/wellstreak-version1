@@ -2,7 +2,7 @@ import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import {
   buildCompanyCreatePayloadVariants,
   buildCompanyUpdatePayloadVariants,
-  isCompaniesSchemaCacheError,
+  isCompaniesCompatibilityRetryError,
   normalizeCompanyRecord,
 } from "@/lib/company-profile";
 import { FREE_TRIAL_DAYS } from "@/lib/constants";
@@ -87,7 +87,7 @@ async function createCompanyRecord(params: {
 
     lastErrorMessage = attempt.error?.message ?? lastErrorMessage;
 
-    if (!isCompaniesSchemaCacheError(attempt.error)) {
+    if (!isCompaniesCompatibilityRetryError(attempt.error)) {
       break;
     }
   }
@@ -130,7 +130,7 @@ async function updateCompanyRecord(params: {
 
     lastErrorMessage = attempt.error?.message ?? lastErrorMessage;
 
-    if (!isCompaniesSchemaCacheError(attempt.error)) {
+    if (!isCompaniesCompatibilityRetryError(attempt.error)) {
       break;
     }
   }

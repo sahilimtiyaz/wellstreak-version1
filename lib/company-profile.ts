@@ -14,6 +14,10 @@ function cleanMessage(error: unknown) {
   return "";
 }
 
+function includesAny(target: string, patterns: string[]) {
+  return patterns.some((pattern) => target.includes(pattern));
+}
+
 function withoutUndefined<T extends Record<string, unknown>>(value: T) {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined));
 }
@@ -21,6 +25,31 @@ function withoutUndefined<T extends Record<string, unknown>>(value: T) {
 export function isCompaniesSchemaCacheError(error: unknown) {
   const normalized = cleanMessage(error);
   return normalized.includes("schema cache") && normalized.includes("companies");
+}
+
+export function isCompaniesCompatibilityRetryError(error: unknown) {
+  const normalized = cleanMessage(error);
+
+  if (normalized.length === 0) {
+    return false;
+  }
+
+  if (isCompaniesSchemaCacheError(error)) {
+    return true;
+  }
+
+  if (!normalized.includes("companies")) {
+    return false;
+  }
+
+  return includesAny(normalized, [
+    'null value in column "name"',
+    'null value in column "plan_type"',
+    'null value in column "plan"',
+    'null value in column "trial_end_at"',
+    'null value in column "trial_end"',
+    "violates not-null constraint",
+  ]);
 }
 
 export function buildCompanyCreatePayloadVariants(params: {
@@ -38,6 +67,7 @@ export function buildCompanyCreatePayloadVariants(params: {
   };
 
   return [
+    { ...base, name: params.companyName, plan_type: params.selectedPlan, trial_end_at: params.trialEndsAt },
     { ...base, company_name: params.companyName, subscription_plan: params.selectedPlan, trial_ends_at: params.trialEndsAt },
     { ...base, name: params.companyName, subscription_plan: params.selectedPlan, trial_ends_at: params.trialEndsAt },
     { ...base, name: params.companyName, plan_type: params.selectedPlan, trial_ends_at: params.trialEndsAt },

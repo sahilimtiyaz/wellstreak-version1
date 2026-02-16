@@ -30,6 +30,14 @@ export default function RootLayout({
           <div className="laser-floor" />
           <div className="laser-haze" />
           <div className="laser-core" />
+          <div className="laser-crown" />
+          <div className="laser-brand-lockup">
+            <span className="laser-brand-title">WELLSTREAK AI</span>
+            <span className="laser-brand-sub">PREMIUM AI WORKFORCE PLATFORM</span>
+          </div>
+          <div className="laser-tag laser-tag-a">SALES AI · SUPPORT AI · HR AI</div>
+          <div className="laser-tag laser-tag-b">24/7 PRECISION · RULE-GOVERNED AUTOMATION</div>
+          <div className="laser-tag laser-tag-c">MULTI-CHANNEL COMMAND GRID · WELLSTREAK-IO</div>
           <div className="laser-beam laser-beam-a" />
           <div className="laser-beam laser-beam-b" />
           <div className="laser-beam laser-beam-c" />
