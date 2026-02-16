@@ -4,82 +4,123 @@ import { useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { PLAN_CONFIG } from "@/lib/constants";
 import { formatPrice, inferCurrency } from "@/lib/currency";
+import { loadClientCompanyContext } from "@/lib/client-context";
 import type { PlanType } from "@/lib/types";
 
-const plans: PlanType[] = ["single_monthly", "single_yearly", "team_monthly", "team_yearly"];
+const monthlyPlans: PlanType[] = ["single_monthly", "team_monthly"];
+const yearlyPlans: PlanType[] = ["single_yearly", "team_yearly"];
 
 export default function PricingPage() {
+  const [billingMode, setBillingMode] = useState<"monthly" | "yearly">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<PlanType | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  // Replace with authenticated company id and country source in production.
-  const companyId = "demo-company";
+  const plans = billingMode === "monthly" ? monthlyPlans : yearlyPlans;
   const currency = inferCurrency("IN");
 
   const mappedPlans = useMemo(
     () =>
       plans.map((plan) => ({
-        key: plan,
+        id: plan,
         label: PLAN_CONFIG[plan].label,
-        cycle: PLAN_CONFIG[plan].cycle,
         displayPrice: formatPrice({ amountInInr: PLAN_CONFIG[plan].amountInInr, currency }),
+        amountInInr: PLAN_CONFIG[plan].amountInInr,
       })),
-    [currency],
+    [plans, currency],
   );
 
   const startCheckout = async (planType: PlanType) => {
     setLoadingPlan(planType);
+    setError(null);
+
+    const ctx = await loadClientCompanyContext();
+    if (!ctx?.companyId) {
+      setError("No company context found. Complete signup first.");
+      setLoadingPlan(null);
+      return;
+    }
+
     const response = await fetch("/api/payments/create-order", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-company-id": companyId,
+        "x-company-id": ctx.companyId,
+        "x-user-id": ctx.userId,
       },
       body: JSON.stringify({ planType }),
     });
 
     if (!response.ok) {
+      const payload = (await response.json()) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Unable to create payment order.");
       setLoadingPlan(null);
       return;
     }
 
-    // At this point integrate Razorpay Checkout JS with returned order payload.
     window.location.href = "/payment/succes";
   };
 
   return (
-    <div className="app-shell min-h-screen">
+    <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-6xl px-6 pb-20 pt-10">
-        <h1 className="text-4xl font-bold">Pricing and Billing</h1>
-        <p className="mt-2 text-[var(--ink-muted)]">
-          7-day free trial (no card), then structured plans for single AI or full AI workforce.
-        </p>
+      <main className="mx-auto w-full max-w-7xl px-6 py-10">
+        <section className="glass-card p-7">
+          <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">BILLING</p>
+          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-4xl font-bold">Flexible plans for AI workforce scale</h1>
+          <p className="mt-3 muted">7-day free trial, no card required. Activate billing when you are ready.</p>
 
-        <section className="mt-8 grid gap-4 md:grid-cols-2">
+          <div className="mt-5 inline-flex rounded-xl border border-[#2f4672] bg-[#111f3c] p-1">
+            <button
+              onClick={() => setBillingMode("monthly")}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold ${billingMode === "monthly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setBillingMode("yearly")}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold ${billingMode === "yearly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
+            >
+              Yearly
+            </button>
+          </div>
+        </section>
+
+        <section className="mt-6 grid gap-4 md:grid-cols-2">
           {mappedPlans.map((plan) => (
-            <article key={plan.key} className="card p-6">
-              <p className="text-sm font-semibold text-[var(--brand)]">{plan.cycle.toUpperCase()}</p>
-              <h2 className="mt-1 text-2xl font-bold">{plan.label}</h2>
+            <article key={plan.id} className="glass-card p-6">
+              <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">{plan.label}</h2>
               <p className="mt-3 text-3xl font-bold">{plan.displayPrice}</p>
-              <button
-                onClick={() => void startCheckout(plan.key)}
-                disabled={loadingPlan === plan.key}
-                className="mt-6 rounded-lg bg-[var(--brand)] px-4 py-2 font-semibold text-white disabled:opacity-60"
-              >
-                {loadingPlan === plan.key ? "Creating order..." : "Choose Plan"}
+              <p className="muted">Auto USD shown outside India.</p>
+
+              <ul className="mt-4 space-y-2 text-sm muted">
+                <li>- 24/7 role-based AI employees</li>
+                <li>- Structured training controls</li>
+                <li>- Webchat + API-ready channels</li>
+                <li>- Billing and referral dashboard</li>
+              </ul>
+
+              <button onClick={() => void startCheckout(plan.id)} disabled={loadingPlan === plan.id} className="btn-brand mt-6 w-full px-4 py-3">
+                {loadingPlan === plan.id ? "Creating order..." : "Select Plan"}
               </button>
             </article>
           ))}
         </section>
 
-        <section className="mt-8 card-soft p-6">
-          <h3 className="text-xl font-bold">Referral and Trial Rules</h3>
-          <ul className="mt-3 space-y-2 text-sm text-[var(--ink-muted)]">
-            <li>Referral commission: 10% per paid referral.</li>
-            <li>Referral discount for new users: up to 5%.</li>
-            <li>Trial duration: 7 days, no card required.</li>
-            <li>Auto-currency behavior: INR in India, USD outside India.</li>
-          </ul>
+        {error ? <p className="mt-4 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+
+        <section className="mt-6 grid gap-4 md:grid-cols-3">
+          <article className="glass-card p-5">
+            <h3 className="font-semibold">Referral Commission</h3>
+            <p className="mt-2 text-sm muted">Earn 10% per paid referral.</p>
+          </article>
+          <article className="glass-card p-5">
+            <h3 className="font-semibold">Referral Discount</h3>
+            <p className="mt-2 text-sm muted">New referred users can get up to 5% discount.</p>
+          </article>
+          <article className="glass-card p-5">
+            <h3 className="font-semibold">Trial Access</h3>
+            <p className="mt-2 text-sm muted">7 days free without payment method.</p>
+          </article>
         </section>
       </main>
     </div>

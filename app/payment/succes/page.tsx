@@ -2,28 +2,24 @@ import Link from "next/link";
 
 export default function PaymentSuccessPage() {
   return (
-    <div className="app-shell flex min-h-screen items-center justify-center px-6 py-12">
-      <div className="card w-full max-w-xl p-8 text-center">
-        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">Payment Status</p>
-        <h1 className="mt-2 text-3xl font-bold">Payment Successful</h1>
-        <p className="mt-3 text-[var(--ink-muted)]">
-          Your plan activation workflow has started. Subscription status will update after signature verification.
+    <div className="min-h-screen grid-overlay px-6 py-16">
+      <div className="mx-auto w-full max-w-xl glass-card p-8 text-center">
+        <p className="text-xs font-semibold tracking-[0.15em] text-emerald-300">PAYMENT STATUS</p>
+        <h1 className="mt-2 font-[var(--font-space-grotesk)] text-4xl font-bold">Payment Successful</h1>
+        <p className="mt-3 muted">
+          Subscription activation flow is running. Plan state will update after payment verification and webhook confirmation.
         </p>
 
-        <div className="mt-6 grid gap-2 text-left text-sm text-[var(--ink-muted)]">
-          <p>1. Razorpay payment captured</p>
-          <p>2. Signature verified in backend</p>
-          <p>3. Subscription status moved to active</p>
-          <p>4. Plan lock and feature access applied</p>
+        <div className="mt-6 space-y-2 rounded-xl border border-[#2f4672] bg-[#0f1c34] p-4 text-left text-sm muted">
+          <p>1. Order created via backend</p>
+          <p>2. Razorpay payment processed</p>
+          <p>3. Signature verified</p>
+          <p>4. Subscription switched to active</p>
         </div>
 
-        <div className="mt-8 flex justify-center gap-2">
-          <Link href="/dashboard" className="rounded-lg bg-[var(--brand)] px-4 py-2 font-semibold text-white">
-            Go to Dashboard
-          </Link>
-          <Link href="/pricing" className="rounded-lg border border-[var(--border)] px-4 py-2 font-semibold">
-            Back to Pricing
-          </Link>
+        <div className="mt-7 flex justify-center gap-2">
+          <Link href="/dashboard" className="btn-brand px-4 py-2">Go to Dashboard</Link>
+          <Link href="/pricing" className="btn-ghost px-4 py-2">Back to Pricing</Link>
         </div>
       </div>
     </div>

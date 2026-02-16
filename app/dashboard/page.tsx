@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
-import { AI_ROLES } from "@/lib/constants";
+import { supabase } from "@/lib/supabase";
+import { loadClientCompanyContext, type ClientCompanyContext } from "@/lib/client-context";
 
 type Summary = {
   activeEmployees: number;
@@ -12,142 +13,228 @@ type Summary = {
   trialEndsAt: string | null;
 };
 
-type EmployeeRecord = {
+type EmployeeRow = {
   id: string;
   role: "sales" | "support" | "hr";
   tone: string;
   is_active: boolean;
+};
+
+type IntegrationRow = {
+  id: string;
+  platform: string;
+  is_active: boolean;
+};
+
+type ConversationRow = {
+  id: string;
+  platform: string;
+  sender: "user" | "ai";
+  customer_identifier: string;
+  message: string;
   created_at: string;
 };
 
 export default function DashboardPage() {
+  const [context, setContext] = useState<ClientCompanyContext | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
+  const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
+  const [conversations, setConversations] = useState<ConversationRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Replace these with authenticated context in production.
-  const companyId = "demo-company";
+  const headers = useMemo(() => {
+    if (!context?.companyId) {
+      return null;
+    }
+    return {
+      "x-company-id": context.companyId,
+      "x-user-id": context.userId,
+    };
+  }, [context]);
 
   useEffect(() => {
-    const load = async () => {
+    const bootstrap = async () => {
       setLoading(true);
-      setError(null);
+      const ctx = await loadClientCompanyContext();
+      setContext(ctx);
+      setLoading(false);
+      if (!ctx?.companyId) {
+        setError("No company context found. Complete signup or map your user to a company.");
+      }
+    };
 
-      const [summaryRes, employeeRes] = await Promise.all([
-        fetch("/api/analytics/summary", { headers: { "x-company-id": companyId } }),
-        fetch("/api/employees/list", { headers: { "x-company-id": companyId } }),
+    void bootstrap();
+  }, []);
+
+  useEffect(() => {
+    if (!headers) {
+      return;
+    }
+
+    let active = true;
+
+    const fetchAll = async () => {
+      const [summaryRes, employeeRes, integrationRes, conversationRes] = await Promise.all([
+        fetch("/api/analytics/summary", { headers }),
+        fetch("/api/employees/list", { headers }),
+        fetch("/api/integrations/list", { headers }),
+        fetch("/api/analytics/conversations?limit=12", { headers }),
       ]);
 
-      if (!summaryRes.ok || !employeeRes.ok) {
-        setError("Unable to load dashboard data. Configure your company context header/session.");
-        setLoading(false);
+      if (!summaryRes.ok || !employeeRes.ok || !integrationRes.ok || !conversationRes.ok) {
+        setError("Failed to load dashboard data.");
         return;
       }
 
-      const summaryPayload = (await summaryRes.json()) as { data: Summary };
-      const employeePayload = (await employeeRes.json()) as { data: EmployeeRecord[] };
-      setSummary(summaryPayload.data);
-      setEmployees(employeePayload.data);
-      setLoading(false);
+      const summaryData = (await summaryRes.json()) as { data: Summary };
+      const employeeData = (await employeeRes.json()) as { data: EmployeeRow[] };
+      const integrationData = (await integrationRes.json()) as { data: IntegrationRow[] };
+      const conversationData = (await conversationRes.json()) as { data: ConversationRow[] };
+
+      if (!active) {
+        return;
+      }
+
+      setSummary(summaryData.data);
+      setEmployees(employeeData.data);
+      setIntegrations(integrationData.data);
+      setConversations(conversationData.data);
+      setError(null);
     };
 
-    void load();
-  }, []);
+    void fetchAll();
 
-  const cards = useMemo(
-    () => [
-      { title: "Active AI Employees", value: summary?.activeEmployees ?? 0 },
-      { title: "Conversation Count", value: summary?.conversationCount ?? 0 },
-      { title: "Avg Response Time", value: `${summary?.avgResponseTimeMs ?? 0} ms` },
-      { title: "Plan Status", value: summary?.planStatus ?? "trial" },
-    ],
-    [summary],
-  );
+    const channel = supabase
+      .channel(`dashboard-${headers["x-company-id"]}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "conversations", filter: `company_id=eq.${headers["x-company-id"]}` },
+        () => {
+          void fetchAll();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "employees", filter: `company_id=eq.${headers["x-company-id"]}` },
+        () => {
+          void fetchAll();
+        },
+      )
+      .subscribe();
+
+    const interval = setInterval(() => {
+      void fetchAll();
+    }, 25000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      void supabase.removeChannel(channel);
+    };
+  }, [headers]);
 
   return (
-    <div className="app-shell min-h-screen">
+    <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-7xl px-6 pb-20 pt-10">
-        <section className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">Control Center</p>
-            <h1 className="mt-1 text-4xl font-bold">AI Workforce Dashboard</h1>
-            <p className="mt-2 text-[var(--ink-muted)]">
-              Active employees, conversation analytics, integrations, plan status, and referral readiness.
+      <main className="mx-auto w-full max-w-7xl px-6 py-10">
+        <section className="grid gap-4 lg:grid-cols-3">
+          <article className="glass-card p-6 lg:col-span-2">
+            <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">COMMAND CENTER</p>
+            <h1 className="mt-2 font-[var(--font-space-grotesk)] text-4xl font-bold">Realtime AI Workforce Dashboard</h1>
+            <p className="mt-3 muted">
+              Monitor employee activity, conversation throughput, response speed, plan status, integrations, and referral performance.
             </p>
-          </div>
+            {context?.fullName ? <p className="mt-3 text-sm muted">Signed in as {context.fullName}</p> : null}
+          </article>
+          <article className="glass-card p-6">
+            <p className="text-xs font-semibold tracking-[0.15em] text-cyan-300">STATUS</p>
+            <p className="mt-2 text-sm muted">{loading ? "Loading..." : "Live"}</p>
+            <p className="mt-2 text-sm muted">Plan: {summary?.planStatus ?? "trial"}</p>
+            <p className="text-sm muted">Trial ends: {summary?.trialEndsAt ? new Date(summary.trialEndsAt).toLocaleDateString() : "N/A"}</p>
+          </article>
         </section>
 
-        <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {cards.map((card) => (
-            <article key={card.title} className="card p-5">
-              <p className="text-sm text-[var(--ink-muted)]">{card.title}</p>
-              <p className="mt-1 text-3xl font-bold">{card.value}</p>
-            </article>
-          ))}
+        <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Metric title="Active AI Employees" value={summary?.activeEmployees ?? 0} />
+          <Metric title="Conversations" value={summary?.conversationCount ?? 0} />
+          <Metric title="Avg Response" value={`${summary?.avgResponseTimeMs ?? 0}ms`} />
+          <Metric title="Integrations" value={integrations.filter((item) => item.is_active).length} />
         </section>
 
-        <section className="mt-8 grid gap-6 lg:grid-cols-3">
-          <article className="card p-6 lg:col-span-2">
-            <h2 className="text-xl font-bold">AI Employees</h2>
-            <p className="mt-1 text-sm text-[var(--ink-muted)]">
-              Sales, Support, and HR employees with role rules, tone behavior, and activation status.
-            </p>
+        {error ? <p className="mt-6 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
 
-            {loading ? <p className="mt-4 text-sm text-[var(--ink-muted)]">Loading...</p> : null}
-            {error ? <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
-
-            {!loading && !error ? (
-              <div className="mt-4 space-y-3">
-                {employees.length > 0 ? (
-                  employees.map((employee) => (
-                    <div key={employee.id} className="rounded-lg border border-[var(--border)] bg-white p-4">
-                      <p className="font-semibold uppercase">{employee.role} AI</p>
-                      <p className="mt-1 text-sm text-[var(--ink-muted)]">Tone: {employee.tone}</p>
-                      <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                        Status: {employee.is_active ? "Active" : "Paused"}
-                      </p>
-                    </div>
-                  ))
-                ) : (
-                  <p className="rounded-lg border border-dashed border-[var(--border)] p-4 text-sm text-[var(--ink-muted)]">
-                    No employees created yet. Use the employee API endpoints to add Sales/Support/HR roles.
-                  </p>
-                )}
-              </div>
-            ) : null}
+        <section className="mt-6 grid gap-4 lg:grid-cols-3">
+          <article className="glass-card p-5 lg:col-span-2">
+            <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Live Conversations</h2>
+            <div className="mt-4 space-y-2">
+              {conversations.length === 0 ? <p className="text-sm muted">No conversations yet.</p> : null}
+              {conversations.map((conversation) => (
+                <div key={conversation.id} className="glass-card-soft rounded-xl p-3">
+                  <div className="flex items-center justify-between text-xs muted">
+                    <span>{conversation.platform}</span>
+                    <span>{new Date(conversation.created_at).toLocaleTimeString()}</span>
+                  </div>
+                  <p className="mt-1 text-xs muted">{conversation.customer_identifier}</p>
+                  <p className="mt-2 text-sm">{conversation.message}</p>
+                </div>
+              ))}
+            </div>
           </article>
 
-          <article className="card p-6">
-            <h2 className="text-xl font-bold">Quick Actions</h2>
-            <div className="mt-4 grid gap-2">
-              <button className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-left text-sm">
-                Connect Website Chat
-              </button>
-              <button className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-left text-sm">
-                Configure WhatsApp (Phase 2)
-              </button>
-              <button className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-left text-sm">
-                Open Referral Dashboard
-              </button>
-              <button className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-left text-sm">
-                Billing and Plan Management
-              </button>
+          <article className="glass-card p-5">
+            <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">AI Employees</h2>
+            <div className="mt-4 space-y-2">
+              {employees.length === 0 ? <p className="text-sm muted">No employees configured.</p> : null}
+              {employees.map((employee) => (
+                <div key={employee.id} className="glass-card-soft rounded-xl p-3">
+                  <p className="text-sm font-semibold uppercase">{employee.role} AI</p>
+                  <p className="text-xs muted">Tone: {employee.tone}</p>
+                  <p className={`text-xs ${employee.is_active ? "text-emerald-300" : "text-rose-300"}`}>
+                    {employee.is_active ? "Active" : "Paused"}
+                  </p>
+                </div>
+              ))}
             </div>
-            <div className="mt-6 rounded-lg bg-[var(--surface-strong)] p-4">
-              <p className="text-xs uppercase tracking-wide text-[var(--brand)]">Phase 1 Roles</p>
-              <ul className="mt-2 space-y-1 text-sm text-[var(--ink-muted)]">
-                {AI_ROLES.map((role) => (
-                  <li key={role.value}>
-                    {role.label}: {role.description}
-                  </li>
-                ))}
-              </ul>
+          </article>
+        </section>
+
+        <section className="mt-6 grid gap-4 md:grid-cols-2">
+          <article className="glass-card p-5">
+            <h3 className="font-[var(--font-space-grotesk)] text-xl font-bold">Platform Integrations</h3>
+            <div className="mt-3 space-y-2">
+              {integrations.length === 0 ? <p className="text-sm muted">No integrations connected.</p> : null}
+              {integrations.map((integration) => (
+                <div key={integration.id} className="flex items-center justify-between rounded-xl border border-[#2a3c65] px-3 py-2 text-sm">
+                  <span className="uppercase">{integration.platform}</span>
+                  <span className={integration.is_active ? "text-emerald-300" : "text-rose-300"}>
+                    {integration.is_active ? "Connected" : "Disabled"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </article>
+
+          <article className="glass-card p-5">
+            <h3 className="font-[var(--font-space-grotesk)] text-xl font-bold">Quick Actions</h3>
+            <div className="mt-3 grid gap-2 text-sm">
+              <a href="/chat" className="btn-ghost px-3 py-2 text-left">Open AI Chat Engine</a>
+              <a href="/pricing" className="btn-ghost px-3 py-2 text-left">Manage Billing and Plans</a>
+              <a href="/support" className="btn-ghost px-3 py-2 text-left">Access Help Center</a>
             </div>
           </article>
         </section>
       </main>
     </div>
+  );
+}
+
+function Metric({ title, value }: { title: string; value: string | number }) {
+  return (
+    <article className="glass-card p-5">
+      <p className="text-sm muted">{title}</p>
+      <p className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold">{value}</p>
+    </article>
   );
 }
