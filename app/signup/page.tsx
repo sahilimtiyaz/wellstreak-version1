@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/app/components/site-header";
-import { supabase } from "@/lib/supabase";
+import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import type { PlanType } from "@/lib/types";
 
 type SignupForm = {
@@ -32,17 +32,11 @@ const goals = [
   "Improve conversion rate",
 ];
 
-function safeFullName(user: { user_metadata?: Record<string, unknown>; email?: string | null }) {
-  const metadataName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : null;
-  if (metadataName && metadataName.trim().length > 0) {
-    return metadataName.trim();
+function fallbackName(email?: string | null) {
+  if (!email) {
+    return "Workspace Owner";
   }
-
-  if (user.email) {
-    return user.email.split("@")[0];
-  }
-
-  return "Workspace Owner";
+  return email.split("@")[0];
 }
 
 export default function SignupPage() {
@@ -50,6 +44,7 @@ export default function SignupPage() {
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [form, setForm] = useState<SignupForm>({
     fullName: "",
     email: "",
@@ -66,6 +61,8 @@ export default function SignupPage() {
   });
 
   const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step]);
+  const configError = getSupabaseClientConfigError();
+  const appUrl = typeof window !== "undefined" ? window.location.origin : process.env.NEXT_PUBLIC_APP_URL || "";
 
   const updateForm = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -81,9 +78,52 @@ export default function SignupPage() {
     });
   };
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
+  const ensureUserAndCompany = async (params: { userId: string; email: string; fullName: string }) => {
+    const createUserResponse = await fetch("/api/users/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: params.userId,
+        email: params.email,
+        fullName: params.fullName,
+        role: "owner",
+      }),
+    });
+
+    if (!createUserResponse.ok) {
+      const payload = (await createUserResponse.json()) as { error?: { message?: string } };
+      throw new Error(payload.error?.message || "Unable to create user workspace profile.");
+    }
+
+    const companyResponse = await fetch("/api/company/create", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": params.userId,
+      },
+      body: JSON.stringify({
+        companyName: form.companyName,
+        industry: form.industry,
+        size: form.companySize,
+        country: form.country,
+        businessGoals: form.businessGoals,
+        referralSource: form.referralSource,
+        selectedPlan: form.planType,
+      }),
+    });
+
+    if (!companyResponse.ok) {
+      const payload = (await companyResponse.json()) as { error?: { message?: string } };
+      throw new Error(payload.error?.message || "Unable to create company profile.");
+    }
+  };
 
   const handleGoogleSignup = async () => {
+    if (configError) {
+      setError(configError);
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -95,26 +135,37 @@ export default function SignupPage() {
     });
 
     if (googleError) {
-      const message = googleError.message.includes("Unsupported provider")
-        ? "Google signup is disabled in Supabase. Enable Google provider in Supabase Auth > Providers and add redirect URL: " +
-          `${appUrl}/auth/callback`
-        : googleError.message;
-
-      setError(message);
+      setError(googleError.message.includes("Unsupported provider")
+        ? "Google signup is not enabled in the Supabase project currently configured in this app."
+        : googleError.message);
       setLoading(false);
     }
   };
 
   const submit = async () => {
+    if (configError) {
+      setError(configError);
+      return;
+    }
+
     setLoading(true);
     setError(null);
+    setSuccess(null);
 
-    const { data: existingSession } = await supabase.auth.getUser();
-    const oauthUser = existingSession.user;
+    if (!form.companyName || !form.industry || !form.companySize || !form.country) {
+      setError("Please complete company details before creating workspace.");
+      setLoading(false);
+      return;
+    }
+
+    const { data: existingUserData } = await supabase.auth.getUser();
+    const oauthUser = existingUserData.user;
 
     let userId: string | null = oauthUser?.id ?? null;
     let effectiveEmail = oauthUser?.email ?? form.email;
-    let effectiveName = oauthUser ? safeFullName(oauthUser) : form.fullName;
+    let effectiveName = oauthUser
+      ? (typeof oauthUser.user_metadata?.full_name === "string" ? oauthUser.user_metadata.full_name : fallbackName(oauthUser.email))
+      : form.fullName;
 
     if (!oauthUser) {
       const { data, error: signUpError } = await supabase.auth.signUp({
@@ -137,12 +188,10 @@ export default function SignupPage() {
 
       userId = data.user?.id ?? null;
       effectiveEmail = data.user?.email ?? form.email;
-      effectiveName = form.fullName;
+      effectiveName = form.fullName || fallbackName(effectiveEmail);
 
       if (!data.session) {
-        setError("Signup successful. Please verify your email, then login.");
-        setLoading(false);
-        return;
+        setSuccess("Signup created. Verify your email from inbox/spam, then login to continue.");
       }
     }
 
@@ -152,44 +201,19 @@ export default function SignupPage() {
       return;
     }
 
-    const createUserResponse = await fetch("/api/users/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: userId,
+    try {
+      await ensureUserAndCompany({
+        userId,
         email: effectiveEmail,
-        fullName: effectiveName,
-        role: "owner",
-      }),
-    });
-
-    if (!createUserResponse.ok) {
-      const payload = (await createUserResponse.json()) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Unable to create user workspace profile.");
+        fullName: effectiveName || fallbackName(effectiveEmail),
+      });
+    } catch (bootstrapError) {
+      setError(String(bootstrapError));
       setLoading(false);
       return;
     }
 
-    const companyResponse = await fetch("/api/company/create", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-user-id": userId,
-      },
-      body: JSON.stringify({
-        companyName: form.companyName,
-        industry: form.industry,
-        size: form.companySize,
-        country: form.country,
-        businessGoals: form.businessGoals,
-        referralSource: form.referralSource,
-        selectedPlan: form.planType,
-      }),
-    });
-
-    if (!companyResponse.ok) {
-      const payload = (await companyResponse.json()) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Unable to create company profile.");
+    if (success) {
       setLoading(false);
       return;
     }
@@ -320,6 +344,7 @@ export default function SignupPage() {
           </div>
 
           {error ? <p className="mt-4 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+          {success ? <p className="mt-4 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{success}</p> : null}
 
           <div className="mt-8 flex items-center justify-between">
             <button

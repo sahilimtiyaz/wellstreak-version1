@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
-import { supabase } from "@/lib/supabase";
+import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 
 type OAuthProvider = "google" | "github" | "facebook";
 
@@ -12,7 +12,7 @@ function getAuthMessage(message: string) {
   const normalized = message.toLowerCase();
 
   if (normalized.includes("email not confirmed")) {
-    return "Email not verified yet. Check your inbox/spam for the verification link, then log in.";
+    return "Email is not verified. Check your inbox/spam and click the verification link, then login.";
   }
 
   if (normalized.includes("invalid login credentials")) {
@@ -22,6 +22,13 @@ function getAuthMessage(message: string) {
   return message;
 }
 
+function fallbackName(email?: string | null) {
+  if (!email) {
+    return "Workspace Owner";
+  }
+  return email.split("@")[0];
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -29,10 +36,38 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const configError = getSupabaseClientConfigError();
   const appUrl = typeof window !== "undefined" ? window.location.origin : process.env.NEXT_PUBLIC_APP_URL || "";
+
+  const ensureProfileRow = async () => {
+    const { data, error: userError } = await supabase.auth.getUser();
+    if (userError || !data.user) {
+      return;
+    }
+
+    await fetch("/api/users/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: data.user.id,
+        email: data.user.email,
+        fullName:
+          typeof data.user.user_metadata?.full_name === "string"
+            ? data.user.user_metadata.full_name
+            : fallbackName(data.user.email),
+        role: "owner",
+      }),
+    });
+  };
 
   const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (configError) {
+      setError(configError);
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -47,10 +82,16 @@ export default function LoginPage() {
       return;
     }
 
+    await ensureProfileRow();
     router.push("/dashboard");
   };
 
   const handleOAuth = async (provider: OAuthProvider) => {
+    if (configError) {
+      setError(configError);
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -63,7 +104,7 @@ export default function LoginPage() {
 
     if (oauthError) {
       const message = oauthError.message.includes("Unsupported provider")
-        ? `${provider} login is not enabled for the Supabase project used by NEXT_PUBLIC_SUPABASE_URL.`
+        ? `${provider} login is not enabled in the Supabase project currently configured in this app.`
         : oauthError.message;
 
       setError(message);
@@ -90,13 +131,7 @@ export default function LoginPage() {
               </div>
               <div>
                 <label className="mb-1 block text-sm muted">Password</label>
-                <input
-                  className="input"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
+                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
               </div>
               {error ? <p className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
               <button className="btn-brand w-full px-4 py-3" disabled={loading}>
@@ -121,11 +156,13 @@ export default function LoginPage() {
               <Link href="/signup" className="font-semibold text-white">
                 Create workspace
               </Link>
-            </p>`r`n            <Link href="/auth/health" className="mt-3 inline-block text-sm font-semibold text-blue-300 hover:text-blue-200">Run Auth Diagnostics</Link>
+            </p>
+            <Link href="/auth/health" className="mt-3 inline-block text-sm font-semibold text-blue-300 hover:text-blue-200">
+              Run Auth Diagnostics
+            </Link>
           </section>
         </div>
       </main>
     </div>
   );
 }
-
