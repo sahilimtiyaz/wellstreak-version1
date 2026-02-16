@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -15,15 +16,23 @@ export function SiteHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="glass-nav sticky top-0 z-40">
+    <header className="glass-nav header-shell sticky top-0 z-40">
+      <div className="header-glow-line" />
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
         <Link href="/" className="flex min-w-0 flex-1 items-center gap-3 sm:flex-none">
-          <div className="shine-line flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--brand)] to-[var(--brand-2)] text-base font-bold text-white sm:h-11 sm:w-11 sm:text-lg">
-            W
+          <div className="shine-line logo-shell flex h-10 w-10 items-center justify-center rounded-2xl sm:h-11 sm:w-11">
+            <Image
+              src="/wellstreak-logo-mark.svg"
+              alt="WellStreak AI logo"
+              width={44}
+              height={44}
+              className="logo-mark"
+              priority
+            />
           </div>
           <div className="min-w-0">
             <p className="truncate font-[var(--font-space-grotesk)] text-base font-bold sm:text-lg">WellStreak AI</p>
-            <p className="hidden text-xs muted sm:block">AI Workforce Platform</p>
+            <p className="hidden text-xs text-white/70 sm:block">AI Workforce Platform</p>
           </div>
         </Link>
 
@@ -34,7 +43,7 @@ export function SiteHeader() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`text-sm font-semibold transition ${active ? "text-white" : "text-slate-300 hover:text-white"}`}
+                className={`nav-link text-sm font-semibold transition ${active ? "nav-link-active text-white" : "text-white/70 hover:text-white"}`}
               >
                 {item.label}
               </Link>
@@ -54,7 +63,7 @@ export function SiteHeader() {
         </div>
       </div>
 
-      <div className="border-t border-blue-300/10 px-4 pb-3 md:hidden">
+      <div className="border-t border-white/10 px-4 pb-3 md:hidden">
         <nav className="flex gap-2 overflow-x-auto pt-2 text-xs">
           {navItems.map((item) => {
             const active = pathname === item.href;
@@ -64,8 +73,8 @@ export function SiteHeader() {
                 href={item.href}
                 className={`whitespace-nowrap rounded-full border px-3 py-1.5 font-semibold ${
                   active
-                    ? "border-blue-300/40 bg-blue-500/20 text-white"
-                    : "border-blue-300/20 bg-[#10203d] text-slate-300"
+                    ? "border-[rgba(79,209,255,0.7)] bg-[rgba(30,167,255,0.24)] text-white"
+                    : "border-white/20 bg-white/5 text-white/70"
                 }`}
               >
                 {item.label}

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/app/components/site-header";
 import { buildCompanyCreatePayloadVariants, isCompaniesCompatibilityRetryError } from "@/lib/company-profile";
+import { isOnboardingProfilesMissing } from "@/lib/onboarding-profile";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import type { PlanType } from "@/lib/types";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
@@ -231,7 +232,7 @@ export default function SignupPage() {
       referral_source: form.referralSource,
       completed_at: new Date().toISOString(),
     });
-    if (onboardingUpsert.error) {
+    if (onboardingUpsert.error && !isOnboardingProfilesMissing(onboardingUpsert.error)) {
       throw new Error(onboardingUpsert.error.message || "Failed to save onboarding profile.");
     }
   };

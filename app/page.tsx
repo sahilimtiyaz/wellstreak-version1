@@ -231,36 +231,6 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="mt-24 border-t border-blue-300/20 bg-[#081124]">
-        <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-12 sm:px-6 sm:py-14 md:grid-cols-2 xl:grid-cols-4">
-          <div className="md:col-span-2 xl:col-span-2">
-            <p className="font-[var(--font-space-grotesk)] text-2xl font-bold">WellStreak AI</p>
-            <p className="mt-3 max-w-md text-sm muted">
-              Structured AI workforce platform for businesses to hire, train, and deploy role-based AI employees across
-              channels.
-            </p>
-          </div>
-          <div>
-            <p className="text-sm font-semibold">Modules</p>
-            <ul className="mt-3 space-y-2 text-sm muted">
-              <li>Sales AI</li>
-              <li>Support AI</li>
-              <li>HR AI</li>
-            </ul>
-          </div>
-          <div>
-            <p className="text-sm font-semibold">Company</p>
-            <ul className="mt-3 space-y-2 text-sm muted">
-              <li><a href="/legal/privacy">Privacy Policy</a></li>
-              <li><a href="/legal/terms">Terms and Conditions</a></li>
-              <li className="break-all">support@wellstreak.io</li>
-            </ul>
-          </div>
-        </div>
-        <div className="border-t border-blue-300/15 px-6 py-4 text-center text-xs muted">
-          (c) 2026 WellStreak AI. All rights reserved.
-        </div>
-      </footer>
     </div>
   );
 }

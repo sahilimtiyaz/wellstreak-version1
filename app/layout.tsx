@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Manrope, Space_Grotesk } from "next/font/google";
+import { SiteFooter } from "@/app/components/site-footer";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -31,13 +32,26 @@ export default function RootLayout({
           <div className="laser-haze" />
           <div className="laser-core" />
           <div className="laser-crown" />
-          <div className="laser-brand-lockup">
-            <span className="laser-brand-title">WELLSTREAK AI</span>
-            <span className="laser-brand-sub">PREMIUM AI WORKFORCE PLATFORM</span>
+
+          <div className="ai-sentinel">
+            <div className="ai-halo" />
+            <div className="ai-head">
+              <div className="ai-faceplate" />
+              <div className="ai-grid" />
+              <div className="ai-eye ai-eye-left">
+                <span className="ai-eye-core" />
+              </div>
+              <div className="ai-eye ai-eye-right">
+                <span className="ai-eye-core" />
+              </div>
+              <div className="ai-mouth" />
+              <div className="ai-scan-line" />
+            </div>
+            <div className="ai-neck" />
           </div>
-          <div className="laser-tag laser-tag-a">SALES AI · SUPPORT AI · HR AI</div>
-          <div className="laser-tag laser-tag-b">24/7 PRECISION · RULE-GOVERNED AUTOMATION</div>
-          <div className="laser-tag laser-tag-c">MULTI-CHANNEL COMMAND GRID · WELLSTREAK-IO</div>
+
+          <div className="ai-eye-beam ai-eye-beam-left" />
+          <div className="ai-eye-beam ai-eye-beam-right" />
           <div className="laser-beam laser-beam-a" />
           <div className="laser-beam laser-beam-b" />
           <div className="laser-beam laser-beam-c" />
@@ -45,7 +59,11 @@ export default function RootLayout({
           <div className="laser-column laser-column-a" />
           <div className="laser-column laser-column-b" />
         </div>
-        <div className="app-shell">{children}</div>
+
+        <div className="app-shell">
+          {children}
+          <SiteFooter />
+        </div>
       </body>
     </html>
   );

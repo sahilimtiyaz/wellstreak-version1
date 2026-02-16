@@ -1,0 +1,61 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gearGrad" x1="112" y1="76" x2="408" y2="436" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4FD1FF"/>
+      <stop offset="0.52" stop-color="#1EA7FF"/>
+      <stop offset="1" stop-color="#0B3C5D"/>
+    </linearGradient>
+    <linearGradient id="headGrad" x1="188" y1="128" x2="318" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D7F2FF"/>
+      <stop offset="0.45" stop-color="#7EDAFF"/>
+      <stop offset="1" stop-color="#1EA7FF"/>
+    </linearGradient>
+    <linearGradient id="lineGrad" x1="302" y1="200" x2="434" y2="312" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4FD1FF"/>
+      <stop offset="1" stop-color="#1EA7FF"/>
+    </linearGradient>
+    <filter id="softGlow" x="-60" y="-60" width="632" height="632" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="12" result="b"/>
+      <feColorMatrix in="b" type="matrix" values="0 0 0 0 0.117647 0 0 0 0 0.654902 0 0 0 0 1 0 0 0 0.34 0"/>
+      <feBlend in="SourceGraphic" mode="screen"/>
+    </filter>
+    <filter id="nodeGlow" x="344" y="178" width="112" height="156" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feColorMatrix in="b" type="matrix" values="0 0 0 0 0.309804 0 0 0 0 0.819608 0 0 0 0 1 0 0 0 0.7 0"/>
+      <feBlend in="SourceGraphic" mode="screen"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#softGlow)">
+    <g opacity="0.96">
+      <rect x="245" y="20" width="22" height="54" rx="8" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(30 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(60 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(90 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(120 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(150 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(180 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(210 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(240 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(270 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(300 256 256)" fill="url(#gearGrad)"/>
+      <rect x="245" y="20" width="22" height="54" rx="8" transform="rotate(330 256 256)" fill="url(#gearGrad)"/>
+    </g>
+
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M256 96C167.635 96 96 167.635 96 256C96 344.365 167.635 416 256 416C344.365 416 416 344.365 416 256C416 167.635 344.365 96 256 96ZM256 140C191.936 140 140 191.936 140 256C140 320.064 191.936 372 256 372C320.064 372 372 320.064 372 256C372 191.936 320.064 140 256 140Z" fill="url(#gearGrad)"/>
+  </g>
+
+  <circle cx="256" cy="256" r="118" fill="#0A0F1C"/>
+  <circle cx="256" cy="256" r="117" stroke="#4FD1FF" stroke-opacity="0.28"/>
+
+  <path d="M198 174C198 157.431 211.431 144 228 144H244C291.182 144 331.224 176.793 344.75 221.997C347.554 231.369 349 241.299 349 251.5C349 276.71 340.163 301.121 324.026 320.499L303.896 344.654C298.16 351.537 295 360.216 295 369.176V384H198V174Z" fill="url(#headGrad)"/>
+
+  <g filter="url(#nodeGlow)">
+    <path d="M302 216H404" stroke="url(#lineGrad)" stroke-width="8" stroke-linecap="round"/>
+    <path d="M302 255H426" stroke="url(#lineGrad)" stroke-width="8" stroke-linecap="round"/>
+    <path d="M302 294H386" stroke="url(#lineGrad)" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="404" cy="216" r="10" fill="#4FD1FF"/>
+    <circle cx="426" cy="255" r="10" fill="#4FD1FF"/>
+    <circle cx="386" cy="294" r="10" fill="#4FD1FF"/>
+  </g>
+</svg>

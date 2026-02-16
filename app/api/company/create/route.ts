@@ -6,6 +6,7 @@ import {
   normalizeCompanyRecord,
 } from "@/lib/company-profile";
 import { FREE_TRIAL_DAYS } from "@/lib/constants";
+import { isOnboardingProfilesMissing } from "@/lib/onboarding-profile";
 import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
@@ -141,6 +142,30 @@ async function updateCompanyRecord(params: {
   };
 }
 
+async function upsertOnboardingProfile(params: {
+  userId: string;
+  companyId: string;
+  goals: string[];
+  referralSource?: string;
+}) {
+  const attempt = await supabaseServer.from("onboarding_profiles").upsert({
+    user_id: params.userId,
+    company_id: params.companyId,
+    goals: params.goals,
+    referral_source: params.referralSource ?? null,
+    completed_at: new Date().toISOString(),
+  });
+
+  if (attempt.error && isOnboardingProfilesMissing(attempt.error)) {
+    return { ignored: true as const, error: null };
+  }
+
+  return {
+    ignored: false as const,
+    error: attempt.error,
+  };
+}
+
 export async function POST(request: Request) {
   try {
     assertSupabaseServerConfig();
@@ -196,16 +221,15 @@ export async function POST(request: Request) {
         return fail("Failed to normalize company profile.", 500);
       }
 
-      const { error: onboardingUpdateError } = await supabaseServer.from("onboarding_profiles").upsert({
-        user_id: userId,
-        company_id: existingCompany.id,
+      const onboardingUpdate = await upsertOnboardingProfile({
+        userId,
+        companyId: existingCompany.id,
         goals: body.businessGoals,
-        referral_source: body.referralSource ?? null,
-        completed_at: new Date().toISOString(),
+        referralSource: body.referralSource,
       });
 
-      if (onboardingUpdateError) {
-        return fail("Company exists but onboarding profile update failed.", 500, onboardingUpdateError.message);
+      if (onboardingUpdate.error) {
+        return fail("Company exists but onboarding profile update failed.", 500, onboardingUpdate.error.message);
       }
 
       return ok(toCompanyResponse(existingCompany));
@@ -248,16 +272,15 @@ export async function POST(request: Request) {
       return fail("Company was created but user-company linkage failed.", 500, userUpdateError.message);
     }
 
-    const { error: onboardingError } = await supabaseServer.from("onboarding_profiles").upsert({
-      user_id: userId,
-      company_id: company.id,
+    const onboardingCreate = await upsertOnboardingProfile({
+      userId,
+      companyId: company.id,
       goals: body.businessGoals,
-      referral_source: body.referralSource ?? null,
-      completed_at: new Date().toISOString(),
+      referralSource: body.referralSource,
     });
 
-    if (onboardingError) {
-      return fail("Company created but onboarding profile save failed.", 500, onboardingError.message);
+    if (onboardingCreate.error) {
+      return fail("Company created but onboarding profile save failed.", 500, onboardingCreate.error.message);
     }
 
     return ok(toCompanyResponse(company), 201);
