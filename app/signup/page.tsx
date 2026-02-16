@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/app/components/site-header";
+import { buildCompanyCreatePayloadVariants, isCompaniesSchemaCacheError } from "@/lib/company-profile";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import type { PlanType } from "@/lib/types";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
@@ -179,39 +180,53 @@ export default function SignupPage() {
       return;
     }
 
-    const companyInsert = await supabase
-      .from("companies")
-      .insert({
-        company_name: form.companyName,
-        industry: form.industry,
-        size: form.companySize,
-        country: form.country,
-        subscription_plan: form.planType,
-        trial_ends_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-      })
-      .select("id")
-      .single();
+    const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const variants = buildCompanyCreatePayloadVariants({
+      companyName: form.companyName,
+      industry: form.industry,
+      size: form.companySize,
+      country: form.country,
+      selectedPlan: form.planType,
+      trialEndsAt,
+    });
 
-    if (companyInsert.error || !companyInsert.data) {
+    let companyInsertData: { id: string } | null = null;
+    let companyInsertErrorMessage: string | undefined;
+
+    for (const payload of variants) {
+      const attempt = await supabase.from("companies").insert(payload).select("id").single();
+
+      if (!attempt.error && attempt.data) {
+        companyInsertData = attempt.data as { id: string };
+        break;
+      }
+
+      companyInsertErrorMessage = attempt.error?.message ?? companyInsertErrorMessage;
+      if (!isCompaniesSchemaCacheError(attempt.error)) {
+        break;
+      }
+    }
+
+    if (!companyInsertData) {
       const payload = (await companyResponse.json().catch(() => ({}))) as {
         error?: { message?: string; details?: string };
       };
       throw new Error(
         payload.error?.details ||
-          companyInsert.error?.message ||
+          companyInsertErrorMessage ||
           payload.error?.message ||
           "Unable to create company profile.",
       );
     }
 
-    const userUpdate = await supabase.from("users").update({ company_id: companyInsert.data.id }).eq("id", params.userId);
+    const userUpdate = await supabase.from("users").update({ company_id: companyInsertData.id }).eq("id", params.userId);
     if (userUpdate.error) {
       throw new Error(userUpdate.error.message || "Failed to link user with company.");
     }
 
     const onboardingUpsert = await supabase.from("onboarding_profiles").upsert({
       user_id: params.userId,
-      company_id: companyInsert.data.id,
+      company_id: companyInsertData.id,
       goals: form.businessGoals,
       referral_source: form.referralSource,
       completed_at: new Date().toISOString(),

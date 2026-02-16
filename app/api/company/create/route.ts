@@ -1,4 +1,10 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import {
+  buildCompanyCreatePayloadVariants,
+  buildCompanyUpdatePayloadVariants,
+  isCompaniesSchemaCacheError,
+  normalizeCompanyRecord,
+} from "@/lib/company-profile";
 import { FREE_TRIAL_DAYS } from "@/lib/constants";
 import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
@@ -12,6 +18,25 @@ type CompanyCreatePayload = {
   referralSource?: string;
   selectedPlan: string;
 };
+
+type CompanyRow = Record<string, unknown>;
+
+function toCompanyResponse(company: {
+  id: string;
+  companyName: string;
+  subscriptionPlan: string | null;
+  trialEndsAt: string | null;
+}) {
+  return {
+    id: company.id,
+    company_name: company.companyName,
+    companyName: company.companyName,
+    subscription_plan: company.subscriptionPlan,
+    subscriptionPlan: company.subscriptionPlan,
+    trial_ends_at: company.trialEndsAt,
+    trialEndsAt: company.trialEndsAt,
+  };
+}
 
 async function upsertMissingUser(userId: string) {
   const withEmail = await supabaseServer.from("users").upsert(
@@ -40,6 +65,80 @@ async function upsertMissingUser(userId: string) {
   }
 
   return withEmail.error;
+}
+
+async function createCompanyRecord(params: {
+  companyName: string;
+  industry: string;
+  size: string;
+  country: string;
+  selectedPlan: string;
+  trialEndsAt: string;
+}) {
+  let lastErrorMessage: string | null = null;
+
+  const variants = buildCompanyCreatePayloadVariants(params);
+  for (const payload of variants) {
+    const attempt = await supabaseServer.from("companies").insert(payload).select("*").single();
+
+    if (!attempt.error && attempt.data) {
+      return { data: attempt.data as CompanyRow, errorMessage: null };
+    }
+
+    lastErrorMessage = attempt.error?.message ?? lastErrorMessage;
+
+    if (!isCompaniesSchemaCacheError(attempt.error)) {
+      break;
+    }
+  }
+
+  return {
+    data: null,
+    errorMessage: lastErrorMessage ?? "Failed to create company profile.",
+  };
+}
+
+async function updateCompanyRecord(params: {
+  companyId: string;
+  companyName: string;
+  industry: string;
+  size: string;
+  country: string;
+  selectedPlan: string;
+}) {
+  let lastErrorMessage: string | null = null;
+
+  const variants = buildCompanyUpdatePayloadVariants({
+    companyName: params.companyName,
+    industry: params.industry,
+    size: params.size,
+    country: params.country,
+    selectedPlan: params.selectedPlan,
+  });
+
+  for (const payload of variants) {
+    const attempt = await supabaseServer
+      .from("companies")
+      .update(payload)
+      .eq("id", params.companyId)
+      .select("*")
+      .single();
+
+    if (!attempt.error && attempt.data) {
+      return { data: attempt.data as CompanyRow, errorMessage: null };
+    }
+
+    lastErrorMessage = attempt.error?.message ?? lastErrorMessage;
+
+    if (!isCompaniesSchemaCacheError(attempt.error)) {
+      break;
+    }
+  }
+
+  return {
+    data: null,
+    errorMessage: lastErrorMessage ?? "Failed to update company profile.",
+  };
 }
 
 export async function POST(request: Request) {
@@ -75,21 +174,26 @@ export async function POST(request: Request) {
     }
 
     if (userRecord?.company_id) {
-      const { data: existingCompany, error: existingCompanyError } = await supabaseServer
-        .from("companies")
-        .update({
-          company_name: body.companyName,
-          industry: body.industry,
-          size: body.size,
-          country: body.country,
-          subscription_plan: body.selectedPlan,
-        })
-        .eq("id", userRecord.company_id)
-        .select("id, company_name, trial_ends_at, subscription_plan")
-        .single();
+      const existingCompanyResult = await updateCompanyRecord({
+        companyId: userRecord.company_id,
+        companyName: body.companyName,
+        industry: body.industry,
+        size: body.size,
+        country: body.country,
+        selectedPlan: body.selectedPlan,
+      });
 
-      if (existingCompanyError || !existingCompany) {
-        return fail("Failed to update existing company profile.", 500, existingCompanyError?.message);
+      if (!existingCompanyResult.data) {
+        return fail("Failed to update existing company profile.", 500, existingCompanyResult.errorMessage);
+      }
+
+      const existingCompany = normalizeCompanyRecord(existingCompanyResult.data, {
+        companyName: body.companyName,
+        selectedPlan: body.selectedPlan,
+      });
+
+      if (!existingCompany) {
+        return fail("Failed to normalize company profile.", 500);
       }
 
       const { error: onboardingUpdateError } = await supabaseServer.from("onboarding_profiles").upsert({
@@ -104,27 +208,33 @@ export async function POST(request: Request) {
         return fail("Company exists but onboarding profile update failed.", 500, onboardingUpdateError.message);
       }
 
-      return ok(existingCompany);
+      return ok(toCompanyResponse(existingCompany));
     }
 
     const trialEnds = new Date();
     trialEnds.setDate(trialEnds.getDate() + FREE_TRIAL_DAYS);
 
-    const { data: company, error: companyError } = await supabaseServer
-      .from("companies")
-      .insert({
-        company_name: body.companyName,
-        industry: body.industry,
-        size: body.size,
-        country: body.country,
-        subscription_plan: body.selectedPlan,
-        trial_ends_at: trialEnds.toISOString(),
-      })
-      .select("id, company_name, trial_ends_at, subscription_plan")
-      .single();
+    const companyResult = await createCompanyRecord({
+      companyName: body.companyName,
+      industry: body.industry,
+      size: body.size,
+      country: body.country,
+      selectedPlan: body.selectedPlan,
+      trialEndsAt: trialEnds.toISOString(),
+    });
 
-    if (companyError || !company) {
-      return fail("Failed to create company.", 500, companyError?.message);
+    if (!companyResult.data) {
+      return fail("Failed to create company.", 500, companyResult.errorMessage);
+    }
+
+    const company = normalizeCompanyRecord(companyResult.data, {
+      companyName: body.companyName,
+      selectedPlan: body.selectedPlan,
+      trialEndsAt: trialEnds.toISOString(),
+    });
+
+    if (!company) {
+      return fail("Failed to normalize company profile.", 500);
     }
 
     const { error: userUpdateError } = await supabaseServer
@@ -150,7 +260,7 @@ export async function POST(request: Request) {
       return fail("Company created but onboarding profile save failed.", 500, onboardingError.message);
     }
 
-    return ok(company, 201);
+    return ok(toCompanyResponse(company), 201);
   } catch (error) {
     return fail("Unexpected error while creating company.", 500, String(error));
   }

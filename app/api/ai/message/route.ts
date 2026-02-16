@@ -1,5 +1,6 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { buildStructuredPrompt } from "@/lib/ai";
+import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 
@@ -68,12 +69,17 @@ export async function POST(request: Request) {
 
   const { data: company, error: companyError } = await supabaseServer
     .from("companies")
-    .select("id, company_name, subscription_plan, trial_ends_at")
+    .select("*")
     .eq("id", scope.companyId)
     .single();
 
   if (companyError || !company) {
     return fail("Company not found.", 404, companyError?.message);
+  }
+
+  const normalizedCompany = normalizeCompanyRecord(company as Record<string, unknown>);
+  if (!normalizedCompany) {
+    return fail("Company not found.", 404, "Invalid company schema.");
   }
 
   const { data: employee, error: employeeError } = await supabaseServer
@@ -100,7 +106,7 @@ export async function POST(request: Request) {
   const prompt = buildStructuredPrompt({
     role: body.employeeRole,
     platform: body.platform,
-    companyName: company.company_name,
+    companyName: normalizedCompany.companyName,
     tone: employee.tone,
     training: training ?? [],
     userMessage: body.message,
@@ -132,8 +138,8 @@ export async function POST(request: Request) {
       employeeId: employee.id,
       role: employee.role,
       response: aiResponse,
-      subscriptionPlan: company.subscription_plan,
-      trialEndsAt: company.trial_ends_at,
+      subscriptionPlan: normalizedCompany.subscriptionPlan,
+      trialEndsAt: normalizedCompany.trialEndsAt,
     });
   } catch (error) {
     return fail("AI processing failed.", 500, String(error));

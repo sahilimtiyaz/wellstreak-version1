@@ -1,4 +1,5 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { AnalyticsSummary } from "@/lib/types";
 
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
       .eq("company_id", scope.companyId),
     supabaseServer
       .from("companies")
-      .select("trial_ends_at")
+      .select("*")
       .eq("id", scope.companyId)
       .single(),
     supabaseServer
@@ -32,12 +33,14 @@ export async function GET(request: Request) {
     return fail("Failed to fetch analytics summary.", 500, companyResult.error.message);
   }
 
+  const company = normalizeCompanyRecord(companyResult.data as Record<string, unknown>);
+
   const summary: AnalyticsSummary = {
     activeEmployees: employeeResult.count ?? 0,
     conversationCount: conversationResult.count ?? 0,
     avgResponseTimeMs: 1200,
     planStatus: (subscriptionResult.data?.status as AnalyticsSummary["planStatus"]) ?? "trial",
-    trialEndsAt: companyResult.data?.trial_ends_at ?? null,
+    trialEndsAt: company?.trialEndsAt ?? null,
   };
 
   return ok(summary);
