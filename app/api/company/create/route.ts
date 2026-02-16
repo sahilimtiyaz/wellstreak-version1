@@ -1,6 +1,7 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { FREE_TRIAL_DAYS } from "@/lib/constants";
 import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
+import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
 type CompanyCreatePayload = {
   companyName: string;
@@ -11,6 +12,35 @@ type CompanyCreatePayload = {
   referralSource?: string;
   selectedPlan: string;
 };
+
+async function upsertMissingUser(userId: string) {
+  const withEmail = await supabaseServer.from("users").upsert(
+    buildUserProfilePayload({
+      id: userId,
+      email: `${userId}@wellstreak.local`,
+      fullName: "Workspace Owner",
+      role: "owner",
+      includeEmail: true,
+    }),
+    { onConflict: "id" },
+  );
+
+  if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
+    const withoutEmail = await supabaseServer.from("users").upsert(
+      buildUserProfilePayload({
+        id: userId,
+        fullName: "Workspace Owner",
+        role: "owner",
+        includeEmail: false,
+      }),
+      { onConflict: "id" },
+    );
+
+    return withoutEmail.error;
+  }
+
+  return withEmail.error;
+}
 
 export async function POST(request: Request) {
   try {
@@ -38,18 +68,9 @@ export async function POST(request: Request) {
     }
 
     if (!userRecord) {
-      const bootstrapUser = await supabaseServer.from("users").upsert(
-        {
-          id: userId,
-          email: `${userId}@wellstreak.local`,
-          full_name: "Workspace Owner",
-          role: "owner",
-        },
-        { onConflict: "id" },
-      );
-
-      if (bootstrapUser.error) {
-        return fail("Failed to bootstrap missing user profile.", 500, bootstrapUser.error.message);
+      const bootstrapUserError = await upsertMissingUser(userId);
+      if (bootstrapUserError) {
+        return fail("Failed to bootstrap missing user profile.", 500, bootstrapUserError.message);
       }
     }
 

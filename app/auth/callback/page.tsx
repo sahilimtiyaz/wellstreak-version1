@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
 function getParam(name: string) {
   if (typeof window === "undefined") {
@@ -66,23 +67,52 @@ export default function AuthCallbackPage() {
       });
 
       if (!createUserResponse.ok) {
-        const fallback = await supabase.from("users").upsert(
-          {
+        const withEmail = await supabase.from("users").upsert(
+          buildUserProfilePayload({
             id: user.id,
             email: fallbackEmail(user.id, user.email),
-            full_name: fullName,
+            fullName,
             role: "owner",
-          },
+            includeEmail: true,
+          }),
           { onConflict: "id" },
         );
 
-        if (fallback.error) {
+        if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
+          const withoutEmail = await supabase.from("users").upsert(
+            buildUserProfilePayload({
+              id: user.id,
+              fullName,
+              role: "owner",
+              includeEmail: false,
+            }),
+            { onConflict: "id" },
+          );
+
+          if (!withoutEmail.error) {
+            const { data: profile } = await supabase
+              .from("users")
+              .select("company_id")
+              .eq("id", user.id)
+              .maybeSingle();
+
+            if (!profile?.company_id) {
+              router.replace("/signup");
+              return;
+            }
+
+            router.replace(nextPath);
+            return;
+          }
+        }
+
+        if (withEmail.error) {
           const payload = (await createUserResponse.json().catch(() => ({}))) as {
             error?: { message?: string; details?: string };
           };
           setError(
             payload.error?.details ||
-              fallback.error.message ||
+              withEmail.error.message ||
               payload.error?.message ||
               "Failed to create user profile.",
           );

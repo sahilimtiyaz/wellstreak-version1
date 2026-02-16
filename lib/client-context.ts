@@ -1,6 +1,7 @@
 "use client";
 
 import { supabase } from "@/lib/supabase";
+import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
 export type ClientCompanyContext = {
   userId: string;
@@ -33,15 +34,28 @@ async function bootstrapUserProfile(params: { id: string; email: string; fullNam
   }
 
   // Fallback for cases where server envs are misconfigured but client DB access is allowed.
-  await supabase.from("users").upsert(
-    {
+  const withEmail = await supabase.from("users").upsert(
+    buildUserProfilePayload({
       id: params.id,
       email: params.email,
-      full_name: params.fullName,
+      fullName: params.fullName,
       role: "owner",
-    },
+      includeEmail: true,
+    }),
     { onConflict: "id" },
   );
+
+  if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
+    await supabase.from("users").upsert(
+      buildUserProfilePayload({
+        id: params.id,
+        fullName: params.fullName,
+        role: "owner",
+        includeEmail: false,
+      }),
+      { onConflict: "id" },
+    );
+  }
 }
 
 export async function loadClientCompanyContext(): Promise<ClientCompanyContext | null> {

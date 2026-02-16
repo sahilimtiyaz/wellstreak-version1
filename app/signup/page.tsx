@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/app/components/site-header";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import type { PlanType } from "@/lib/types";
+import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
 type SignupForm = {
   fullName: string;
@@ -100,22 +101,48 @@ export default function SignupPage() {
       error?: { message?: string; details?: string };
     };
 
-    const fallback = await supabase.from("users").upsert(
-      {
+    const withEmail = await supabase.from("users").upsert(
+      buildUserProfilePayload({
         id: params.userId,
         email: params.email,
-        full_name: params.fullName,
+        fullName: params.fullName,
         role: "owner",
-      },
+        includeEmail: true,
+      }),
       { onConflict: "id" },
     );
 
-    if (fallback.error) {
+    if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
+      const withoutEmail = await supabase.from("users").upsert(
+        buildUserProfilePayload({
+          id: params.userId,
+          fullName: params.fullName,
+          role: "owner",
+          includeEmail: false,
+        }),
+        { onConflict: "id" },
+      );
+
+      if (withoutEmail.error) {
+        return {
+          ok: false as const,
+          error:
+            apiPayload.error?.details ||
+            withoutEmail.error.message ||
+            apiPayload.error?.message ||
+            "Unable to create user profile.",
+        };
+      }
+
+      return { ok: true as const };
+    }
+
+    if (withEmail.error) {
       return {
         ok: false as const,
         error:
-        apiPayload.error?.details ||
-          fallback.error.message ||
+          apiPayload.error?.details ||
+          withEmail.error.message ||
           apiPayload.error?.message ||
           "Unable to create user profile.",
       };
