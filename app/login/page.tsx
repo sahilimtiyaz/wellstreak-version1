@@ -45,7 +45,7 @@ export default function LoginPage() {
       return;
     }
 
-    await fetch("/api/users/create", {
+    const response = await fetch("/api/users/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -58,6 +58,27 @@ export default function LoginPage() {
         role: "owner",
       }),
     });
+
+    if (response.ok) {
+      return;
+    }
+
+    const fallback = await supabase.from("users").upsert(
+      {
+        id: data.user.id,
+        email: data.user.email,
+        full_name:
+          typeof data.user.user_metadata?.full_name === "string"
+            ? data.user.user_metadata.full_name
+            : fallbackName(data.user.email),
+        role: "owner",
+      },
+      { onConflict: "id" },
+    );
+
+    if (fallback.error) {
+      throw new Error(fallback.error.message || "Failed to create user profile.");
+    }
   };
 
   const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -82,7 +103,13 @@ export default function LoginPage() {
       return;
     }
 
-    await ensureProfileRow();
+    try {
+      await ensureProfileRow();
+    } catch (profileError) {
+      setError(profileError instanceof Error ? profileError.message : "Failed to create user profile.");
+      setLoading(false);
+      return;
+    }
     router.push("/dashboard");
   };
 
@@ -115,15 +142,15 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto flex w-full max-w-7xl items-center px-6 py-14">
+      <main className="mx-auto flex w-full max-w-7xl items-start px-4 py-8 sm:px-6 sm:py-12 lg:items-center">
         <div className="grid w-full gap-8 lg:grid-cols-2">
-          <section className="glass-card p-8">
+          <section className="glass-card p-6 sm:p-8">
             <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">LOGIN</p>
-            <h1 className="mt-3 font-[var(--font-space-grotesk)] text-4xl font-bold">Access your AI command center</h1>
+            <h1 className="mt-3 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">Access your AI command center</h1>
             <p className="mt-3 muted">Monitor conversations, employee performance, integrations, and subscription state.</p>
           </section>
 
-          <section className="glass-card p-8">
+          <section className="glass-card p-6 sm:p-8">
             <form className="space-y-4" onSubmit={handleLogin}>
               <div>
                 <label className="mb-1 block text-sm muted">Work email</label>
@@ -133,7 +160,7 @@ export default function LoginPage() {
                 <label className="mb-1 block text-sm muted">Password</label>
                 <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
               </div>
-              {error ? <p className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+              {error ? <p className="break-words rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
               <button className="btn-brand w-full px-4 py-3" disabled={loading}>
                 {loading ? "Logging in..." : "Login"}
               </button>

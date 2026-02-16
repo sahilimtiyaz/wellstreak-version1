@@ -128,9 +128,9 @@ export default function ChatPage() {
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-7xl px-6 py-10">
+      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
         <section className="grid gap-4 lg:grid-cols-4">
-          <aside className="glass-card p-4 lg:col-span-1">
+          <aside className="glass-card p-4 sm:p-5 lg:col-span-1">
             <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">ROUTING</p>
             <h1 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold">AI Chat Engine</h1>
 
@@ -156,13 +156,13 @@ export default function ChatPage() {
             {context?.companyId ? <p className="mt-4 text-xs muted">Company: {context.companyId}</p> : null}
           </aside>
 
-          <section className="glass-card flex min-h-[640px] flex-col p-4 lg:col-span-3">
-            <div className="flex-1 space-y-2 overflow-y-auto rounded-xl border border-[#2a3f66] bg-[#081227] p-3">
+          <section className="glass-card flex min-h-[440px] flex-col p-4 sm:min-h-[520px] md:min-h-[640px] lg:col-span-3">
+            <div className="flex max-h-[62vh] flex-1 space-y-2 overflow-y-auto rounded-xl border border-[#2a3f66] bg-[#081227] p-3">
               {messages.length === 0 ? <p className="text-sm muted">No messages yet. Start a conversation.</p> : null}
               {messages.map((message) => (
                 <div
                   key={message.id}
-                  className={`max-w-[82%] rounded-xl px-3 py-2 text-sm ${
+                  className={`max-w-[92%] rounded-xl px-3 py-2 text-sm break-words sm:max-w-[82%] ${
                     message.sender === "user"
                       ? "ml-auto bg-blue-500/25 text-blue-100 border border-blue-300/25"
                       : "mr-auto bg-[#101d38] border border-[#2b436e]"
@@ -176,14 +176,14 @@ export default function ChatPage() {
 
             {error ? <p className="mt-3 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
 
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <textarea
-                className="input h-24"
+                className="input h-24 sm:flex-1"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask WellStreak AI..."
               />
-              <button onClick={() => void sendMessage()} disabled={loading} className="btn-brand h-24 w-28 px-4 py-2 text-sm">
+              <button onClick={() => void sendMessage()} disabled={loading} className="btn-brand h-12 w-full px-4 py-2 text-sm sm:h-24 sm:w-28">
                 {loading ? "..." : "Send"}
               </button>
             </div>

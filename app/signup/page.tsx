@@ -32,6 +32,8 @@ const goals = [
   "Improve conversion rate",
 ];
 
+type OAuthProvider = "google" | "github" | "facebook";
+
 function fallbackName(email?: string | null) {
   if (!email) {
     return "Workspace Owner";
@@ -78,7 +80,7 @@ export default function SignupPage() {
     });
   };
 
-  const ensureUserAndCompany = async (params: { userId: string; email: string; fullName: string }) => {
+  const ensureUserProfile = async (params: { userId: string; email: string; fullName: string }) => {
     const createUserResponse = await fetch("/api/users/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -90,11 +92,39 @@ export default function SignupPage() {
       }),
     });
 
-    if (!createUserResponse.ok) {
-      const payload = (await createUserResponse.json()) as { error?: { message?: string } };
-      throw new Error(payload.error?.message || "Unable to create user workspace profile.");
+    if (createUserResponse.ok) {
+      return { ok: true as const };
     }
 
+    const apiPayload = (await createUserResponse.json().catch(() => ({}))) as {
+      error?: { message?: string; details?: string };
+    };
+
+    const fallback = await supabase.from("users").upsert(
+      {
+        id: params.userId,
+        email: params.email,
+        full_name: params.fullName,
+        role: "owner",
+      },
+      { onConflict: "id" },
+    );
+
+    if (fallback.error) {
+      return {
+        ok: false as const,
+        error:
+        apiPayload.error?.details ||
+          fallback.error.message ||
+          apiPayload.error?.message ||
+          "Unable to create user profile.",
+      };
+    }
+
+    return { ok: true as const };
+  };
+
+  const ensureCompany = async (params: { userId: string }) => {
     const companyResponse = await fetch("/api/company/create", {
       method: "POST",
       headers: {
@@ -112,13 +142,59 @@ export default function SignupPage() {
       }),
     });
 
-    if (!companyResponse.ok) {
-      const payload = (await companyResponse.json()) as { error?: { message?: string } };
-      throw new Error(payload.error?.message || "Unable to create company profile.");
+    if (companyResponse.ok) {
+      return;
+    }
+
+    const existingUser = await supabase.from("users").select("company_id").eq("id", params.userId).maybeSingle();
+
+    if (existingUser.data?.company_id) {
+      return;
+    }
+
+    const companyInsert = await supabase
+      .from("companies")
+      .insert({
+        company_name: form.companyName,
+        industry: form.industry,
+        size: form.companySize,
+        country: form.country,
+        subscription_plan: form.planType,
+        trial_ends_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      })
+      .select("id")
+      .single();
+
+    if (companyInsert.error || !companyInsert.data) {
+      const payload = (await companyResponse.json().catch(() => ({}))) as {
+        error?: { message?: string; details?: string };
+      };
+      throw new Error(
+        payload.error?.details ||
+          companyInsert.error?.message ||
+          payload.error?.message ||
+          "Unable to create company profile.",
+      );
+    }
+
+    const userUpdate = await supabase.from("users").update({ company_id: companyInsert.data.id }).eq("id", params.userId);
+    if (userUpdate.error) {
+      throw new Error(userUpdate.error.message || "Failed to link user with company.");
+    }
+
+    const onboardingUpsert = await supabase.from("onboarding_profiles").upsert({
+      user_id: params.userId,
+      company_id: companyInsert.data.id,
+      goals: form.businessGoals,
+      referral_source: form.referralSource,
+      completed_at: new Date().toISOString(),
+    });
+    if (onboardingUpsert.error) {
+      throw new Error(onboardingUpsert.error.message || "Failed to save onboarding profile.");
     }
   };
 
-  const handleGoogleSignup = async () => {
+  const handleOAuthSignup = async (provider: OAuthProvider) => {
     if (configError) {
       setError(configError);
       return;
@@ -127,17 +203,19 @@ export default function SignupPage() {
     setLoading(true);
     setError(null);
 
-    const { error: googleError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
+    const { error: providerError } = await supabase.auth.signInWithOAuth({
+      provider,
       options: {
         redirectTo: `${appUrl}/auth/callback?next=/signup`,
       },
     });
 
-    if (googleError) {
-      setError(googleError.message.includes("Unsupported provider")
-        ? "Google signup is not enabled in the Supabase project currently configured in this app."
-        : googleError.message);
+    if (providerError) {
+      setError(
+        providerError.message.includes("Unsupported provider")
+          ? `${provider} signup is not enabled in the Supabase project currently configured in this app.`
+          : providerError.message,
+      );
       setLoading(false);
     }
   };
@@ -160,6 +238,7 @@ export default function SignupPage() {
 
     const { data: existingUserData } = await supabase.auth.getUser();
     const oauthUser = existingUserData.user;
+    let alreadyBootstrapped = false;
 
     let userId: string | null = oauthUser?.id ?? null;
     let effectiveEmail = oauthUser?.email ?? form.email;
@@ -168,6 +247,12 @@ export default function SignupPage() {
       : form.fullName;
 
     if (!oauthUser) {
+      if (!form.email || !form.password || !form.fullName) {
+        setError("Full name, email, and password are required.");
+        setLoading(false);
+        return;
+      }
+
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: form.email,
         password: form.password,
@@ -190,8 +275,41 @@ export default function SignupPage() {
       effectiveEmail = data.user?.email ?? form.email;
       effectiveName = form.fullName || fallbackName(effectiveEmail);
 
+      const needsEmailVerification = !data.session;
       if (!data.session) {
         setSuccess("Signup created. Verify your email from inbox/spam, then login to continue.");
+      }
+
+      if (!userId || !effectiveEmail) {
+        setError("Unable to determine account user information.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const profileResult = await ensureUserProfile({
+          userId,
+          email: effectiveEmail,
+          fullName: effectiveName || fallbackName(effectiveEmail),
+        });
+        await ensureCompany({ userId });
+        if (!profileResult.ok) {
+          setSuccess(
+            "Workspace created. Profile sync had a warning but onboarding completed successfully.",
+          );
+        }
+        alreadyBootstrapped = true;
+      } catch (bootstrapError) {
+        setError(
+          bootstrapError instanceof Error ? bootstrapError.message : "Failed to initialize workspace profile.",
+        );
+        setLoading(false);
+        return;
+      }
+
+      if (needsEmailVerification) {
+        setLoading(false);
+        return;
       }
     }
 
@@ -201,21 +319,26 @@ export default function SignupPage() {
       return;
     }
 
-    try {
-      await ensureUserAndCompany({
-        userId,
-        email: effectiveEmail,
-        fullName: effectiveName || fallbackName(effectiveEmail),
-      });
-    } catch (bootstrapError) {
-      setError(String(bootstrapError));
-      setLoading(false);
-      return;
-    }
-
-    if (success) {
-      setLoading(false);
-      return;
+    if (!alreadyBootstrapped) {
+      try {
+        const profileResult = await ensureUserProfile({
+          userId,
+          email: effectiveEmail,
+          fullName: effectiveName || fallbackName(effectiveEmail),
+        });
+        await ensureCompany({ userId });
+        if (!profileResult.ok) {
+          setSuccess(
+            "Workspace created. Profile sync had a warning but onboarding completed successfully.",
+          );
+        }
+      } catch (bootstrapError) {
+        setError(
+          bootstrapError instanceof Error ? bootstrapError.message : "Failed to initialize workspace profile.",
+        );
+        setLoading(false);
+        return;
+      }
     }
 
     router.push("/dashboard");
@@ -224,19 +347,27 @@ export default function SignupPage() {
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-4xl px-6 py-12">
-        <section className="glass-card p-8">
+      <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
+        <section className="glass-card p-5 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">ONBOARDING</p>
-              <h1 className="mt-2 font-[var(--font-space-grotesk)] text-4xl font-bold">Create your WellStreak AI workspace</h1>
+              <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">Create your WellStreak AI workspace</h1>
             </div>
-            <p className="text-sm muted">Step {step + 1} / {steps.length}</p>
+            <p className="text-xs muted sm:text-sm">Step {step + 1} / {steps.length}</p>
           </div>
 
-          <button type="button" onClick={handleGoogleSignup} className="btn-ghost mt-6 w-full px-4 py-3 font-semibold" disabled={loading}>
-            Continue with Google
-          </button>
+          <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <button type="button" onClick={() => void handleOAuthSignup("google")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+              Google
+            </button>
+            <button type="button" onClick={() => void handleOAuthSignup("github")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+              GitHub
+            </button>
+            <button type="button" onClick={() => void handleOAuthSignup("facebook")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+              Facebook
+            </button>
+          </div>
 
           <div className="mt-6 h-2 rounded-full bg-[#152544]">
             <div className="h-2 rounded-full bg-gradient-to-r from-[#4f8cff] to-[#31d6c8] transition-all" style={{ width: `${progress}%` }} />
@@ -316,51 +447,51 @@ export default function SignupPage() {
 
             {step === 6 ? (
               <div className="space-y-2">
-                <label className="glass-card-soft flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2">
-                  <input type="radio" name="plan" checked={form.planType === "single_monthly"} onChange={() => updateForm("planType", "single_monthly")} />
-                  <span>Single AI - INR 2,999 / month</span>
+                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "single_monthly"} onChange={() => updateForm("planType", "single_monthly")} />
+                  <span className="text-sm sm:text-base">Single AI - INR 2,999 / month</span>
                 </label>
-                <label className="glass-card-soft flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2">
-                  <input type="radio" name="plan" checked={form.planType === "single_yearly"} onChange={() => updateForm("planType", "single_yearly")} />
-                  <span>Single AI - INR 29,990 / year</span>
+                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "single_yearly"} onChange={() => updateForm("planType", "single_yearly")} />
+                  <span className="text-sm sm:text-base">Single AI - INR 29,990 / year</span>
                 </label>
-                <label className="glass-card-soft flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2">
-                  <input type="radio" name="plan" checked={form.planType === "team_monthly"} onChange={() => updateForm("planType", "team_monthly")} />
-                  <span>Full AI Team - INR 7,499 / month</span>
+                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "team_monthly"} onChange={() => updateForm("planType", "team_monthly")} />
+                  <span className="text-sm sm:text-base">Full AI Team - INR 7,499 / month</span>
                 </label>
-                <label className="glass-card-soft flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2">
-                  <input type="radio" name="plan" checked={form.planType === "team_yearly"} onChange={() => updateForm("planType", "team_yearly")} />
-                  <span>Full AI Team - INR 74,990 / year</span>
+                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "team_yearly"} onChange={() => updateForm("planType", "team_yearly")} />
+                  <span className="text-sm sm:text-base">Full AI Team - INR 74,990 / year</span>
                 </label>
               </div>
             ) : null}
 
             {step === 7 ? (
               <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
-                <input type="checkbox" checked={form.acceptTerms} onChange={(e) => updateForm("acceptTerms", e.target.checked)} />
+                <input className="mt-0.5 shrink-0" type="checkbox" checked={form.acceptTerms} onChange={(e) => updateForm("acceptTerms", e.target.checked)} />
                 <span>I accept Terms and Privacy Policy and agree to secure data usage for structured AI responses.</span>
               </label>
             ) : null}
           </div>
 
-          {error ? <p className="mt-4 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+          {error ? <p className="mt-4 break-words rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
           {success ? <p className="mt-4 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{success}</p> : null}
 
-          <div className="mt-8 flex items-center justify-between">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <button
               type="button"
               onClick={() => setStep((prev) => Math.max(prev - 1, 0))}
               disabled={step === 0 || loading}
-              className="btn-ghost px-4 py-2 text-sm font-semibold disabled:opacity-50"
+              className="btn-ghost w-full px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:w-auto"
             >
               Back
             </button>
             {step < steps.length - 1 ? (
-              <button type="button" onClick={() => setStep((prev) => Math.min(prev + 1, steps.length - 1))} className="btn-brand px-4 py-2 text-sm">
+              <button type="button" onClick={() => setStep((prev) => Math.min(prev + 1, steps.length - 1))} className="btn-brand w-full px-4 py-2 text-sm sm:w-auto">
                 Continue
               </button>
             ) : (
-              <button type="button" onClick={submit} disabled={loading || !form.acceptTerms} className="btn-brand px-4 py-2 text-sm disabled:opacity-50">
+              <button type="button" onClick={submit} disabled={loading || !form.acceptTerms} className="btn-brand w-full px-4 py-2 text-sm disabled:opacity-50 sm:w-auto">
                 {loading ? "Creating..." : "Create Workspace"}
               </button>
             )}

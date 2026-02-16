@@ -1,6 +1,6 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { FREE_TRIAL_DAYS } from "@/lib/constants";
-import { supabaseServer } from "@/lib/supabase-server";
+import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
 
 type CompanyCreatePayload = {
   companyName: string;
@@ -14,6 +14,8 @@ type CompanyCreatePayload = {
 
 export async function POST(request: Request) {
   try {
+    assertSupabaseServerConfig();
+
     const scope = readCompanyScopedHeaders(request);
     const userId = scope?.userId ?? request.headers.get("x-user-id");
     if (!userId) {
@@ -23,6 +25,65 @@ export async function POST(request: Request) {
     const body = (await request.json()) as CompanyCreatePayload;
     if (!body.companyName || !body.industry || !body.size || !body.country || !body.selectedPlan) {
       return fail("Missing required onboarding fields.", 400);
+    }
+
+    const { data: userRecord, error: userRecordError } = await supabaseServer
+      .from("users")
+      .select("id, company_id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (userRecordError) {
+      return fail("Failed to resolve user profile.", 500, userRecordError.message);
+    }
+
+    if (!userRecord) {
+      const bootstrapUser = await supabaseServer.from("users").upsert(
+        {
+          id: userId,
+          email: `${userId}@wellstreak.local`,
+          full_name: "Workspace Owner",
+          role: "owner",
+        },
+        { onConflict: "id" },
+      );
+
+      if (bootstrapUser.error) {
+        return fail("Failed to bootstrap missing user profile.", 500, bootstrapUser.error.message);
+      }
+    }
+
+    if (userRecord?.company_id) {
+      const { data: existingCompany, error: existingCompanyError } = await supabaseServer
+        .from("companies")
+        .update({
+          company_name: body.companyName,
+          industry: body.industry,
+          size: body.size,
+          country: body.country,
+          subscription_plan: body.selectedPlan,
+        })
+        .eq("id", userRecord.company_id)
+        .select("id, company_name, trial_ends_at, subscription_plan")
+        .single();
+
+      if (existingCompanyError || !existingCompany) {
+        return fail("Failed to update existing company profile.", 500, existingCompanyError?.message);
+      }
+
+      const { error: onboardingUpdateError } = await supabaseServer.from("onboarding_profiles").upsert({
+        user_id: userId,
+        company_id: existingCompany.id,
+        goals: body.businessGoals,
+        referral_source: body.referralSource ?? null,
+        completed_at: new Date().toISOString(),
+      });
+
+      if (onboardingUpdateError) {
+        return fail("Company exists but onboarding profile update failed.", 500, onboardingUpdateError.message);
+      }
+
+      return ok(existingCompany);
     }
 
     const trialEnds = new Date();

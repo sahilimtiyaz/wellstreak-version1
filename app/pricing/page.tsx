@@ -63,22 +63,22 @@ export default function PricingPage() {
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-7xl px-6 py-10">
-        <section className="glass-card p-7">
+      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
+        <section className="glass-card p-5 sm:p-7">
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">BILLING</p>
-          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-4xl font-bold">Flexible plans for AI workforce scale</h1>
+          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">Flexible plans for AI workforce scale</h1>
           <p className="mt-3 muted">7-day free trial, no card required. Activate billing when you are ready.</p>
 
-          <div className="mt-5 inline-flex rounded-xl border border-[#2f4672] bg-[#111f3c] p-1">
+          <div className="mt-5 inline-flex w-full rounded-xl border border-[#2f4672] bg-[#111f3c] p-1 sm:w-auto">
             <button
               onClick={() => setBillingMode("monthly")}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold ${billingMode === "monthly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
+              className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold sm:flex-none ${billingMode === "monthly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
             >
               Monthly
             </button>
             <button
               onClick={() => setBillingMode("yearly")}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold ${billingMode === "yearly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
+              className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold sm:flex-none ${billingMode === "yearly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
             >
               Yearly
             </button>
@@ -89,7 +89,7 @@ export default function PricingPage() {
           {mappedPlans.map((plan) => (
             <article key={plan.id} className="glass-card p-6">
               <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">{plan.label}</h2>
-              <p className="mt-3 text-3xl font-bold">{plan.displayPrice}</p>
+              <p className="mt-3 text-2xl font-bold sm:text-3xl">{plan.displayPrice}</p>
               <p className="muted">Auto USD shown outside India.</p>
 
               <ul className="mt-4 space-y-2 text-sm muted">
@@ -106,7 +106,7 @@ export default function PricingPage() {
           ))}
         </section>
 
-        {error ? <p className="mt-4 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+        {error ? <p className="mt-4 break-words rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
 
         <section className="mt-6 grid gap-4 md:grid-cols-3">
           <article className="glass-card p-5">

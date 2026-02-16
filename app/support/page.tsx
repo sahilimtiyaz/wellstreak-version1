@@ -19,10 +19,10 @@ export default function SupportPage() {
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-5xl px-6 py-10">
-        <section className="glass-card p-7">
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+        <section className="glass-card p-5 sm:p-7">
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">SUPPORT</p>
-          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-4xl font-bold">Help Center and support operations</h1>
+          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">Help Center and support operations</h1>
           <p className="mt-3 muted">Contact support, check FAQs, and route technical issues quickly.</p>
         </section>
 

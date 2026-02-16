@@ -16,32 +16,62 @@ function fallbackName(email?: string | null) {
   return email.split("@")[0];
 }
 
+async function bootstrapUserProfile(params: { id: string; email: string; fullName: string }) {
+  const apiResponse = await fetch("/api/users/create", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: params.id,
+      email: params.email,
+      fullName: params.fullName,
+      role: "owner",
+    }),
+  });
+
+  if (apiResponse.ok) {
+    return;
+  }
+
+  // Fallback for cases where server envs are misconfigured but client DB access is allowed.
+  await supabase.from("users").upsert(
+    {
+      id: params.id,
+      email: params.email,
+      full_name: params.fullName,
+      role: "owner",
+    },
+    { onConflict: "id" },
+  );
+}
+
 export async function loadClientCompanyContext(): Promise<ClientCompanyContext | null> {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) {
     return null;
   }
 
-  const { data: profile } = await supabase
+  let { data: profile } = await supabase
     .from("users")
     .select("company_id, full_name, role")
     .eq("id", authData.user.id)
     .maybeSingle();
 
   if (!profile && authData.user.email) {
-    await fetch("/api/users/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: authData.user.id,
-        email: authData.user.email,
-        fullName:
-          typeof authData.user.user_metadata?.full_name === "string"
-            ? authData.user.user_metadata.full_name
-            : fallbackName(authData.user.email),
-        role: "owner",
-      }),
+    await bootstrapUserProfile({
+      id: authData.user.id,
+      email: authData.user.email,
+      fullName:
+        typeof authData.user.user_metadata?.full_name === "string"
+          ? authData.user.user_metadata.full_name
+          : fallbackName(authData.user.email),
     });
+
+    const refetch = await supabase
+      .from("users")
+      .select("company_id, full_name, role")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+    profile = refetch.data ?? null;
   }
 
   return {

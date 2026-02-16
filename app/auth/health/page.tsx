@@ -85,10 +85,10 @@ export default function AuthHealthPage() {
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-5xl px-6 py-10">
-        <section className="glass-card p-7">
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+        <section className="glass-card p-5 sm:p-7">
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">AUTH HEALTH</p>
-          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-4xl font-bold">Authentication Diagnostics</h1>
+          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">Authentication Diagnostics</h1>
           <p className="mt-3 muted">
             This page validates the exact Supabase project your app is connected to and checks OAuth provider readiness.
           </p>
@@ -96,17 +96,17 @@ export default function AuthHealthPage() {
 
         <section className="mt-6 grid gap-4 md:grid-cols-2">
           <article className="glass-card p-5">
-            <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Connection Context</h2>
+            <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">Connection Context</h2>
             <div className="mt-3 space-y-2 text-sm">
-              <p><span className="muted">Supabase URL:</span> {supabaseUrl || "Missing"}</p>
+              <p className="break-all"><span className="muted">Supabase URL:</span> {supabaseUrl || "Missing"}</p>
               <p><span className="muted">Project Ref:</span> {projectRef}</p>
-              <p><span className="muted">App URL:</span> {appUrl || "Missing"}</p>
-              <p><span className="muted">Callback URL:</span> {callbackUrl}</p>
+              <p className="break-all"><span className="muted">App URL:</span> {appUrl || "Missing"}</p>
+              <p className="break-all"><span className="muted">Callback URL:</span> {callbackUrl}</p>
             </div>
           </article>
 
           <article className="glass-card p-5">
-            <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Session Check</h2>
+            <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">Session Check</h2>
             <p className="mt-3 text-sm muted">{sessionStatus}</p>
             <button onClick={() => void checkSession()} className="btn-brand mt-4 px-4 py-2 text-sm">
               Check Session
@@ -116,7 +116,7 @@ export default function AuthHealthPage() {
 
         <section className="mt-6 glass-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">OAuth Provider Check</h2>
+            <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">OAuth Provider Check</h2>
             <button onClick={() => void runProviderChecks()} disabled={checking} className="btn-brand px-4 py-2 text-sm">
               {checking ? "Checking..." : "Run Provider Checks"}
             </button>

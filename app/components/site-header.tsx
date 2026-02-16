@@ -16,14 +16,14 @@ export function SiteHeader() {
 
   return (
     <header className="glass-nav sticky top-0 z-40">
-      <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-4">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="shine-line flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--brand)] to-[var(--brand-2)] text-lg font-bold text-white">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
+        <Link href="/" className="flex min-w-0 flex-1 items-center gap-3 sm:flex-none">
+          <div className="shine-line flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--brand)] to-[var(--brand-2)] text-base font-bold text-white sm:h-11 sm:w-11 sm:text-lg">
             W
           </div>
-          <div>
-            <p className="font-[var(--font-space-grotesk)] text-lg font-bold">WellStreak AI</p>
-            <p className="text-xs muted">AI Workforce Platform</p>
+          <div className="min-w-0">
+            <p className="truncate font-[var(--font-space-grotesk)] text-base font-bold sm:text-lg">WellStreak AI</p>
+            <p className="hidden text-xs muted sm:block">AI Workforce Platform</p>
           </div>
         </Link>
 
@@ -42,14 +42,37 @@ export function SiteHeader() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
-          <Link href="/login" className="btn-ghost px-4 py-2 text-sm font-semibold">
-            Login
+        <div className="flex shrink-0 items-center gap-2">
+          <Link href="/login" className="btn-ghost px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
+            <span className="sm:hidden">Log in</span>
+            <span className="hidden sm:inline">Login</span>
           </Link>
-          <Link href="/signup" className="btn-brand px-4 py-2 text-sm font-semibold">
-            Start Trial
+          <Link href="/signup" className="btn-brand px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
+            <span className="sm:hidden">Trial</span>
+            <span className="hidden sm:inline">Start Trial</span>
           </Link>
         </div>
+      </div>
+
+      <div className="border-t border-blue-300/10 px-4 pb-3 md:hidden">
+        <nav className="flex gap-2 overflow-x-auto pt-2 text-xs">
+          {navItems.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`whitespace-nowrap rounded-full border px-3 py-1.5 font-semibold ${
+                  active
+                    ? "border-blue-300/40 bg-blue-500/20 text-white"
+                    : "border-blue-300/20 bg-[#10203d] text-slate-300"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </header>
   );

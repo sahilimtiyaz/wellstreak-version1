@@ -27,6 +27,12 @@ export default function AuthCallbackPage() {
     const handleCallback = async () => {
       const nextPath = getParam("next") || "/dashboard";
       const code = getParam("code");
+      const oauthError = getParam("error_description") || getParam("error");
+
+      if (oauthError) {
+        setError(decodeURIComponent(oauthError));
+        return;
+      }
 
       if (code) {
         const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
@@ -48,7 +54,7 @@ export default function AuthCallbackPage() {
           ? user.user_metadata.full_name
           : user.email?.split("@")[0] || "Workspace Owner";
 
-      await fetch("/api/users/create", {
+      const createUserResponse = await fetch("/api/users/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -58,6 +64,31 @@ export default function AuthCallbackPage() {
           role: "owner",
         }),
       });
+
+      if (!createUserResponse.ok) {
+        const fallback = await supabase.from("users").upsert(
+          {
+            id: user.id,
+            email: fallbackEmail(user.id, user.email),
+            full_name: fullName,
+            role: "owner",
+          },
+          { onConflict: "id" },
+        );
+
+        if (fallback.error) {
+          const payload = (await createUserResponse.json().catch(() => ({}))) as {
+            error?: { message?: string; details?: string };
+          };
+          setError(
+            payload.error?.details ||
+              fallback.error.message ||
+              payload.error?.message ||
+              "Failed to create user profile.",
+          );
+          return;
+        }
+      }
 
       const { data: profile } = await supabase
         .from("users")
@@ -78,10 +109,10 @@ export default function AuthCallbackPage() {
 
   return (
     <div className="min-h-screen grid place-items-center bg-[#070d1b] px-6 py-12 text-white">
-      <div className="glass-card w-full max-w-lg p-8 text-center">
-        <h1 className="font-[var(--font-space-grotesk)] text-3xl font-bold">Completing sign-in...</h1>
+      <div className="glass-card w-full max-w-lg p-5 text-center sm:p-8">
+        <h1 className="font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">Completing sign-in...</h1>
         <p className="mt-2 text-sm muted">Finalizing secure session and workspace context.</p>
-        {error ? <p className="mt-5 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+        {error ? <p className="mt-5 break-words rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
       </div>
     </div>
   );
