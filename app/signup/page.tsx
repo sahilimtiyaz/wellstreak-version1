@@ -21,16 +21,7 @@ type SignupForm = {
   acceptTerms: boolean;
 };
 
-const steps = [
-  "Personal",
-  "Company",
-  "Size",
-  "Industry",
-  "Goals",
-  "Referral",
-  "Plan",
-  "Terms",
-];
+const steps = ["Personal", "Company", "Size", "Industry", "Goals", "Referral", "Plan", "Terms"];
 
 const goals = [
   "Respond to leads instantly",
@@ -40,6 +31,19 @@ const goals = [
   "Unify channel communication",
   "Improve conversion rate",
 ];
+
+function safeFullName(user: { user_metadata?: Record<string, unknown>; email?: string | null }) {
+  const metadataName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : null;
+  if (metadataName && metadataName.trim().length > 0) {
+    return metadataName.trim();
+  }
+
+  if (user.email) {
+    return user.email.split("@")[0];
+  }
+
+  return "Workspace Owner";
+}
 
 export default function SignupPage() {
   const router = useRouter();
@@ -77,31 +81,73 @@ export default function SignupPage() {
     });
   };
 
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
+
+  const handleGoogleSignup = async () => {
+    setLoading(true);
+    setError(null);
+
+    const { error: googleError } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${appUrl}/auth/callback?next=/signup`,
+      },
+    });
+
+    if (googleError) {
+      const message = googleError.message.includes("Unsupported provider")
+        ? "Google signup is disabled in Supabase. Enable Google provider in Supabase Auth > Providers and add redirect URL: " +
+          `${appUrl}/auth/callback`
+        : googleError.message;
+
+      setError(message);
+      setLoading(false);
+    }
+  };
+
   const submit = async () => {
     setLoading(true);
     setError(null);
 
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email: form.email,
-      password: form.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/dashboard`,
-        data: {
-          full_name: form.fullName,
-          phone: form.phone,
-        },
-      },
-    });
+    const { data: existingSession } = await supabase.auth.getUser();
+    const oauthUser = existingSession.user;
 
-    if (signUpError) {
-      setError(signUpError.message);
-      setLoading(false);
-      return;
+    let userId: string | null = oauthUser?.id ?? null;
+    let effectiveEmail = oauthUser?.email ?? form.email;
+    let effectiveName = oauthUser ? safeFullName(oauthUser) : form.fullName;
+
+    if (!oauthUser) {
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: form.email,
+        password: form.password,
+        options: {
+          emailRedirectTo: `${appUrl}/auth/callback?next=/dashboard`,
+          data: {
+            full_name: form.fullName,
+            phone: form.phone,
+          },
+        },
+      });
+
+      if (signUpError) {
+        setError(signUpError.message);
+        setLoading(false);
+        return;
+      }
+
+      userId = data.user?.id ?? null;
+      effectiveEmail = data.user?.email ?? form.email;
+      effectiveName = form.fullName;
+
+      if (!data.session) {
+        setError("Signup successful. Please verify your email, then login.");
+        setLoading(false);
+        return;
+      }
     }
 
-    const userId = data.user?.id;
-    if (!userId) {
-      setError("Account created but user context not available.");
+    if (!userId || !effectiveEmail) {
+      setError("Unable to determine account user information.");
       setLoading(false);
       return;
     }
@@ -111,14 +157,15 @@ export default function SignupPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: userId,
-        email: form.email,
-        fullName: form.fullName,
+        email: effectiveEmail,
+        fullName: effectiveName,
         role: "owner",
       }),
     });
 
     if (!createUserResponse.ok) {
-      setError("Unable to create user workspace profile.");
+      const payload = (await createUserResponse.json()) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Unable to create user workspace profile.");
       setLoading(false);
       return;
     }
@@ -162,6 +209,10 @@ export default function SignupPage() {
             </div>
             <p className="text-sm muted">Step {step + 1} / {steps.length}</p>
           </div>
+
+          <button type="button" onClick={handleGoogleSignup} className="btn-ghost mt-6 w-full px-4 py-3 font-semibold" disabled={loading}>
+            Continue with Google
+          </button>
 
           <div className="mt-6 h-2 rounded-full bg-[#152544]">
             <div className="h-2 rounded-full bg-gradient-to-r from-[#4f8cff] to-[#31d6c8] transition-all" style={{ width: `${progress}%` }} />
@@ -263,9 +314,7 @@ export default function SignupPage() {
             {step === 7 ? (
               <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
                 <input type="checkbox" checked={form.acceptTerms} onChange={(e) => updateForm("acceptTerms", e.target.checked)} />
-                <span>
-                  I accept Terms and Privacy Policy and agree to secure data usage for structured AI responses.
-                </span>
+                <span>I accept Terms and Privacy Policy and agree to secure data usage for structured AI responses.</span>
               </label>
             ) : null}
           </div>
@@ -273,7 +322,12 @@ export default function SignupPage() {
           {error ? <p className="mt-4 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
 
           <div className="mt-8 flex items-center justify-between">
-            <button type="button" onClick={() => setStep((prev) => Math.max(prev - 1, 0))} disabled={step === 0 || loading} className="btn-ghost px-4 py-2 text-sm font-semibold disabled:opacity-50">
+            <button
+              type="button"
+              onClick={() => setStep((prev) => Math.max(prev - 1, 0))}
+              disabled={step === 0 || loading}
+              className="btn-ghost px-4 py-2 text-sm font-semibold disabled:opacity-50"
+            >
               Back
             </button>
             {step < steps.length - 1 ? (

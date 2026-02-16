@@ -9,6 +9,13 @@ export type ClientCompanyContext = {
   role: "owner" | "admin" | "member" | null;
 };
 
+function fallbackName(email?: string | null) {
+  if (!email) {
+    return "Workspace Owner";
+  }
+  return email.split("@")[0];
+}
+
 export async function loadClientCompanyContext(): Promise<ClientCompanyContext | null> {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) {
@@ -19,12 +26,28 @@ export async function loadClientCompanyContext(): Promise<ClientCompanyContext |
     .from("users")
     .select("company_id, full_name, role")
     .eq("id", authData.user.id)
-    .single();
+    .maybeSingle();
+
+  if (!profile && authData.user.email) {
+    await fetch("/api/users/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: authData.user.id,
+        email: authData.user.email,
+        fullName:
+          typeof authData.user.user_metadata?.full_name === "string"
+            ? authData.user.user_metadata.full_name
+            : fallbackName(authData.user.email),
+        role: "owner",
+      }),
+    });
+  }
 
   return {
     userId: authData.user.id,
     companyId: profile?.company_id ?? null,
-    fullName: profile?.full_name ?? null,
-    role: profile?.role ?? null,
+    fullName: profile?.full_name ?? fallbackName(authData.user.email),
+    role: profile?.role ?? "owner",
   };
 }

@@ -6,12 +6,26 @@ import { useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { supabase } from "@/lib/supabase";
 
+function getAuthMessage(message: string) {
+  if (message.toLowerCase().includes("email not confirmed")) {
+    return "Email not verified yet. Check your inbox/spam for the verification link, then log in.";
+  }
+
+  if (message.toLowerCase().includes("invalid login credentials")) {
+    return "Invalid email or password.";
+  }
+
+  return message;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
 
   const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -24,7 +38,7 @@ export default function LoginPage() {
     });
 
     if (loginError) {
-      setError(loginError.message);
+      setError(getAuthMessage(loginError.message));
       setLoading(false);
       return;
     }
@@ -33,14 +47,24 @@ export default function LoginPage() {
   };
 
   const handleGoogle = async () => {
+    setLoading(true);
+    setError(null);
+
     const { error: googleError } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/dashboard`,
+        redirectTo: `${appUrl}/auth/callback?next=/dashboard`,
       },
     });
+
     if (googleError) {
-      setError(googleError.message);
+      const message = googleError.message.includes("Unsupported provider")
+        ? "Google login is disabled in Supabase. Enable Google provider in Supabase Auth > Providers and add redirect URL: " +
+          `${appUrl}/auth/callback`
+        : googleError.message;
+
+      setError(message);
+      setLoading(false);
     }
   };
 
@@ -76,7 +100,7 @@ export default function LoginPage() {
                 {loading ? "Logging in..." : "Login"}
               </button>
             </form>
-            <button onClick={handleGoogle} className="btn-ghost mt-3 w-full px-4 py-3 font-semibold">
+            <button onClick={handleGoogle} className="btn-ghost mt-3 w-full px-4 py-3 font-semibold" disabled={loading}>
               Continue with Google
             </button>
             <p className="mt-5 text-sm muted">
