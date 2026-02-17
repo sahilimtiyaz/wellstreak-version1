@@ -24,12 +24,12 @@ const sections = [
   {
     title: "5. Sharing and Third Parties",
     content:
-      "Data may be processed through trusted vendors strictly for platform operation, including Supabase (auth and storage), OpenAI (LLM inference), and Razorpay (payments). We do not sell customer data.",
+      "Data may be processed through trusted vendors strictly for platform operation, including Supabase (auth and storage), OpenAI/Anthropic/Google Gemini/Groq (LLM inference), Meta APIs (Facebook/Instagram/WhatsApp integrations), and Razorpay (payments). We do not sell customer data.",
   },
   {
     title: "6. Retention and Deletion",
     content:
-      "We retain operational data only as long as needed for product delivery, legal compliance, and dispute resolution. You may request export or deletion through support channels.",
+      "We retain operational data only as long as needed for product delivery, legal compliance, and dispute resolution. You may request export or deletion through support channels or /api/meta/data-deletion.",
   },
   {
     title: "7. Your Rights",

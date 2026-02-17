@@ -1,4 +1,5 @@
 import { fail } from "@/lib/api";
+import { supabaseServer } from "@/lib/supabase-server";
 
 type Platform = "facebook" | "instagram";
 
@@ -10,9 +11,22 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const platform = url.searchParams.get("platform") as Platform | null;
   const companyId = url.searchParams.get("companyId");
+  const userId = url.searchParams.get("userId");
 
-  if (!platform || !companyId) {
-    return fail("platform and companyId are required.", 400);
+  if (!platform || !companyId || !userId) {
+    return fail("platform, companyId, and userId are required.", 400);
+  }
+
+  const userLookup = await supabaseServer
+    .from("users")
+    .select("company_id, role")
+    .eq("id", userId)
+    .maybeSingle();
+  if (userLookup.error || !userLookup.data) {
+    return fail("User not found.", 401, userLookup.error?.message);
+  }
+  if (userLookup.data.company_id !== companyId && userLookup.data.role !== "super_admin") {
+    return fail("User is not authorized for this workspace.", 403);
   }
 
   const appId = process.env.FACEBOOK_APP_ID;
@@ -36,4 +50,3 @@ export async function GET(request: Request) {
 
   return Response.redirect(redirect.toString(), 302);
 }
-

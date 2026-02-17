@@ -10,12 +10,18 @@ export async function POST(request: Request) {
 
   const nowIso = new Date().toISOString();
 
-  const [subscriptionsResult, companiesResult] = await Promise.all([
+  const [activeExpireResult, trialExpireResult, companiesResult] = await Promise.all([
     supabaseServer
       .from("subscriptions")
       .update({ status: "expired" })
       .lt("ends_at", nowIso)
-      .in("status", ["trial", "pending", "active"])
+      .in("status", ["pending", "active"])
+      .select("id"),
+    supabaseServer
+      .from("subscriptions")
+      .update({ status: "expired" })
+      .lt("trial_ends_at", nowIso)
+      .eq("status", "trial")
       .select("id"),
     supabaseServer
       .from("companies")
@@ -24,8 +30,12 @@ export async function POST(request: Request) {
       .select("id"),
   ]);
 
-  if (subscriptionsResult.error) {
-    return fail("Failed to expire subscriptions.", 500, subscriptionsResult.error.message);
+  if (activeExpireResult.error) {
+    return fail("Failed to expire subscriptions.", 500, activeExpireResult.error.message);
+  }
+
+  if (trialExpireResult.error) {
+    return fail("Failed to expire trial subscriptions.", 500, trialExpireResult.error.message);
   }
 
   if (companiesResult.error) {
@@ -33,8 +43,7 @@ export async function POST(request: Request) {
   }
 
   return ok({
-    expiredSubscriptions: (subscriptionsResult.data ?? []).length,
+    expiredSubscriptions: (activeExpireResult.data ?? []).length + (trialExpireResult.data ?? []).length,
     updatedCompanies: (companiesResult.data ?? []).length,
   });
 }
-

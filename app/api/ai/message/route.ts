@@ -1,4 +1,5 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
+import { routeAiResponse } from "@/lib/ai-router";
 import { buildStructuredPrompt } from "@/lib/ai";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
@@ -12,60 +13,20 @@ type AIMessagePayload = {
   message: string;
 };
 
-type OpenAIChatResponse = {
-  choices?: Array<{
-    message?: {
-      content?: string;
-    };
-  }>;
-};
-
-async function callOpenAI(prompt: string) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new Error("OPENAI_API_KEY not configured.");
-  }
-
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
-      temperature: 0.2,
-      messages: [
-        {
-          role: "system",
-          content: "You are a role-based business AI employee following strict company rules.",
-        },
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`OpenAI request failed: ${response.status} ${errorText}`);
-  }
-
-  const data = (await response.json()) as OpenAIChatResponse;
-  return data.choices?.[0]?.message?.content?.trim() ?? "I need more context to respond accurately.";
-}
-
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: false,
+    allowWidget: true,
+    requireActiveSubscription: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const body = (await request.json()) as AIMessagePayload;
   if (!body.platform || !body.employeeRole || !body.customerIdentifier || !body.message) {
@@ -123,7 +84,17 @@ export async function POST(request: Request) {
   });
 
   try {
-    const aiResponse = await callOpenAI(prompt);
+    const aiResult = await routeAiResponse({
+      companyId: scope.companyId,
+      systemPrompt: "You are a role-based business AI employee following strict company rules.",
+      userPrompt: prompt,
+      metadata: {
+        route: "/api/ai/message",
+        role: body.employeeRole,
+        platform: body.platform,
+      },
+    });
+    const aiResponse = aiResult.text;
 
     await supabaseServer.from("conversations").insert([
       {
@@ -148,6 +119,11 @@ export async function POST(request: Request) {
       employeeId: employee.id,
       role: employee.role,
       response: aiResponse,
+      provider: aiResult.provider,
+      model: aiResult.model,
+      optimizationMode: aiResult.mode,
+      fallbackUsed: aiResult.fallbackUsed,
+      estimatedCostUsd: aiResult.estimatedCostUsd,
       subscriptionPlan: normalizedCompany.subscriptionPlan,
       trialEndsAt: normalizedCompany.trialEndsAt,
     });

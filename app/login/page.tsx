@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
@@ -32,6 +32,7 @@ function fallbackName(email?: string | null) {
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -39,6 +40,12 @@ export default function LoginPage() {
 
   const configError = getSupabaseClientConfigError();
   const appUrl = typeof window !== "undefined" ? window.location.origin : process.env.NEXT_PUBLIC_APP_URL || "";
+
+  useEffect(() => {
+    if (searchParams.get("error") === "email_not_verified") {
+      setError("Verify your email address before accessing the dashboard.");
+    }
+  }, [searchParams]);
 
   const ensureProfileRow = async () => {
     const { data, error: userError } = await supabase.auth.getUser();
@@ -48,7 +55,7 @@ export default function LoginPage() {
 
     const response = await fetch("/api/users/create", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-user-id": data.user.id },
       body: JSON.stringify({
         id: data.user.id,
         email: data.user.email,

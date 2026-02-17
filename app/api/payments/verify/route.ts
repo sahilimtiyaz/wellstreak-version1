@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { buildSimplePdf } from "@/lib/reporting";
 import { logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
@@ -11,10 +11,13 @@ type VerifyPayload = {
 };
 
 export async function POST(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const body = (await request.json()) as VerifyPayload;
   if (!body.razorpayOrderId || !body.razorpayPaymentId || !body.razorpaySignature) {
@@ -37,7 +40,7 @@ export async function POST(request: Request) {
 
   const { data: existingSubscription } = await supabaseServer
     .from("subscriptions")
-    .select("id")
+    .select("id, plan_type, amount_paid")
     .eq("company_id", scope.companyId)
     .eq("razorpay_order_id", body.razorpayOrderId)
     .order("created_at", { ascending: false })
@@ -50,7 +53,8 @@ export async function POST(request: Request) {
 
   const now = new Date();
   const endsAt = new Date(now);
-  endsAt.setMonth(endsAt.getMonth() + 1);
+  const monthly = existingSubscription.plan_type?.includes("monthly");
+  endsAt.setMonth(endsAt.getMonth() + (monthly ? 1 : 12));
   const invoiceNo = `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getTime()).slice(-6)}`;
 
   const { error } = await supabaseServer
@@ -61,7 +65,8 @@ export async function POST(request: Request) {
       started_at: now.toISOString(),
       ends_at: endsAt.toISOString(),
       next_billing_at: endsAt.toISOString(),
-      amount_paid: 0,
+      trial_ends_at: null,
+      amount_paid: Number(existingSubscription.amount_paid ?? 0),
     })
     .eq("id", existingSubscription.id);
 

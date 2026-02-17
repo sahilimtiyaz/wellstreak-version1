@@ -10,6 +10,8 @@ type AdminOverview = {
     users: number;
     activeSubscriptions: number;
     revenue: number;
+    apiCalls: number;
+    totalAiCostUsd: number;
   };
   companies: Array<{
     id: string;
@@ -23,6 +25,12 @@ type AdminOverview = {
     action: string;
     resource: string;
     company_id: string | null;
+    created_at: string;
+  }>;
+  aiUsage: Array<{
+    provider: string;
+    status: string;
+    estimated_cost_usd: number;
     created_at: string;
   }>;
 };
@@ -141,11 +149,13 @@ export default function AdminPage() {
 
         {overview ? (
           <>
-            <section className="mt-4 grid gap-4 md:grid-cols-4">
+            <section className="mt-4 grid gap-4 md:grid-cols-3 xl:grid-cols-6">
               <Metric title="Companies" value={overview.totals.companies} />
               <Metric title="Users" value={overview.totals.users} />
               <Metric title="Active Subscriptions" value={overview.totals.activeSubscriptions} />
               <Metric title="Revenue (INR)" value={overview.totals.revenue.toFixed(2)} />
+              <Metric title="AI API Calls" value={overview.totals.apiCalls} />
+              <Metric title="AI Cost (USD)" value={overview.totals.totalAiCostUsd.toFixed(4)} />
             </section>
 
             <section className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -185,6 +195,23 @@ export default function AdminPage() {
                   ))}
                 </div>
               </article>
+            </section>
+
+            <section className="mt-4 glass-card p-4 sm:p-6">
+              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">AI Usage Feed</h2>
+              <div className="mt-3 max-h-[360px] space-y-2 overflow-y-auto pr-1">
+                {(overview.aiUsage ?? []).slice(0, 200).map((item, index) => (
+                  <div key={`${item.created_at}-${index}`} className="glass-card-soft rounded-xl px-3 py-2 text-xs">
+                    <p className="font-semibold">
+                      {item.provider.toUpperCase()} | {item.status}
+                    </p>
+                    <p className="muted">
+                      USD {Number(item.estimated_cost_usd ?? 0).toFixed(6)} |{" "}
+                      {new Date(item.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </section>
           </>
         ) : null}

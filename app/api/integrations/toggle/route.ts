@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import type { IntegrationPlatform } from "@/lib/types";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -8,10 +8,14 @@ type TogglePayload = {
 };
 
 export async function PUT(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+    requireActiveSubscription: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const body = (await request.json()) as TogglePayload;
   if (!body.platform || typeof body.isActive !== "boolean") {

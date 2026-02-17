@@ -1,12 +1,15 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { checkRateLimit } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const limiter = checkRateLimit(`billing:history:${scope.companyId}`, 120, 60_000);
   if (!limiter.allowed) {
@@ -38,4 +41,3 @@ export async function GET(request: Request) {
     invoices: invoices.data ?? [],
   });
 }
-

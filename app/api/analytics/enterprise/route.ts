@@ -1,5 +1,5 @@
 import { startOfDay } from "date-fns";
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { checkRateLimit } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -48,10 +48,13 @@ function calculateAvgResponseTime(rows: ConversationRow[]) {
 }
 
 export async function GET(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const limiter = checkRateLimit(`analytics:enterprise:${scope.companyId}`, 120, 60_000);
   if (!limiter.allowed) {
@@ -60,7 +63,7 @@ export async function GET(request: Request) {
 
   const dayStart = startOfDay(new Date()).toISOString();
 
-  const [agentsResult, conversationsResult, subscriptionsResult] = await Promise.all([
+  const [agentsResult, conversationsResult, subscriptionsResult, usageResult] = await Promise.all([
     supabaseServer
       .from("ai_agents")
       .select("id, display_name")
@@ -76,6 +79,11 @@ export async function GET(request: Request) {
       .from("subscriptions")
       .select("amount_paid, status, created_at")
       .eq("company_id", scope.companyId),
+    supabaseServer
+      .from("ai_usage_logs")
+      .select("estimated_cost_usd, created_at")
+      .eq("company_id", scope.companyId)
+      .gte("created_at", dayStart),
   ]);
 
   if (agentsResult.error) {
@@ -86,6 +94,9 @@ export async function GET(request: Request) {
   }
   if (subscriptionsResult.error) {
     return fail("Failed to fetch subscription analytics.", 500, subscriptionsResult.error.message);
+  }
+  if (usageResult.error) {
+    return fail("Failed to fetch AI usage analytics.", 500, usageResult.error.message);
   }
 
   const conversations = (conversationsResult.data ?? []) as ConversationRow[];
@@ -118,6 +129,11 @@ export async function GET(request: Request) {
     .filter((item) => item.status === "active")
     .reduce((sum, item) => sum + Number(item.amount_paid ?? 0), 0);
 
+  const aiCostToday = (usageResult.data ?? []).reduce(
+    (sum, item) => sum + Number(item.estimated_cost_usd ?? 0),
+    0,
+  );
+
   return ok({
     activeAgents: (agentsResult.data ?? []).length,
     leadsToday: uniqueLeads.size,
@@ -127,6 +143,6 @@ export async function GET(request: Request) {
     channelPerformance: Array.from(channelMap.entries()).map(([platform, count]) => ({ platform, count })),
     messagesPerAgent: Array.from(messagesPerAgentMap.entries()).map(([agent, count]) => ({ agent, count })),
     totalRevenue,
+    aiCostToday: Number(aiCostToday.toFixed(6)),
   });
 }
-

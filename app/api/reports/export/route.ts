@@ -1,4 +1,5 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { startOfDay } from "date-fns";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { buildSimplePdf, flattenAnalyticsForExport, toCsv, toExcelLike } from "@/lib/reporting";
 import { checkRateLimit, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
@@ -6,7 +7,9 @@ import { supabaseServer } from "@/lib/supabase-server";
 type ExportFormat = "csv" | "excel" | "pdf" | "gsheet";
 
 async function fetchEnterpriseAnalytics(scope: { companyId: string }) {
-  const [agentResult, convResult, subscriptionResult] = await Promise.all([
+  const dayStart = startOfDay(new Date()).toISOString();
+
+  const [agentResult, convResult, subscriptionResult, usageResult] = await Promise.all([
     supabaseServer
       .from("ai_agents")
       .select("id")
@@ -22,6 +25,11 @@ async function fetchEnterpriseAnalytics(scope: { companyId: string }) {
       .from("subscriptions")
       .select("amount_paid, status")
       .eq("company_id", scope.companyId),
+    supabaseServer
+      .from("ai_usage_logs")
+      .select("estimated_cost_usd")
+      .eq("company_id", scope.companyId)
+      .gte("created_at", dayStart),
   ]);
 
   if (agentResult.error) {
@@ -32,6 +40,9 @@ async function fetchEnterpriseAnalytics(scope: { companyId: string }) {
   }
   if (subscriptionResult.error) {
     throw new Error(subscriptionResult.error.message);
+  }
+  if (usageResult.error) {
+    throw new Error(usageResult.error.message);
   }
 
   const conversations = convResult.data ?? [];
@@ -54,6 +65,7 @@ async function fetchEnterpriseAnalytics(scope: { companyId: string }) {
   const revenue = (subscriptionResult.data ?? [])
     .filter((item) => item.status === "active")
     .reduce((sum, item) => sum + Number(item.amount_paid ?? 0), 0);
+  const aiCostToday = (usageResult.data ?? []).reduce((sum, item) => sum + Number(item.estimated_cost_usd ?? 0), 0);
 
   return {
     activeAgents: (agentResult.data ?? []).length,
@@ -61,6 +73,7 @@ async function fetchEnterpriseAnalytics(scope: { companyId: string }) {
     conversationsToday: conversations.length,
     conversionRate: uniqueLeads.size === 0 ? 0 : Number(((aiMessages / uniqueLeads.size) * 100).toFixed(2)),
     avgResponseTimeMs: 1200,
+    aiCostToday,
     channelPerformance: Array.from(channelMap.entries()).map(([platform, count]) => ({ platform, count })),
     messagesPerAgent: Array.from(employeeMap.entries()).map(([agent, count]) => ({ agent, count })),
     totalRevenue: revenue,
@@ -72,10 +85,13 @@ function contentDisposition(filename: string) {
 }
 
 export async function GET(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const limiter = checkRateLimit(`reports:export:${scope.companyId}`, 50, 60_000);
   if (!limiter.allowed) {
@@ -152,4 +168,3 @@ export async function GET(request: Request) {
     return fail("Failed to export report.", 500, String(error));
   }
 }
-

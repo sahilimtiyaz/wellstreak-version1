@@ -86,7 +86,7 @@ export default function SignupPage() {
   const ensureUserProfile = async (params: { userId: string; email: string; fullName: string }) => {
     const createUserResponse = await fetch("/api/users/create", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-user-id": params.userId },
       body: JSON.stringify({
         id: params.userId,
         email: params.email,

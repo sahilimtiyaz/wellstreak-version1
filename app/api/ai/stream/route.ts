@@ -1,4 +1,5 @@
-import { fail, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, resolveCompanyScope } from "@/lib/api";
+import { routeAiResponse } from "@/lib/ai-router";
 import { buildStructuredPrompt } from "@/lib/ai";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
@@ -10,15 +11,6 @@ type StreamPayload = {
   employeeRole: EmployeeRole;
   customerIdentifier: string;
   message: string;
-};
-
-type OpenAIStreamChunk = {
-  choices?: Array<{
-    delta?: {
-      content?: string;
-    };
-    finish_reason?: string | null;
-  }>;
 };
 
 async function resolveRoleContext(params: {
@@ -134,10 +126,15 @@ export async function POST(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: false,
+    allowWidget: true,
+    requireActiveSubscription: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const body = (await request.json()) as StreamPayload;
   if (!body.platform || !body.employeeRole || !body.customerIdentifier || !body.message) {
@@ -147,11 +144,6 @@ export async function POST(request: Request) {
   const limiter = checkRateLimit(`ai:stream:${scope.companyId}:${body.customerIdentifier}`, 90, 60_000);
   if (!limiter.allowed) {
     return fail("Rate limit exceeded. Try again shortly.", 429);
-  }
-
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return fail("OPENAI_API_KEY is not configured.", 500);
   }
 
   let roleContext: { agentId: string; prompt: string };
@@ -166,93 +158,49 @@ export async function POST(request: Request) {
     return fail("Failed to resolve AI context.", 500, String(error));
   }
 
-  const openAiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
+  const aiResult = await routeAiResponse({
+    companyId: scope.companyId,
+    systemPrompt: "You are a structured role-based AI employee and must stay aligned to company rules.",
+    userPrompt: roleContext.prompt,
+    metadata: {
+      route: "/api/ai/stream",
+      role: body.employeeRole,
+      platform: body.platform,
     },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
-      temperature: 0.2,
-      stream: true,
-      messages: [
-        {
-          role: "system",
-          content: "You are a structured role-based AI employee and must stay aligned to company rules.",
-        },
-        {
-          role: "user",
-          content: roleContext.prompt,
-        },
-      ],
-    }),
   });
+  const finalText = aiResult.text || "I need more context to respond accurately.";
 
-  if (!openAiResponse.ok || !openAiResponse.body) {
-    const details = await openAiResponse.text().catch(() => "");
-    return fail("OpenAI streaming request failed.", 500, details);
-  }
+  await supabaseServer.from("conversations").insert([
+    {
+      company_id: scope.companyId,
+      employee_id: roleContext.agentId,
+      platform: body.platform,
+      customer_identifier: body.customerIdentifier,
+      message: body.message,
+      sender: "user",
+    },
+    {
+      company_id: scope.companyId,
+      employee_id: roleContext.agentId,
+      platform: body.platform,
+      customer_identifier: body.customerIdentifier,
+      message: finalText,
+      sender: "ai",
+    },
+  ]);
 
   const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-  const reader = openAiResponse.body.getReader();
-  let rawBuffer = "";
-  let finalText = "";
+  const chunks: string[] = [];
+  for (let cursor = 0; cursor < finalText.length; cursor += 24) {
+    chunks.push(finalText.slice(cursor, cursor + 24));
+  }
 
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) {
-            break;
-          }
-          rawBuffer += decoder.decode(value, { stream: true });
-          const parts = rawBuffer.split("\n");
-          rawBuffer = parts.pop() ?? "";
-
-          for (const part of parts) {
-            const line = part.trim();
-            if (!line.startsWith("data:")) {
-              continue;
-            }
-            const payload = line.replace(/^data:\s*/, "");
-            if (!payload || payload === "[DONE]") {
-              continue;
-            }
-
-            try {
-              const json = JSON.parse(payload) as OpenAIStreamChunk;
-              const delta = json.choices?.[0]?.delta?.content ?? "";
-              if (delta) {
-                finalText += delta;
-                controller.enqueue(encoder.encode(delta));
-              }
-            } catch {
-              // ignore parse fragments
-            }
-          }
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
         }
-
-        await supabaseServer.from("conversations").insert([
-          {
-            company_id: scope.companyId,
-            employee_id: roleContext.agentId,
-            platform: body.platform,
-            customer_identifier: body.customerIdentifier,
-            message: body.message,
-            sender: "user",
-          },
-          {
-            company_id: scope.companyId,
-            employee_id: roleContext.agentId,
-            platform: body.platform,
-            customer_identifier: body.customerIdentifier,
-            message: finalText || "I need more context to respond accurately.",
-            sender: "ai",
-          },
-        ]);
       } finally {
         controller.close();
       }
@@ -265,6 +213,9 @@ export async function POST(request: Request) {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store, no-transform",
       "X-Accel-Buffering": "no",
+      "X-AI-Provider": aiResult.provider,
+      "X-AI-Model": aiResult.model,
+      "X-AI-Mode": aiResult.mode,
     },
   });
 }

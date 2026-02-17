@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     return fail("Super admin access required.", 403);
   }
 
-  const [companies, users, subscriptions, auditLogs] = await Promise.all([
+  const [companies, users, subscriptions, auditLogs, aiUsage] = await Promise.all([
     supabaseServer.from("companies").select("id, company_name, name, created_at, is_banned"),
     supabaseServer.from("users").select("id, email, role, company_id, created_at"),
     supabaseServer.from("subscriptions").select("status, amount_paid, currency, created_at"),
@@ -35,9 +35,14 @@ export async function GET(request: Request) {
       .select("id, action, resource, company_id, user_id, created_at")
       .order("created_at", { ascending: false })
       .limit(200),
+    supabaseServer
+      .from("ai_usage_logs")
+      .select("provider, status, estimated_cost_usd, created_at")
+      .order("created_at", { ascending: false })
+      .limit(5000),
   ]);
 
-  const errors = [companies.error, users.error, subscriptions.error, auditLogs.error].filter(Boolean);
+  const errors = [companies.error, users.error, subscriptions.error, auditLogs.error, aiUsage.error].filter(Boolean);
   if (errors.length > 0) {
     return fail("Failed to load admin overview.", 500, errors.map((item) => item?.message).join(" | "));
   }
@@ -45,6 +50,8 @@ export async function GET(request: Request) {
   const revenue = (subscriptions.data ?? [])
     .filter((item) => item.status === "active")
     .reduce((sum, item) => sum + Number(item.amount_paid ?? 0), 0);
+  const totalAiCostUsd = (aiUsage.data ?? []).reduce((sum, item) => sum + Number(item.estimated_cost_usd ?? 0), 0);
+  const apiCalls = (aiUsage.data ?? []).length;
 
   return ok({
     totals: {
@@ -52,10 +59,12 @@ export async function GET(request: Request) {
       users: (users.data ?? []).length,
       activeSubscriptions: (subscriptions.data ?? []).filter((item) => item.status === "active").length,
       revenue,
+      apiCalls,
+      totalAiCostUsd: Number(totalAiCostUsd.toFixed(6)),
     },
     companies: companies.data ?? [],
     users: users.data ?? [],
+    aiUsage: aiUsage.data ?? [],
     logs: auditLogs.data ?? [],
   });
 }
-

@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -12,10 +12,13 @@ type TeamRevokePayload = {
 };
 
 export async function GET(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const { data, error } = await supabaseServer
     .from("team_members")
@@ -34,10 +37,16 @@ export async function POST(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  if (!["owner", "admin", "super_admin"].includes(scoped.role ?? "")) {
+    return fail("Owner/Admin access required.", 403);
+  }
+  const scope = scoped.scope;
 
   const limiter = checkRateLimit(`settings:team:invite:${scope.companyId}`, 25, 60_000);
   if (!limiter.allowed) {
@@ -87,10 +96,16 @@ export async function DELETE(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  if (!["owner", "admin", "super_admin"].includes(scoped.role ?? "")) {
+    return fail("Owner/Admin access required.", 403);
+  }
+  const scope = scoped.scope;
 
   const body = (await request.json()) as TeamRevokePayload;
   if (!body.email) {
@@ -117,4 +132,3 @@ export async function DELETE(request: Request) {
 
   return ok({ revoked: true });
 }
-

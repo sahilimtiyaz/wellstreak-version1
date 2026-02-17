@@ -126,6 +126,8 @@ alter table if exists users
 alter table if exists users add column if not exists mfa_enabled boolean not null default false;
 alter table if exists companies add column if not exists is_banned boolean not null default false;
 alter table if exists companies add column if not exists website text;
+alter table if exists integrations add column if not exists token_expires_at timestamptz;
+alter table if exists integrations add column if not exists metadata jsonb not null default '{}'::jsonb;
 alter table if exists subscriptions add column if not exists trial_ends_at timestamptz;
 alter table if exists subscriptions add column if not exists next_billing_at timestamptz;
 alter table if exists subscriptions add column if not exists currency text not null default 'INR';
@@ -273,3 +275,43 @@ create policy if not exists "allow_all_team_members" on team_members for all usi
 create policy if not exists "allow_all_audit_logs" on audit_logs for all using (true) with check (true);
 create policy if not exists "allow_all_integration_webhooks" on integration_webhooks for all using (true) with check (true);
 create policy if not exists "allow_all_support_tickets" on support_tickets for all using (true) with check (true);
+
+-- AI router production tables
+create table if not exists ai_model_preferences (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade unique,
+  mode text not null default 'speed_optimized' check (mode in ('cost_optimized', 'speed_optimized', 'accuracy_optimized')),
+  primary_provider text not null default 'openai' check (primary_provider in ('openai', 'gemini', 'groq', 'anthropic')),
+  backup_provider text not null default 'anthropic' check (backup_provider in ('openai', 'gemini', 'groq', 'anthropic')),
+  free_provider text not null default 'groq' check (free_provider in ('openai', 'gemini', 'groq', 'anthropic')),
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists ai_usage_logs (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  provider text not null,
+  model text not null,
+  mode text not null,
+  status text not null check (status in ('success', 'failed')),
+  prompt_tokens integer not null default 0,
+  completion_tokens integer not null default 0,
+  total_tokens integer not null default 0,
+  estimated_cost_usd numeric(12,6) not null default 0,
+  latency_ms integer not null default 0,
+  attempts jsonb not null default '[]'::jsonb,
+  error_message text,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_ai_model_preferences_company_id on ai_model_preferences(company_id);
+create index if not exists idx_ai_usage_logs_company_created on ai_usage_logs(company_id, created_at desc);
+
+alter table ai_model_preferences enable row level security;
+alter table ai_usage_logs enable row level security;
+
+create policy if not exists "allow_all_ai_model_preferences" on ai_model_preferences for all using (true) with check (true);
+create policy if not exists "allow_all_ai_usage_logs" on ai_usage_logs for all using (true) with check (true);

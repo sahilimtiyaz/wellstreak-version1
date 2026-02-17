@@ -33,6 +33,9 @@ export async function GET(request: Request) {
   if (!code || !state?.companyId || !state.platform) {
     return fail("OAuth callback payload is incomplete.", 400);
   }
+  if (Date.now() - state.ts > 15 * 60 * 1000) {
+    return fail("OAuth state expired. Restart integration flow.", 400);
+  }
 
   const appId = process.env.FACEBOOK_APP_ID;
   const appSecret = process.env.FACEBOOK_APP_SECRET;
@@ -58,13 +61,41 @@ export async function GET(request: Request) {
     return fail("OAuth token exchange returned no access_token.", 400);
   }
 
+  let finalToken = tokenPayload.access_token;
+  let tokenExpiresAt: string | null = null;
+
+  const longLivedUrl = new URL("https://graph.facebook.com/v20.0/oauth/access_token");
+  longLivedUrl.searchParams.set("grant_type", "fb_exchange_token");
+  longLivedUrl.searchParams.set("client_id", appId);
+  longLivedUrl.searchParams.set("client_secret", appSecret);
+  longLivedUrl.searchParams.set("fb_exchange_token", tokenPayload.access_token);
+
+  const longLivedResponse = await fetch(longLivedUrl.toString());
+  if (longLivedResponse.ok) {
+    const longLivedPayload = (await longLivedResponse.json()) as {
+      access_token?: string;
+      expires_in?: number;
+    };
+    if (longLivedPayload.access_token) {
+      finalToken = longLivedPayload.access_token;
+    }
+    if (typeof longLivedPayload.expires_in === "number" && longLivedPayload.expires_in > 0) {
+      tokenExpiresAt = new Date(Date.now() + longLivedPayload.expires_in * 1000).toISOString();
+    }
+  }
+
   const { error: upsertError } = await supabaseServer
     .from("integrations")
     .upsert(
       {
         company_id: state.companyId,
         platform: state.platform,
-        access_token: encryptSecret(tokenPayload.access_token),
+        access_token: encryptSecret(finalToken),
+        token_expires_at: tokenExpiresAt,
+        metadata: {
+          source: "oauth",
+          connected_at: new Date().toISOString(),
+        },
         is_active: true,
       },
       { onConflict: "company_id,platform" },
@@ -77,4 +108,3 @@ export async function GET(request: Request) {
   const redirect = `${process.env.NEXT_PUBLIC_APP_URL}/dashboard/integrations?status=oauth_connected&platform=${state.platform}`;
   return Response.redirect(redirect, 302);
 }
-

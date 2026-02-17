@@ -6,6 +6,7 @@ export type EnterpriseAnalytics = {
   conversationsToday: number;
   conversionRate: number;
   avgResponseTimeMs: number;
+  aiCostToday: number;
   channelPerformance: Array<{ platform: string; count: number }>;
   messagesPerAgent: Array<{ agent: string; count: number }>;
   totalRevenue: number;
@@ -92,6 +93,7 @@ export function flattenAnalyticsForExport(analytics: EnterpriseAnalytics) {
     { metric: "conversations_today", value: analytics.conversationsToday },
     { metric: "conversion_rate", value: analytics.conversionRate.toFixed(2) },
     { metric: "avg_response_time_ms", value: analytics.avgResponseTimeMs.toFixed(0) },
+    { metric: "ai_cost_today_usd", value: analytics.aiCostToday.toFixed(6) },
     { metric: "total_revenue", value: analytics.totalRevenue.toFixed(2) },
     { metric: "generated_at", value: formatISO(new Date()) },
   ];
@@ -112,4 +114,3 @@ export function flattenAnalyticsForExport(analytics: EnterpriseAnalytics) {
 
   return rows;
 }
-

@@ -54,6 +54,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
   const [themeLight, setThemeLight] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   useEffect(() => {
     const initial = localStorage.getItem("ws-theme");
@@ -68,6 +69,14 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
   }, [themeLight]);
 
   useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    const dismissed = localStorage.getItem("ws-first-login-guide");
+    setShowGuide(dismissed !== "1");
+  }, [ready]);
+
+  useEffect(() => {
     let active = true;
     const bootstrap = async () => {
       const ctx = await loadClientCompanyContext();
@@ -78,8 +87,20 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
         router.replace("/login");
         return;
       }
+      if (!ctx.emailVerified) {
+        router.replace("/login?error=email_not_verified");
+        return;
+      }
       if (!ctx.companyId) {
         router.replace("/signup");
+        return;
+      }
+      if (!ctx.subscriptionStatus) {
+        router.replace("/pricing?setup=subscription");
+        return;
+      }
+      if (["expired", "cancelled", "past_due"].includes(ctx.subscriptionStatus)) {
+        router.replace("/pricing?subscription=inactive");
         return;
       }
       setContext(ctx);
@@ -254,7 +275,33 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
           )}
         </div>
       </div>
+
+      {showGuide ? (
+        <aside className="pointer-events-auto fixed bottom-4 right-4 z-40 w-[min(360px,92vw)]">
+          <div className="glass-card p-4">
+            <p className="text-[10px] font-semibold tracking-[0.16em] text-cyan-200">AI GUIDE</p>
+            <h3 className="mt-1 font-[var(--font-space-grotesk)] text-lg font-bold">Welcome to your workspace</h3>
+            <p className="mt-1 text-sm muted">
+              Start by hiring an AI employee, training role knowledge, then connect channels for live deployment.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/dashboard/agents/new" className="btn-brand px-3 py-2 text-xs font-semibold">
+                Hire AI Employee
+              </Link>
+              <button
+                type="button"
+                className="btn-ghost px-3 py-2 text-xs font-semibold"
+                onClick={() => {
+                  localStorage.setItem("ws-first-login-guide", "1");
+                  setShowGuide(false);
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </aside>
+      ) : null}
     </div>
   );
 }
-

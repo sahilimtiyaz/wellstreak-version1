@@ -12,7 +12,14 @@ export async function POST(request: Request) {
   }
 
   const expectedSignature = crypto.createHmac("sha256", webhookSecret).update(rawBody).digest("hex");
-  if (expectedSignature !== signature) {
+  const matches = (() => {
+    try {
+      return crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(signature));
+    } catch {
+      return false;
+    }
+  })();
+  if (!matches) {
     return fail("Invalid webhook signature.", 400);
   }
 

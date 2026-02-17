@@ -33,11 +33,15 @@ export function SiteHeader() {
   const hasWorkspace = Boolean(context?.companyId);
 
   const navItems = useMemo<NavItem[]>(() => {
-    const items: NavItem[] = [{ href: "/", label: "Home" }];
+    const items: NavItem[] = [
+      { href: "/", label: "Home" },
+      { href: "/about", label: "About" },
+      { href: "/blog", label: "Blog" },
+    ];
     if (isAuthenticated && hasWorkspace) {
       items.push({ href: "/dashboard", label: "Dashboard" }, { href: "/chat", label: "AI Chat" });
     }
-    items.push({ href: "/pricing", label: "Pricing" }, { href: "/support", label: "Support" });
+    items.push({ href: "/pricing", label: "Pricing" }, { href: "/support", label: "Support" }, { href: "/contact", label: "Contact" });
     return items;
   }, [isAuthenticated, hasWorkspace]);
 

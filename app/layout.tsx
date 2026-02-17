@@ -1,17 +1,7 @@
 import type { Metadata } from "next";
-import { Manrope, Space_Grotesk } from "next/font/google";
 import { SiteFooter } from "@/app/components/site-footer";
+import Providers from "@/app/providers";
 import "./globals.css";
-
-const manrope = Manrope({
-  variable: "--font-manrope",
-  subsets: ["latin"],
-});
-
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "WellStreak-io | AI Workforce Automation Platform",
@@ -26,7 +16,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${manrope.variable} ${spaceGrotesk.variable} antialiased`}>
+      <body className="antialiased">
         <div aria-hidden className="laser-bg">
           <div className="laser-floor" />
           <div className="laser-haze" />
@@ -68,10 +58,12 @@ export default function RootLayout({
           <div className="laser-column laser-column-b" />
         </div>
 
-        <div className="app-shell">
-          {children}
-          <SiteFooter />
-        </div>
+        <Providers>
+          <div className="app-shell">
+            {children}
+            <SiteFooter />
+          </div>
+        </Providers>
       </body>
     </html>
   );

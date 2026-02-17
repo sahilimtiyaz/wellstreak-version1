@@ -10,6 +10,7 @@ type AnalyticsPayload = {
   conversationsToday: number;
   conversionRate: number;
   avgResponseTimeMs: number;
+  aiCostToday: number;
   channelPerformance: Array<{ platform: string; count: number }>;
   messagesPerAgent: Array<{ agent: string; count: number }>;
   totalRevenue: number;
@@ -91,11 +92,12 @@ export default function AnalyticsPage() {
 
       {!loading ? (
         <>
-          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
             <Metric title="Leads Today" value={analytics?.leadsToday ?? 0} />
             <Metric title="Conversations" value={analytics?.conversationsToday ?? 0} />
             <Metric title="Conversion Rate" value={`${analytics?.conversionRate ?? 0}%`} />
             <Metric title="Avg Response" value={`${analytics?.avgResponseTimeMs ?? 0}ms`} />
+            <Metric title="AI Cost Today (USD)" value={`${analytics?.aiCostToday?.toFixed(4) ?? "0.0000"}`} />
           </section>
 
           <section className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -159,4 +161,3 @@ function Metric(props: { title: string; value: string | number }) {
     </article>
   );
 }
-

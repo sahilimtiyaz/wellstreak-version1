@@ -1,4 +1,4 @@
-import { fail, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, resolveCompanyScope } from "@/lib/api";
 import { buildSimplePdf } from "@/lib/reporting";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -9,10 +9,13 @@ type RouteContext = {
 };
 
 export async function GET(request: Request, context: RouteContext) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const { id } = await context.params;
   if (!id) {
@@ -59,4 +62,3 @@ export async function GET(request: Request, context: RouteContext) {
     },
   });
 }
-

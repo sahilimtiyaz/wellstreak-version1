@@ -5,7 +5,7 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 export const hasSupabaseClientConfig = Boolean(supabaseUrl && supabaseAnonKey);
 
-if (!hasSupabaseClientConfig) {
+if (!hasSupabaseClientConfig && process.env.NODE_ENV !== "production") {
   console.warn("Supabase public env vars are missing. Auth and DB client calls will fail.");
 }
 

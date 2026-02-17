@@ -7,7 +7,9 @@ export type ClientCompanyContext = {
   userId: string;
   companyId: string | null;
   fullName: string | null;
-  role: "owner" | "admin" | "member" | null;
+  role: "owner" | "admin" | "member" | "super_admin" | null;
+  emailVerified: boolean;
+  subscriptionStatus: string | null;
 };
 
 function fallbackName(email?: string | null) {
@@ -20,7 +22,7 @@ function fallbackName(email?: string | null) {
 async function bootstrapUserProfile(params: { id: string; email: string; fullName: string }) {
   const apiResponse = await fetch("/api/users/create", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-user-id": params.id },
     body: JSON.stringify({
       id: params.id,
       email: params.email,
@@ -79,6 +81,48 @@ async function fetchProfile(userId: string) {
   return retry.data ?? null;
 }
 
+async function fetchSubscriptionStatus(companyId: string) {
+  const result = await supabase
+    .from("subscriptions")
+    .select("status")
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (result.error) {
+    return null;
+  }
+  return typeof result.data?.status === "string" ? result.data.status : null;
+}
+
+async function bootstrapWorkspace(params: { userId: string; email: string | null; fullName: string }) {
+  const response = await fetch("/api/company/bootstrap", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-user-id": params.userId,
+    },
+    body: JSON.stringify({
+      userId: params.userId,
+      email: params.email ?? undefined,
+      fullName: params.fullName,
+    }),
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const payload = (await response.json().catch(() => null)) as
+    | { data?: { companyId?: string; subscriptionStatus?: string } }
+    | null;
+  return {
+    companyId: payload?.data?.companyId ?? null,
+    subscriptionStatus: payload?.data?.subscriptionStatus ?? null,
+  };
+}
+
 export async function loadClientCompanyContext(): Promise<ClientCompanyContext | null> {
   const { data: sessionData } = await supabase.auth.getSession();
   const sessionUser = sessionData.session?.user ?? null;
@@ -88,24 +132,59 @@ export async function loadClientCompanyContext(): Promise<ClientCompanyContext |
 
   const userResult = await supabase.auth.getUser();
   const authUser = userResult.data.user ?? sessionUser;
+  const emailVerified = Boolean(authUser.email_confirmed_at);
+  const resolvedFullName =
+    typeof authUser.user_metadata?.full_name === "string"
+      ? authUser.user_metadata.full_name
+      : fallbackName(authUser.email);
+
   let profile = await fetchProfile(authUser.id);
 
   if (!profile && authUser.email) {
     await bootstrapUserProfile({
       id: authUser.id,
       email: authUser.email,
-      fullName:
-        typeof authUser.user_metadata?.full_name === "string"
-          ? authUser.user_metadata.full_name
-          : fallbackName(authUser.email),
+      fullName: resolvedFullName,
     });
     profile = await fetchProfile(authUser.id);
   }
 
+  let companyId = profile?.company_id ?? null;
+  let subscriptionStatus: string | null = null;
+
+  if (!companyId) {
+    const bootstrap = await bootstrapWorkspace({
+      userId: authUser.id,
+      email: authUser.email ?? null,
+      fullName: resolvedFullName,
+    });
+    companyId = bootstrap?.companyId ?? null;
+    subscriptionStatus = bootstrap?.subscriptionStatus ?? null;
+    if (companyId) {
+      profile = await fetchProfile(authUser.id);
+    }
+  }
+
+  if (!subscriptionStatus && companyId) {
+    subscriptionStatus = await fetchSubscriptionStatus(companyId);
+    if (!subscriptionStatus) {
+      const bootstrap = await bootstrapWorkspace({
+        userId: authUser.id,
+        email: authUser.email ?? null,
+        fullName: resolvedFullName,
+      });
+      if (bootstrap?.subscriptionStatus) {
+        subscriptionStatus = bootstrap.subscriptionStatus;
+      }
+    }
+  }
+
   return {
     userId: authUser.id,
-    companyId: profile?.company_id ?? null,
-    fullName: profile?.full_name ?? fallbackName(authUser.email),
+    companyId,
+    fullName: profile?.full_name ?? resolvedFullName,
     role: profile?.role ?? "owner",
+    emailVerified,
+    subscriptionStatus,
   };
 }

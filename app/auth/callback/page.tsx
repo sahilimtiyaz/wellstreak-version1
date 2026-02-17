@@ -55,9 +55,30 @@ export default function AuthCallbackPage() {
           ? user.user_metadata.full_name
           : user.email?.split("@")[0] || "Workspace Owner";
 
+      const bootstrapWorkspace = async () => {
+        const response = await fetch("/api/company/bootstrap", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-user-id": user.id },
+          body: JSON.stringify({
+            userId: user.id,
+            email: user.email,
+            fullName,
+          }),
+        });
+
+        if (!response.ok) {
+          return null;
+        }
+
+        const payload = (await response.json().catch(() => null)) as
+          | { data?: { companyId?: string } }
+          | null;
+        return payload?.data?.companyId ?? null;
+      };
+
       const createUserResponse = await fetch("/api/users/create", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-user-id": user.id },
         body: JSON.stringify({
           id: user.id,
           email: fallbackEmail(user.id, user.email),
@@ -96,13 +117,16 @@ export default function AuthCallbackPage() {
               .eq("id", user.id)
               .maybeSingle();
 
-            if (!profile?.company_id) {
+          if (!profile?.company_id) {
+            const companyId = await bootstrapWorkspace();
+            if (!companyId) {
               router.replace("/signup");
               return;
             }
+          }
 
-            router.replace(nextPath);
-            return;
+          router.replace(nextPath);
+          return;
           }
         }
 
@@ -127,8 +151,11 @@ export default function AuthCallbackPage() {
         .maybeSingle();
 
       if (!profile?.company_id) {
-        router.replace("/signup");
-        return;
+        const companyId = await bootstrapWorkspace();
+        if (!companyId) {
+          router.replace("/signup");
+          return;
+        }
       }
 
       router.replace(nextPath);

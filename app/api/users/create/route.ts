@@ -1,4 +1,5 @@
 import { fail, ok } from "@/lib/api";
+import { isSameOriginRequest } from "@/lib/security";
 import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
@@ -11,11 +12,19 @@ type CreateUserPayload = {
 
 export async function POST(request: Request) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return fail("Invalid request origin.", 403);
+    }
+
     assertSupabaseServerConfig();
 
     const body = (await request.json()) as CreateUserPayload;
     if (!body.id) {
       return fail("id is required.", 400);
+    }
+    const requestUserId = request.headers.get("x-user-id");
+    if (!requestUserId || requestUserId !== body.id) {
+      return fail("x-user-id header mismatch.", 401);
     }
 
     const resolvedEmail = body.email?.trim() || `${body.id}@wellstreak.local`;

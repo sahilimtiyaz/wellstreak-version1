@@ -3,7 +3,15 @@ import Link from "next/link";
 
 const footerLinks = [
   { href: "/legal/privacy", label: "Privacy Policy" },
-  { href: "/legal/terms", label: "Terms and Conditions" },
+  { href: "/legal/terms", label: "Terms of Service" },
+  { href: "/legal/dpa", label: "DPA" },
+  { href: "/legal/cookies", label: "Cookie Policy" },
+  { href: "/legal/acceptable-use", label: "Acceptable Use" },
+  { href: "/legal/refund", label: "Refund Policy" },
+  { href: "/security", label: "Security" },
+  { href: "/about", label: "About" },
+  { href: "/blog", label: "Blog" },
+  { href: "/contact", label: "Contact" },
   { href: "/support", label: "Support Center" },
   { href: "/pricing", label: "Pricing" },
 ];

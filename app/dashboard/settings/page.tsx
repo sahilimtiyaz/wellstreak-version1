@@ -29,6 +29,11 @@ export default function SettingsPage() {
 
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [aiMode, setAiMode] = useState<"cost_optimized" | "speed_optimized" | "accuracy_optimized">("speed_optimized");
+  const [primaryProvider, setPrimaryProvider] = useState<"openai" | "gemini" | "groq" | "anthropic">("openai");
+  const [backupProvider, setBackupProvider] = useState<"openai" | "gemini" | "groq" | "anthropic">("anthropic");
+  const [freeProvider, setFreeProvider] = useState<"openai" | "gemini" | "groq" | "anthropic">("groq");
+  const [aiSaving, setAiSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -61,6 +66,22 @@ export default function SettingsPage() {
       if (teamRes.ok) {
         const payload = (await teamRes.json()) as { data: TeamMember[] };
         setTeamMembers(payload.data ?? []);
+      }
+
+      const aiModelRes = await fetch("/api/settings/ai-model", { headers: nextHeaders });
+      if (aiModelRes.ok) {
+        const payload = (await aiModelRes.json()) as {
+          data: {
+            mode: "cost_optimized" | "speed_optimized" | "accuracy_optimized";
+            primaryProvider: "openai" | "gemini" | "groq" | "anthropic";
+            backupProvider: "openai" | "gemini" | "groq" | "anthropic";
+            freeProvider: "openai" | "gemini" | "groq" | "anthropic";
+          };
+        };
+        setAiMode(payload.data.mode);
+        setPrimaryProvider(payload.data.primaryProvider);
+        setBackupProvider(payload.data.backupProvider);
+        setFreeProvider(payload.data.freeProvider);
       }
     };
     void bootstrap();
@@ -210,6 +231,39 @@ export default function SettingsPage() {
     setStatus("Workspace disabled.");
   };
 
+  const saveAiModelPreferences = async () => {
+    if (!headers) {
+      return;
+    }
+    setAiSaving(true);
+    setError(null);
+    setStatus(null);
+
+    const response = await fetch("/api/settings/ai-model", {
+      method: "PUT",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        mode: aiMode,
+        primaryProvider,
+        backupProvider,
+        freeProvider,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to update AI model preferences.");
+      setAiSaving(false);
+      return;
+    }
+
+    setStatus("AI model routing preferences saved.");
+    setAiSaving(false);
+  };
+
   return (
     <DashboardShell title="Settings" description="Manage company profile, team members, API/security controls, and account lifecycle.">
       <section className="grid gap-4 lg:grid-cols-2">
@@ -252,6 +306,50 @@ export default function SettingsPage() {
       </section>
 
       <section className="mt-4 grid gap-4 lg:grid-cols-2">
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">AI Router Preferences</h2>
+          <div className="mt-3 space-y-3">
+            <div>
+              <label className="mb-1 block text-xs muted">Optimization Strategy</label>
+              <select className="input" value={aiMode} onChange={(event) => setAiMode(event.target.value as typeof aiMode)}>
+                <option value="speed_optimized">Speed Optimized</option>
+                <option value="cost_optimized">Cost Optimized</option>
+                <option value="accuracy_optimized">Accuracy Optimized</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs muted">Primary Provider</label>
+              <select className="input" value={primaryProvider} onChange={(event) => setPrimaryProvider(event.target.value as typeof primaryProvider)}>
+                <option value="openai">OpenAI</option>
+                <option value="gemini">Gemini</option>
+                <option value="groq">Groq</option>
+                <option value="anthropic">Anthropic</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs muted">Backup Provider</label>
+              <select className="input" value={backupProvider} onChange={(event) => setBackupProvider(event.target.value as typeof backupProvider)}>
+                <option value="anthropic">Anthropic</option>
+                <option value="openai">OpenAI</option>
+                <option value="gemini">Gemini</option>
+                <option value="groq">Groq</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs muted">Free Model Provider</label>
+              <select className="input" value={freeProvider} onChange={(event) => setFreeProvider(event.target.value as typeof freeProvider)}>
+                <option value="groq">Groq</option>
+                <option value="gemini">Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+              </select>
+            </div>
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void saveAiModelPreferences()} disabled={aiSaving}>
+              {aiSaving ? "Saving..." : "Save AI Preferences"}
+            </button>
+          </div>
+        </article>
+
         <article className="glass-card p-4 sm:p-6">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Security</h2>
           <div className="mt-3 space-y-3">

@@ -1,11 +1,14 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { supabaseServer } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const { data, error } = await supabaseServer
     .from("integrations")
@@ -17,5 +20,11 @@ export async function GET(request: Request) {
     return fail("Failed to fetch integrations.", 500, error.message);
   }
 
-  return ok(data ?? []);
+  const sanitized = (data ?? []).map((row) => {
+    const output = { ...row } as Record<string, unknown>;
+    delete output.access_token;
+    return output;
+  });
+
+  return ok(sanitized);
 }

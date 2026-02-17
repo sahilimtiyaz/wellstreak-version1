@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -11,10 +11,14 @@ export async function POST(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId || !scope.userId) {
-    return fail("Missing workspace headers.", 401);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
+  const userId = scope.userId ?? "";
 
   const body = (await request.json()) as DeletePayload;
   if (body.confirmText !== "DELETE") {
@@ -24,7 +28,7 @@ export async function POST(request: Request) {
   const { data: user } = await supabaseServer
     .from("users")
     .select("id, role")
-    .eq("id", scope.userId)
+    .eq("id", userId)
     .maybeSingle();
 
   if (!user || !["owner", "super_admin"].includes(user.role)) {
@@ -42,7 +46,7 @@ export async function POST(request: Request) {
 
   await logAuditEvent({
     companyId: scope.companyId,
-    userId: scope.userId,
+    userId: userId || null,
     action: "workspace_disabled",
     resource: "companies",
     details: {},
@@ -53,4 +57,3 @@ export async function POST(request: Request) {
     message: "Workspace has been disabled. Contact support to restore.",
   });
 }
-

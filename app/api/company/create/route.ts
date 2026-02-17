@@ -7,6 +7,8 @@ import {
 } from "@/lib/company-profile";
 import { FREE_TRIAL_DAYS } from "@/lib/constants";
 import { isOnboardingProfilesMissing } from "@/lib/onboarding-profile";
+import { isSameOriginRequest } from "@/lib/security";
+import { ensureCompanySubscriptionRecord } from "@/lib/subscription";
 import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
@@ -168,6 +170,10 @@ async function upsertOnboardingProfile(params: {
 
 export async function POST(request: Request) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return fail("Invalid request origin.", 403);
+    }
+
     assertSupabaseServerConfig();
 
     const scope = readCompanyScopedHeaders(request);
@@ -232,6 +238,15 @@ export async function POST(request: Request) {
         return fail("Company exists but onboarding profile update failed.", 500, onboardingUpdate.error.message);
       }
 
+      const subscriptionResult = await ensureCompanySubscriptionRecord({
+        companyId: existingCompany.id,
+        planType: existingCompany.subscriptionPlan ?? body.selectedPlan,
+        trialEndsAt: existingCompany.trialEndsAt,
+      });
+      if (!subscriptionResult.ok) {
+        return fail("Company exists but subscription bootstrap failed.", 500, subscriptionResult.error);
+      }
+
       return ok(toCompanyResponse(existingCompany));
     }
 
@@ -281,6 +296,15 @@ export async function POST(request: Request) {
 
     if (onboardingCreate.error) {
       return fail("Company created but onboarding profile save failed.", 500, onboardingCreate.error.message);
+    }
+
+    const subscriptionResult = await ensureCompanySubscriptionRecord({
+      companyId: company.id,
+      planType: body.selectedPlan,
+      trialEndsAt: company.trialEndsAt,
+    });
+    if (!subscriptionResult.ok) {
+      return fail("Company created but subscription bootstrap failed.", 500, subscriptionResult.error);
     }
 
     return ok(toCompanyResponse(company), 201);

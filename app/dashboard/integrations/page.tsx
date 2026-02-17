@@ -14,6 +14,7 @@ type IntegrationRow = {
 export default function IntegrationsPage() {
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [companyId, setCompanyId] = useState("");
+  const [userId, setUserId] = useState("");
   const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,8 +26,8 @@ export default function IntegrationsPage() {
   const widgetSnippet = useMemo(
     () =>
       companyId
-        ? `<script src="${typeof window !== "undefined" ? window.location.origin : ""}/wellstreak-widget.js" data-company="${companyId}"><\/script>`
-        : `<script src="https://your-domain.com/wellstreak-widget.js" data-company="COMPANY_ID"><\/script>`,
+        ? `<script src="${typeof window !== "undefined" ? window.location.origin : ""}/widget.js" data-company="${companyId}"><\/script>`
+        : `<script src="https://your-domain.com/widget.js" data-company="COMPANY_ID"><\/script>`,
     [companyId],
   );
 
@@ -38,6 +39,7 @@ export default function IntegrationsPage() {
         return;
       }
       setCompanyId(context.companyId);
+      setUserId(context.userId);
       setHeaders({
         "x-company-id": context.companyId,
         "x-user-id": context.userId,
@@ -66,11 +68,11 @@ export default function IntegrationsPage() {
   }, [headers]);
 
   const connectOAuth = (platform: "facebook" | "instagram") => {
-    if (!companyId) {
+    if (!companyId || !userId) {
       setError("Workspace not ready.");
       return;
     }
-    const target = `/api/integrations/oauth/start?platform=${platform}&companyId=${companyId}`;
+    const target = `/api/integrations/oauth/start?platform=${platform}&companyId=${companyId}&userId=${userId}`;
     window.location.href = target;
   };
 
@@ -201,4 +203,3 @@ export default function IntegrationsPage() {
     </DashboardShell>
   );
 }
-

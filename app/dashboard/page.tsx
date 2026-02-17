@@ -12,6 +12,7 @@ type EnterpriseAnalytics = {
   conversationsToday: number;
   conversionRate: number;
   avgResponseTimeMs: number;
+  aiCostToday: number;
   channelPerformance: Array<{ platform: string; count: number }>;
   messagesPerAgent: Array<{ agent: string; count: number }>;
   totalRevenue: number;
@@ -134,12 +135,13 @@ export default function DashboardHomePage() {
         </div>
       }
     >
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
         <StatCard title="Active AI Employees" value={analytics?.activeAgents ?? 0} loading={loading} />
         <StatCard title="Leads Today" value={analytics?.leadsToday ?? 0} loading={loading} />
         <StatCard title="Conversations Today" value={analytics?.conversationsToday ?? 0} loading={loading} />
         <StatCard title="Conversion Rate" value={`${analytics?.conversionRate ?? 0}%`} loading={loading} />
         <StatCard title="Avg Response" value={`${analytics?.avgResponseTimeMs ?? 0} ms`} loading={loading} />
+        <StatCard title="AI Cost Today (USD)" value={analytics?.aiCostToday?.toFixed(4) ?? "0.0000"} loading={loading} />
       </section>
 
       <section className="mt-4 grid gap-4 xl:grid-cols-3">
