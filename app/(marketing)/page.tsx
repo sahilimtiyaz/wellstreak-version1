@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
-import { RobotHero } from "@/components/hero/RobotHero";
 import { loadClientCompanyContext } from "@/lib/client-context";
 
 const painPoints = [
@@ -125,7 +124,7 @@ export default function HomePage() {
     <div className="min-h-screen overflow-x-hidden grid-overlay">
       <SiteHeader />
       <main className="relative mx-auto w-full max-w-7xl px-4 pb-20 pt-6 sm:px-6 sm:pb-24 sm:pt-10">
-        <section className="grid items-start gap-8 lg:grid-cols-[1.05fr_1fr]">
+        <section className="relative grid items-center gap-8 lg:grid-cols-2">
           <div className="animate-rise">
             <p className="inline-flex rounded-full border border-cyan-300/40 bg-cyan-500/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-cyan-200 sm:text-xs sm:tracking-[0.2em]">
               WELLSTREAK AI WORKFORCE
@@ -153,7 +152,35 @@ export default function HomePage() {
             </div>
           </div>
 
-          <RobotHero workspaceReady={isWorkspaceReady} />
+          <div className="relative h-[320px] w-full overflow-hidden sm:h-[420px]">
+            <div className="hero-grid" />
+            <div className="orb orb-a left-[8%] top-[10%] h-28 w-28" />
+            <div className="orb orb-b left-[72%] top-[58%] h-24 w-24" />
+            <div className="orbit-ring absolute left-1/2 top-1/2 h-[240px] w-[240px] -translate-x-1/2 -translate-y-1/2 sm:h-[300px] sm:w-[300px]" />
+
+            <article className="illustration-3d glass-card absolute left-1/2 top-1/2 w-[92%] -translate-x-1/2 -translate-y-1/2 p-4 sm:w-[88%] sm:p-6">
+              <p className="text-[10px] font-semibold tracking-[0.16em] text-cyan-200 sm:text-xs sm:tracking-[0.18em]">REALTIME COMMAND CORE</p>
+              <h3 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">AI Workforce Pulse</h3>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="holo-panel rounded-xl p-3">
+                  <p className="text-xs muted">Sales AI</p>
+                  <p className="mt-1 text-lg font-bold sm:text-xl">1.1s avg reply</p>
+                </div>
+                <div className="holo-panel rounded-xl p-3">
+                  <p className="text-xs muted">Support AI</p>
+                  <p className="mt-1 text-lg font-bold sm:text-xl">97% issue triage</p>
+                </div>
+                <div className="holo-panel rounded-xl p-3">
+                  <p className="text-xs muted">HR AI</p>
+                  <p className="mt-1 text-lg font-bold sm:text-xl">52 candidates screened</p>
+                </div>
+                <div className="holo-panel rounded-xl p-3">
+                  <p className="text-xs muted">Channels</p>
+                  <p className="mt-1 text-lg font-bold sm:text-xl">Web + Social APIs</p>
+                </div>
+              </div>
+            </article>
+          </div>
         </section>
 
         <section className="mt-14 overflow-hidden rounded-2xl border border-blue-300/20 bg-[#0b152d]/70 py-3">
