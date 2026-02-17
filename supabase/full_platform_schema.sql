@@ -17,6 +17,8 @@ drop table if exists public.onboarding_profiles cascade;
 drop table if exists public.users cascade;
 drop table if exists public.companies cascade;
 
+drop trigger if exists on_auth_user_sync on auth.users;
+drop function if exists public.sync_auth_user_profile cascade;
 drop function if exists public.sync_companies_legacy_fields cascade;
 
 create table public.companies (
@@ -93,6 +95,44 @@ create table public.users (
   referral_code text unique,
   created_at timestamptz not null default now()
 );
+
+create or replace function public.sync_auth_user_profile()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  resolved_email text;
+  resolved_name text;
+begin
+  resolved_email := coalesce(nullif(trim(new.email), ''), new.id::text || '@wellstreak.local');
+  resolved_name := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
+    nullif(trim(new.raw_user_meta_data->>'name'), ''),
+    split_part(resolved_email, '@', 1),
+    'Workspace Owner'
+  );
+
+  insert into public.users (id, email, full_name, role, created_at)
+  values (new.id, resolved_email, resolved_name, 'owner', now())
+  on conflict (id) do update
+  set
+    email = excluded.email,
+    full_name = case
+      when public.users.full_name is null or length(trim(public.users.full_name)) = 0 then excluded.full_name
+      else public.users.full_name
+    end,
+    created_at = coalesce(public.users.created_at, excluded.created_at);
+
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_sync
+after insert or update of email, raw_user_meta_data on auth.users
+for each row
+execute function public.sync_auth_user_profile();
 
 create table public.onboarding_profiles (
   id uuid primary key default gen_random_uuid(),
