@@ -8,6 +8,7 @@ const footerLinks = [
   { href: "/legal/cookies", label: "Cookie Policy" },
   { href: "/legal/acceptable-use", label: "Acceptable Use" },
   { href: "/legal/refund", label: "Refund Policy" },
+  { href: "/legal/referral-terms", label: "Referral Terms" },
   { href: "/security", label: "Security" },
   { href: "/about", label: "About" },
   { href: "/blog", label: "Blog" },

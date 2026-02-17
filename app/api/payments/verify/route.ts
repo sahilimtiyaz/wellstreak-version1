@@ -113,5 +113,29 @@ export async function POST(request: Request) {
     },
   });
 
+  const referralRecord = await supabaseServer
+    .from("referrals")
+    .select("id, commission_percent, status")
+    .eq("referred_company_id", scope.companyId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (referralRecord.data && ["pending", "qualified"].includes(referralRecord.data.status ?? "")) {
+    const amountPaid = Number(existingSubscription.amount_paid ?? 0);
+    const commissionPercent = Number(referralRecord.data.commission_percent ?? 10);
+    const commissionAmount = Number(((amountPaid * commissionPercent) / 100).toFixed(2));
+
+    await supabaseServer
+      .from("referrals")
+      .update({
+        status: "paid",
+        qualified_at: now.toISOString(),
+        paid_at: now.toISOString(),
+        commission_amount: commissionAmount,
+      })
+      .eq("id", referralRecord.data.id);
+  }
+
   return ok({ verified: true, subscriptionId: existingSubscription.id, invoiceNo });
 }

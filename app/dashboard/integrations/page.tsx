@@ -4,6 +4,13 @@ export const dynamic = "force-dynamic";
 
 import { Copy, ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import {
+  FacebookIcon,
+  InstagramIcon,
+  TelegramIcon,
+  WebchatIcon,
+  WhatsappIcon,
+} from "@/app/components/brand-icons";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { loadClientCompanyContext } from "@/lib/client-context";
 
@@ -130,7 +137,10 @@ export default function IntegrationsPage() {
     >
       <section className="grid gap-4 xl:grid-cols-2">
         <article className="glass-card p-4 sm:p-6">
-          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Facebook</h2>
+          <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
+            <FacebookIcon className="h-5 w-5" />
+            Facebook
+          </h2>
           <p className="mt-2 text-sm muted">OAuth login, page token setup, and webhook-ready connection.</p>
           <div className="mt-3 flex items-center gap-2">
             <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => connectOAuth("facebook")}>
@@ -143,7 +153,10 @@ export default function IntegrationsPage() {
         </article>
 
         <article className="glass-card p-4 sm:p-6">
-          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Instagram</h2>
+          <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
+            <InstagramIcon className="h-5 w-5" />
+            Instagram
+          </h2>
           <p className="mt-2 text-sm muted">Instagram Graph API OAuth and business account link flow.</p>
           <div className="mt-3 flex items-center gap-2">
             <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => connectOAuth("instagram")}>
@@ -158,7 +171,10 @@ export default function IntegrationsPage() {
 
       <section className="mt-4 grid gap-4 xl:grid-cols-2">
         <article className="glass-card p-4 sm:p-6">
-          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">WhatsApp Cloud API</h2>
+          <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
+            <WhatsappIcon className="h-5 w-5" />
+            WhatsApp Cloud API
+          </h2>
           <div className="mt-3 space-y-2">
             <input className="input" value={waToken} onChange={(event) => setWaToken(event.target.value)} placeholder="Cloud API token" />
             <input className="input" value={waPhoneId} onChange={(event) => setWaPhoneId(event.target.value)} placeholder="Phone number ID" />
@@ -172,7 +188,10 @@ export default function IntegrationsPage() {
         </article>
 
         <article className="glass-card p-4 sm:p-6">
-          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Website Widget</h2>
+          <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
+            <WebchatIcon className="h-5 w-5" />
+            Website Widget
+          </h2>
           <p className="mt-2 text-sm muted">Embed this script on your website to activate live chat routing.</p>
           <pre className="mt-3 overflow-x-auto rounded-xl border border-white/15 bg-[#090f1c] p-3 text-xs text-cyan-100">{widgetSnippet}</pre>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -191,7 +210,14 @@ export default function IntegrationsPage() {
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {["facebook", "instagram", "whatsapp", "webchat", "telegram"].map((platform) => (
             <div key={platform} className="glass-card-soft rounded-xl px-3 py-2 text-sm">
-              <p className="uppercase text-white/80">{platform}</p>
+              <p className="inline-flex items-center gap-2 uppercase text-white/80">
+                {platform === "facebook" ? <FacebookIcon className="h-4 w-4" /> : null}
+                {platform === "instagram" ? <InstagramIcon className="h-4 w-4" /> : null}
+                {platform === "whatsapp" ? <WhatsappIcon className="h-4 w-4" /> : null}
+                {platform === "webchat" ? <WebchatIcon className="h-4 w-4" /> : null}
+                {platform === "telegram" ? <TelegramIcon className="h-4 w-4" /> : null}
+                {platform}
+              </p>
               <p className={`mt-1 text-xs ${connectedPlatforms.has(platform) ? "text-emerald-300" : "text-red-300"}`}>
                 {connectedPlatforms.has(platform) ? "Connected" : "Disconnected"}
               </p>

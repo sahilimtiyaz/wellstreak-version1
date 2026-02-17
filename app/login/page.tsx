@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { FacebookIcon, GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
 import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
@@ -198,13 +199,16 @@ function LoginPageContent() {
             </form>
 
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <button onClick={() => void handleOAuth("google")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+              <button onClick={() => void handleOAuth("google")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
+                <GoogleIcon className="h-4 w-4" />
                 Google
               </button>
-              <button onClick={() => void handleOAuth("github")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+              <button onClick={() => void handleOAuth("github")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
+                <GithubIcon className="h-4 w-4" />
                 GitHub
               </button>
-              <button onClick={() => void handleOAuth("facebook")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+              <button onClick={() => void handleOAuth("facebook")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
+                <FacebookIcon className="h-4 w-4" />
                 Facebook
               </button>
             </div>

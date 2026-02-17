@@ -5,7 +5,7 @@ import {
   isCompaniesCompatibilityRetryError,
   normalizeCompanyRecord,
 } from "@/lib/company-profile";
-import { FREE_TRIAL_DAYS } from "@/lib/constants";
+import { FREE_TRIAL_DAYS, REFERRAL_COMMISSION_PERCENT, REFERRAL_DISCOUNT_PERCENT } from "@/lib/constants";
 import { isOnboardingProfilesMissing } from "@/lib/onboarding-profile";
 import { isSameOriginRequest } from "@/lib/security";
 import { ensureCompanySubscriptionRecord } from "@/lib/subscription";
@@ -19,10 +19,17 @@ type CompanyCreatePayload = {
   country: string;
   businessGoals: string[];
   referralSource?: string;
+  referralCode?: string;
+  couponCode?: string;
   selectedPlan: string;
 };
 
 type CompanyRow = Record<string, unknown>;
+
+type ResolvedReferral = {
+  code: string;
+  referrerUserId: string;
+};
 
 function toCompanyResponse(company: {
   id: string;
@@ -38,6 +45,136 @@ function toCompanyResponse(company: {
     subscriptionPlan: company.subscriptionPlan,
     trial_ends_at: company.trialEndsAt,
     trialEndsAt: company.trialEndsAt,
+  };
+}
+
+function normalizeReferralCode(value?: string) {
+  const normalized = value?.trim().toUpperCase().replace(/\s+/g, "") ?? "";
+  return normalized.length > 0 ? normalized : null;
+}
+
+async function resolveReferral(params: { userId: string; code: string | null }) {
+  if (!params.code) {
+    return {
+      ok: true as const,
+      referral: null as ResolvedReferral | null,
+      error: null as string | null,
+    };
+  }
+
+  const { data: referrer, error } = await supabaseServer
+    .from("users")
+    .select("id, referral_code")
+    .eq("referral_code", params.code)
+    .maybeSingle();
+
+  if (error) {
+    return {
+      ok: false as const,
+      referral: null as ResolvedReferral | null,
+      error: error.message,
+    };
+  }
+
+  if (!referrer?.id) {
+    return {
+      ok: false as const,
+      referral: null as ResolvedReferral | null,
+      error: "Invalid referral code.",
+    };
+  }
+
+  if (referrer.id === params.userId) {
+    return {
+      ok: false as const,
+      referral: null as ResolvedReferral | null,
+      error: "Self-referral is not allowed.",
+    };
+  }
+
+  return {
+    ok: true as const,
+    referral: {
+      code: params.code,
+      referrerUserId: referrer.id,
+    },
+    error: null as string | null,
+  };
+}
+
+async function applyReferralIfValid(params: {
+  companyId: string;
+  userId: string;
+  referral: ResolvedReferral | null;
+}) {
+  if (!params.referral) {
+    return {
+      ok: true as const,
+      error: null as string | null,
+      applied: false,
+    };
+  }
+
+  const existingReferral = await supabaseServer
+    .from("referrals")
+    .select("id, referrer_user_id")
+    .eq("referred_company_id", params.companyId)
+    .maybeSingle();
+
+  if (existingReferral.error) {
+    return {
+      ok: false as const,
+      error: existingReferral.error.message,
+      applied: false,
+    };
+  }
+
+  if (existingReferral.data) {
+    return {
+      ok: true as const,
+      error: null as string | null,
+      applied: true,
+    };
+  }
+
+  const insertReferral = await supabaseServer.from("referrals").insert({
+    referrer_user_id: params.referral.referrerUserId,
+    referred_user_id: params.userId,
+    referred_company_id: params.companyId,
+    referral_code: params.referral.code,
+    commission_percent: REFERRAL_COMMISSION_PERCENT,
+    discount_percent: REFERRAL_DISCOUNT_PERCENT,
+    status: "pending",
+  });
+  if (insertReferral.error) {
+    return {
+      ok: false as const,
+      error: insertReferral.error.message,
+      applied: false,
+    };
+  }
+
+  const updateCompany = await supabaseServer
+    .from("companies")
+    .update({
+      referral_code_applied: params.referral.code,
+      coupon_code_applied: params.referral.code,
+      referral_discount_percent: REFERRAL_DISCOUNT_PERCENT,
+    })
+    .eq("id", params.companyId);
+
+  if (updateCompany.error) {
+    return {
+      ok: false as const,
+      error: updateCompany.error.message,
+      applied: false,
+    };
+  }
+
+  return {
+    ok: true as const,
+    error: null as string | null,
+    applied: true,
   };
 }
 
@@ -149,12 +286,16 @@ async function upsertOnboardingProfile(params: {
   companyId: string;
   goals: string[];
   referralSource?: string;
+  referralCode?: string | null;
+  couponCode?: string | null;
 }) {
   const attempt = await supabaseServer.from("onboarding_profiles").upsert({
     user_id: params.userId,
     company_id: params.companyId,
     goals: params.goals,
     referral_source: params.referralSource ?? null,
+    referral_code: params.referralCode ?? null,
+    coupon_code: params.couponCode ?? null,
     completed_at: new Date().toISOString(),
   });
 
@@ -185,6 +326,15 @@ export async function POST(request: Request) {
     const body = (await request.json()) as CompanyCreatePayload;
     if (!body.companyName || !body.industry || !body.size || !body.country || !body.selectedPlan) {
       return fail("Missing required onboarding fields.", 400);
+    }
+    const codeCandidate = normalizeReferralCode(body.referralCode) ?? normalizeReferralCode(body.couponCode);
+
+    const resolvedReferral = await resolveReferral({
+      userId,
+      code: codeCandidate,
+    });
+    if (!resolvedReferral.ok) {
+      return fail("Invalid referral/coupon code.", 400, resolvedReferral.error);
     }
 
     const { data: userRecord, error: userRecordError } = await supabaseServer
@@ -256,6 +406,8 @@ export async function POST(request: Request) {
         companyId: existingCompany.id,
         goals: body.businessGoals,
         referralSource: body.referralSource,
+        referralCode: normalizeReferralCode(body.referralCode),
+        couponCode: normalizeReferralCode(body.couponCode),
       });
 
       if (onboardingUpdate.error) {
@@ -269,6 +421,15 @@ export async function POST(request: Request) {
       });
       if (!subscriptionResult.ok) {
         return fail("Company exists but subscription bootstrap failed.", 500, subscriptionResult.error);
+      }
+
+      const referralResult = await applyReferralIfValid({
+        companyId: existingCompany.id,
+        userId,
+        referral: resolvedReferral.referral,
+      });
+      if (!referralResult.ok) {
+        return fail("Failed to apply referral.", 500, referralResult.error);
       }
 
       return ok(toCompanyResponse(existingCompany));
@@ -316,6 +477,8 @@ export async function POST(request: Request) {
       companyId: company.id,
       goals: body.businessGoals,
       referralSource: body.referralSource,
+      referralCode: normalizeReferralCode(body.referralCode),
+      couponCode: normalizeReferralCode(body.couponCode),
     });
 
     if (onboardingCreate.error) {
@@ -329,6 +492,15 @@ export async function POST(request: Request) {
     });
     if (!subscriptionResult.ok) {
       return fail("Company created but subscription bootstrap failed.", 500, subscriptionResult.error);
+    }
+
+    const referralResult = await applyReferralIfValid({
+      companyId: company.id,
+      userId,
+      referral: resolvedReferral.referral,
+    });
+    if (!referralResult.ok) {
+      return fail("Company created but referral apply failed.", 500, referralResult.error);
     }
 
     return ok(toCompanyResponse(company), 201);

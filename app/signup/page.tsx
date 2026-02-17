@@ -3,7 +3,9 @@
 export const dynamic = "force-dynamic";
 
 import { useMemo, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { FacebookIcon, GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
 import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
 import {
@@ -27,6 +29,8 @@ type SignupForm = {
   industry: string;
   businessGoals: string[];
   referralSource: string;
+  referralCode: string;
+  couponCode: string;
   planType: PlanType;
   acceptTerms: boolean;
 };
@@ -68,6 +72,8 @@ export default function SignupPage() {
     industry: "Agencies",
     businessGoals: [],
     referralSource: "Google",
+    referralCode: "",
+    couponCode: "",
     planType: "single_monthly",
     acceptTerms: false,
   });
@@ -75,6 +81,26 @@ export default function SignupPage() {
   const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step]);
   const configError = getSupabaseClientConfigError();
   const appUrl = typeof window !== "undefined" ? window.location.origin : process.env.NEXT_PUBLIC_APP_URL || "";
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("ref")?.trim().toUpperCase() ?? "";
+    const coupon = params.get("coupon")?.trim().toUpperCase() ?? "";
+
+    if (!ref && !coupon) {
+      return;
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      referralCode: ref || prev.referralCode,
+      couponCode: coupon || prev.couponCode,
+      referralSource: ref || coupon ? "Referral" : prev.referralSource,
+    }));
+  }, []);
 
   const updateForm = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -174,6 +200,8 @@ export default function SignupPage() {
         country: form.country,
         businessGoals: form.businessGoals,
         referralSource: form.referralSource,
+        referralCode: form.referralCode || form.couponCode || undefined,
+        couponCode: form.couponCode || undefined,
         selectedPlan: form.planType,
       }),
     });
@@ -233,6 +261,8 @@ export default function SignupPage() {
         company_id: existingUser.data.company_id,
         goals: form.businessGoals,
         referral_source: form.referralSource,
+        referral_code: form.referralCode || null,
+        coupon_code: form.couponCode || null,
         completed_at: new Date().toISOString(),
       });
       if (onboardingUpdate.error && !isOnboardingProfilesMissing(onboardingUpdate.error)) {
@@ -288,6 +318,8 @@ export default function SignupPage() {
       company_id: companyInsertData.id,
       goals: form.businessGoals,
       referral_source: form.referralSource,
+      referral_code: form.referralCode || null,
+      coupon_code: form.couponCode || null,
       completed_at: new Date().toISOString(),
     });
     if (onboardingUpsert.error && !isOnboardingProfilesMissing(onboardingUpsert.error)) {
@@ -459,13 +491,16 @@ export default function SignupPage() {
           </div>
 
           <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <button type="button" onClick={() => void handleOAuthSignup("google")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+            <button type="button" onClick={() => void handleOAuthSignup("google")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
+              <GoogleIcon className="h-4 w-4" />
               Google
             </button>
-            <button type="button" onClick={() => void handleOAuthSignup("github")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+            <button type="button" onClick={() => void handleOAuthSignup("github")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
+              <GithubIcon className="h-4 w-4" />
               GitHub
             </button>
-            <button type="button" onClick={() => void handleOAuthSignup("facebook")} className="btn-ghost px-4 py-3 font-semibold" disabled={loading}>
+            <button type="button" onClick={() => void handleOAuthSignup("facebook")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
+              <FacebookIcon className="h-4 w-4" />
               Facebook
             </button>
           </div>
@@ -537,13 +572,30 @@ export default function SignupPage() {
             ) : null}
 
             {step === 5 ? (
-              <select className="input" value={form.referralSource} onChange={(e) => updateForm("referralSource", e.target.value)}>
-                <option>Google</option>
-                <option>Instagram</option>
-                <option>YouTube</option>
-                <option>Referral</option>
-                <option>LinkedIn</option>
-              </select>
+              <div className="space-y-3">
+                <select className="input" value={form.referralSource} onChange={(e) => updateForm("referralSource", e.target.value)}>
+                  <option>Google</option>
+                  <option>Instagram</option>
+                  <option>YouTube</option>
+                  <option>Referral</option>
+                  <option>LinkedIn</option>
+                </select>
+                <input
+                  className="input"
+                  value={form.referralCode}
+                  onChange={(e) => updateForm("referralCode", e.target.value.toUpperCase())}
+                  placeholder="Referral Code (optional)"
+                />
+                <input
+                  className="input"
+                  value={form.couponCode}
+                  onChange={(e) => updateForm("couponCode", e.target.value.toUpperCase())}
+                  placeholder="Coupon Code (optional)"
+                />
+                <p className="text-xs muted">
+                  Use a valid referral code to unlock referral discount on first paid billing cycle.
+                </p>
+              </div>
             ) : null}
 
             {step === 6 ? (
@@ -570,7 +622,10 @@ export default function SignupPage() {
             {step === 7 ? (
               <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
                 <input className="mt-0.5 shrink-0" type="checkbox" checked={form.acceptTerms} onChange={(e) => updateForm("acceptTerms", e.target.checked)} />
-                <span>I accept Terms and Privacy Policy and agree to secure data usage for structured AI responses.</span>
+                <span>
+                  I accept Terms and Privacy Policy, and agree to referral terms if a referral/coupon code is used.
+                  Referral terms: one code per new workspace, no self-referrals, and rewards apply only after successful paid conversion.
+                </span>
               </label>
             ) : null}
           </div>

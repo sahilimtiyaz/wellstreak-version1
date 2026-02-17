@@ -134,6 +134,9 @@ export default function DashboardHomePage() {
           <Link href="/dashboard/integrations" className="btn-ghost px-3 py-2 text-xs font-semibold">
             Connect Integration
           </Link>
+          <Link href="/dashboard/referrals" className="btn-ghost px-3 py-2 text-xs font-semibold">
+            Referral Program
+          </Link>
         </div>
       }
     >
@@ -187,6 +190,9 @@ export default function DashboardHomePage() {
             </Link>
             <Link href="/dashboard/reports" className="btn-ghost px-3 py-2 text-left text-sm">
               Export Report
+            </Link>
+            <Link href="/dashboard/referrals" className="btn-ghost px-3 py-2 text-left text-sm">
+              Referral Dashboard
             </Link>
             <Link href="/dashboard/settings" className="btn-ghost px-3 py-2 text-left text-sm">
               Security Settings

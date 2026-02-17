@@ -51,6 +51,7 @@ export function SiteHeader() {
         { href: "/dashboard/agents/new", label: "Hire Employee" },
         { href: "/dashboard/agents/train", label: "Train Employee" },
         { href: "/dashboard/integrations", label: "Integrations" },
+        { href: "/dashboard/referrals", label: "Referrals" },
         { href: "/dashboard/analytics", label: "Analytics" },
         { href: "/dashboard/reports", label: "Reports" },
         { href: "/dashboard/billing", label: "Billing" },
@@ -256,6 +257,11 @@ export function SiteHeader() {
                     {hasWorkspace ? (
                       <Link href="/dashboard/agents/train" className="profile-menu-item">
                         Train Employee
+                      </Link>
+                    ) : null}
+                    {hasWorkspace ? (
+                      <Link href="/dashboard/referrals" className="profile-menu-item">
+                        Referrals
                       </Link>
                     ) : null}
                     {hasWorkspace ? (

@@ -39,13 +39,41 @@ export async function POST(request: Request) {
   if (event.event === "payment.captured") {
     const paymentEntity = event.payload?.payment?.entity;
     if (paymentEntity?.order_id && paymentEntity.id) {
-      await supabaseServer
+      const updateResult = await supabaseServer
         .from("subscriptions")
         .update({
           status: "active",
           razorpay_payment_id: paymentEntity.id,
         })
-        .eq("razorpay_order_id", paymentEntity.order_id);
+        .eq("razorpay_order_id", paymentEntity.order_id)
+        .select("id, company_id, amount_paid")
+        .maybeSingle();
+
+      if (updateResult.data?.company_id) {
+        const referralRecord = await supabaseServer
+          .from("referrals")
+          .select("id, commission_percent, status")
+          .eq("referred_company_id", updateResult.data.company_id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (referralRecord.data && ["pending", "qualified"].includes(referralRecord.data.status ?? "")) {
+          const amountPaid = Number(updateResult.data.amount_paid ?? 0);
+          const commissionPercent = Number(referralRecord.data.commission_percent ?? 10);
+          const commissionAmount = Number(((amountPaid * commissionPercent) / 100).toFixed(2));
+
+          await supabaseServer
+            .from("referrals")
+            .update({
+              status: "paid",
+              qualified_at: new Date().toISOString(),
+              paid_at: new Date().toISOString(),
+              commission_amount: commissionAmount,
+            })
+            .eq("id", referralRecord.data.id);
+        }
+      }
     }
   }
 

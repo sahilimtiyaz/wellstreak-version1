@@ -24,15 +24,49 @@ export async function POST(request: Request) {
     return fail("Invalid planType.", 400);
   }
 
+  const companyResult = await supabaseServer
+    .from("companies")
+    .select("*")
+    .eq("id", scope.companyId)
+    .maybeSingle();
+  if (companyResult.error) {
+    return fail("Failed to resolve company pricing context.", 500, companyResult.error.message);
+  }
+
+  const discountPercent = Math.max(
+    0,
+    Math.min(Number((companyResult.data as { referral_discount_percent?: number } | null)?.referral_discount_percent ?? 0), 5),
+  );
+  const paidHistory = await supabaseServer
+    .from("subscriptions")
+    .select("id")
+    .eq("company_id", scope.companyId)
+    .neq("plan_type", "trial")
+    .in("status", ["active", "expired", "cancelled", "past_due"])
+    .limit(1);
+  if (paidHistory.error) {
+    return fail("Failed to resolve discount eligibility.", 500, paidHistory.error.message);
+  }
+  const isFirstPaidCycle = (paidHistory.data ?? []).length === 0;
+  const hasReferralDiscount =
+    Boolean((companyResult.data as { referral_code_applied?: string | null } | null)?.referral_code_applied) &&
+    discountPercent > 0 &&
+    isFirstPaidCycle;
+  const discountedAmountInPaise = hasReferralDiscount
+    ? Math.round(plan.amountInPaise * ((100 - discountPercent) / 100))
+    : plan.amountInPaise;
+  const discountedAmountInInr = discountedAmountInPaise / 100;
+
   try {
     const razorpay = createRazorpayClient();
     const order = await razorpay.orders.create({
-      amount: plan.amountInPaise,
+      amount: discountedAmountInPaise,
       currency: "INR",
       receipt: `wellstreak_${scope.companyId}_${Date.now()}`,
       notes: {
         company_id: scope.companyId,
         plan_type: body.planType,
+        referral_discount_percent: String(discountPercent),
       },
     });
 
@@ -42,7 +76,7 @@ export async function POST(request: Request) {
       status: "pending",
       razorpay_order_id: order.id,
       currency: "INR",
-      amount_paid: plan.amountInInr,
+      amount_paid: discountedAmountInInr,
     });
 
     await logAuditEvent({
@@ -53,7 +87,8 @@ export async function POST(request: Request) {
       details: {
         planType: body.planType,
         orderId: order.id,
-        amountInInr: plan.amountInInr,
+        amountInInr: discountedAmountInInr,
+        discountPercent,
       },
     });
 
@@ -63,6 +98,8 @@ export async function POST(request: Request) {
       currency: order.currency,
       key: process.env.RAZORPAY_KEY_ID ?? "",
       planLabel: plan.label,
+      discountPercent,
+      finalAmountInInr: discountedAmountInInr,
     });
   } catch (error) {
     return fail("Failed to create payment order.", 500, String(error));

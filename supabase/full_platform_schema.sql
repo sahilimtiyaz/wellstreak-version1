@@ -39,6 +39,9 @@ create table public.companies (
     )
   ),
   trial_ends_at timestamptz,
+  referral_code_applied text,
+  coupon_code_applied text,
+  referral_discount_percent numeric(5,2) not null default 0,
   created_at timestamptz not null default now(),
 
   -- Legacy compatibility columns (kept to avoid schema drift issues)
@@ -76,6 +79,7 @@ begin
   new.industry := coalesce(new.industry, 'Unknown');
   new.size := coalesce(new.size, '1-10');
   new.country := coalesce(new.country, 'IN');
+  new.referral_discount_percent := coalesce(new.referral_discount_percent, 0);
 
   return new;
 end;
@@ -92,7 +96,7 @@ create table public.users (
   full_name text not null,
   company_id uuid references public.companies(id) on delete set null,
   role text not null default 'owner' check (role in ('owner', 'admin', 'member')),
-  referral_code text unique,
+  referral_code text not null unique default ('WS' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))),
   created_at timestamptz not null default now()
 );
 
@@ -134,12 +138,36 @@ after insert or update of email, raw_user_meta_data on auth.users
 for each row
 execute function public.sync_auth_user_profile();
 
+insert into public.users (id, email, full_name, role, created_at)
+select
+  au.id,
+  coalesce(nullif(trim(au.email), ''), au.id::text || '@wellstreak.local') as email,
+  coalesce(
+    nullif(trim(au.raw_user_meta_data->>'full_name'), ''),
+    nullif(trim(au.raw_user_meta_data->>'name'), ''),
+    split_part(coalesce(nullif(trim(au.email), ''), au.id::text || '@wellstreak.local'), '@', 1),
+    'Workspace Owner'
+  ) as full_name,
+  'owner' as role,
+  coalesce(au.created_at, now()) as created_at
+from auth.users au
+on conflict (id) do update
+set
+  email = excluded.email,
+  full_name = case
+    when public.users.full_name is null or length(trim(public.users.full_name)) = 0 then excluded.full_name
+    else public.users.full_name
+  end,
+  created_at = coalesce(public.users.created_at, excluded.created_at);
+
 create table public.onboarding_profiles (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users(id) on delete cascade,
   company_id uuid not null references public.companies(id) on delete cascade,
   goals text[] not null default '{}',
   referral_source text,
+  referral_code text,
+  coupon_code text,
   completed_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -188,7 +216,7 @@ create table public.conversations (
 create table public.subscriptions (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references public.companies(id) on delete cascade,
-  plan_type text not null check (plan_type in ('single_monthly', 'single_yearly', 'team_monthly', 'team_yearly')),
+  plan_type text not null check (plan_type in ('single_monthly', 'single_yearly', 'team_monthly', 'team_yearly', 'trial')),
   status text not null default 'trial' check (status in ('trial', 'pending', 'active', 'expired', 'cancelled', 'past_due')),
   razorpay_order_id text,
   razorpay_payment_id text,
@@ -199,11 +227,19 @@ create table public.subscriptions (
 
 create table public.referrals (
   id uuid primary key default gen_random_uuid(),
+  referral_code text not null,
   referrer_user_id uuid not null references public.users(id) on delete cascade,
+  referred_user_id uuid references public.users(id) on delete set null,
   referred_company_id uuid references public.companies(id) on delete set null,
   commission_percent numeric(5,2) not null default 10.00,
-  status text not null default 'pending' check (status in ('pending', 'paid', 'rejected')),
-  created_at timestamptz not null default now()
+  commission_amount numeric(12,2) not null default 0,
+  discount_percent numeric(5,2) not null default 5.00,
+  status text not null default 'pending' check (status in ('pending', 'qualified', 'paid', 'rejected')),
+  notes text,
+  created_at timestamptz not null default now(),
+  qualified_at timestamptz,
+  paid_at timestamptz,
+  unique (referred_company_id)
 );
 
 create index idx_users_company_id on public.users(company_id);
@@ -227,6 +263,7 @@ create index idx_subscriptions_order_id on public.subscriptions(razorpay_order_i
 
 create index idx_referrals_referrer_user_id on public.referrals(referrer_user_id);
 create index idx_referrals_referred_company_id on public.referrals(referred_company_id);
+create index idx_referrals_referral_code on public.referrals(referral_code);
 
 alter table public.companies enable row level security;
 alter table public.users enable row level security;
@@ -488,10 +525,43 @@ alter table public.users
 alter table public.users add column if not exists mfa_enabled boolean not null default false;
 alter table public.companies add column if not exists is_banned boolean not null default false;
 alter table public.companies add column if not exists website text;
+alter table public.companies add column if not exists referral_code_applied text;
+alter table public.companies add column if not exists coupon_code_applied text;
+alter table public.companies add column if not exists referral_discount_percent numeric(5,2) not null default 0;
 alter table public.subscriptions add column if not exists trial_ends_at timestamptz;
 alter table public.subscriptions add column if not exists next_billing_at timestamptz;
 alter table public.subscriptions add column if not exists currency text not null default 'INR';
 alter table public.subscriptions add column if not exists amount_paid numeric(12,2) not null default 0;
+alter table public.subscriptions drop constraint if exists subscriptions_plan_type_check;
+alter table public.subscriptions
+  add constraint subscriptions_plan_type_check
+  check (plan_type in ('single_monthly', 'single_yearly', 'team_monthly', 'team_yearly', 'trial'));
+alter table public.onboarding_profiles add column if not exists referral_code text;
+alter table public.onboarding_profiles add column if not exists coupon_code text;
+alter table public.referrals add column if not exists referral_code text;
+alter table public.referrals add column if not exists referred_user_id uuid references public.users(id) on delete set null;
+alter table public.referrals add column if not exists commission_amount numeric(12,2) not null default 0;
+alter table public.referrals add column if not exists discount_percent numeric(5,2) not null default 5.00;
+alter table public.referrals add column if not exists notes text;
+alter table public.referrals add column if not exists qualified_at timestamptz;
+alter table public.referrals add column if not exists paid_at timestamptz;
+alter table public.referrals drop constraint if exists referrals_status_check;
+alter table public.referrals
+  add constraint referrals_status_check
+  check (status in ('pending', 'qualified', 'paid', 'rejected'));
+create index if not exists idx_referrals_referral_code on public.referrals(referral_code);
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'referrals_referred_company_id_key'
+  ) then
+    alter table public.referrals
+      add constraint referrals_referred_company_id_key unique (referred_company_id);
+  end if;
+end $$;
 
 create table if not exists public.ai_agents (
   id uuid primary key default gen_random_uuid(),
@@ -636,16 +706,27 @@ alter table public.audit_logs enable row level security;
 alter table public.integration_webhooks enable row level security;
 alter table public.support_tickets enable row level security;
 
-create policy if not exists "allow_all_ai_agents" on public.ai_agents for all using (true) with check (true);
-create policy if not exists "allow_all_agent_channels" on public.agent_channels for all using (true) with check (true);
-create policy if not exists "allow_all_agent_training_profiles" on public.agent_training_profiles for all using (true) with check (true);
-create policy if not exists "allow_all_knowledge_assets" on public.knowledge_assets for all using (true) with check (true);
-create policy if not exists "allow_all_invoices" on public.invoices for all using (true) with check (true);
-create policy if not exists "allow_all_generated_reports" on public.generated_reports for all using (true) with check (true);
-create policy if not exists "allow_all_team_members" on public.team_members for all using (true) with check (true);
-create policy if not exists "allow_all_audit_logs" on public.audit_logs for all using (true) with check (true);
-create policy if not exists "allow_all_integration_webhooks" on public.integration_webhooks for all using (true) with check (true);
-create policy if not exists "allow_all_support_tickets" on public.support_tickets for all using (true) with check (true);
+drop policy if exists "allow_all_ai_agents" on public.ai_agents;
+drop policy if exists "allow_all_agent_channels" on public.agent_channels;
+drop policy if exists "allow_all_agent_training_profiles" on public.agent_training_profiles;
+drop policy if exists "allow_all_knowledge_assets" on public.knowledge_assets;
+drop policy if exists "allow_all_invoices" on public.invoices;
+drop policy if exists "allow_all_generated_reports" on public.generated_reports;
+drop policy if exists "allow_all_team_members" on public.team_members;
+drop policy if exists "allow_all_audit_logs" on public.audit_logs;
+drop policy if exists "allow_all_integration_webhooks" on public.integration_webhooks;
+drop policy if exists "allow_all_support_tickets" on public.support_tickets;
+
+create policy "allow_all_ai_agents" on public.ai_agents for all using (true) with check (true);
+create policy "allow_all_agent_channels" on public.agent_channels for all using (true) with check (true);
+create policy "allow_all_agent_training_profiles" on public.agent_training_profiles for all using (true) with check (true);
+create policy "allow_all_knowledge_assets" on public.knowledge_assets for all using (true) with check (true);
+create policy "allow_all_invoices" on public.invoices for all using (true) with check (true);
+create policy "allow_all_generated_reports" on public.generated_reports for all using (true) with check (true);
+create policy "allow_all_team_members" on public.team_members for all using (true) with check (true);
+create policy "allow_all_audit_logs" on public.audit_logs for all using (true) with check (true);
+create policy "allow_all_integration_webhooks" on public.integration_webhooks for all using (true) with check (true);
+create policy "allow_all_support_tickets" on public.support_tickets for all using (true) with check (true);
 
 grant all privileges on public.ai_agents, public.agent_channels, public.agent_training_profiles, public.knowledge_assets,
   public.invoices, public.generated_reports, public.team_members, public.audit_logs, public.integration_webhooks, public.support_tickets
