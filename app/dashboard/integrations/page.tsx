@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { Copy, ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
@@ -203,3 +205,5 @@ export default function IntegrationsPage() {
     </DashboardShell>
   );
 }
+
+

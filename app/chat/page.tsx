@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { supabase } from "@/lib/supabase";
@@ -303,3 +305,5 @@ export default function ChatPage() {
     </div>
   );
 }
+
+

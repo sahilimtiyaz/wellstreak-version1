@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { Download, FileSpreadsheet, FileText, Sheet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
@@ -207,3 +209,5 @@ function InvoiceRow(props: {
     </div>
   );
 }
+
+

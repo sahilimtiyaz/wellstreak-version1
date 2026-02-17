@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { loadClientCompanyContext } from "@/lib/client-context";
@@ -161,3 +163,5 @@ function Metric(props: { title: string; value: string | number }) {
     </article>
   );
 }
+
+

@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -82,3 +84,5 @@ export default function HireSuccessPage() {
     </Suspense>
   );
 }
+
+

@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
@@ -249,3 +251,5 @@ function StatCard(props: { title: string; value: string | number; loading: boole
     </article>
   );
 }
+
+

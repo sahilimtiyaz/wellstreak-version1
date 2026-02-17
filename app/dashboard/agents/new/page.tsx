@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/app/components/dashboard-shell";
@@ -181,4 +183,6 @@ export default function NewAgentPage() {
     </DashboardShell>
   );
 }
+
+
 

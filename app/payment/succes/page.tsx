@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 
 export default function PaymentSuccessPage() {
@@ -25,3 +27,5 @@ export default function PaymentSuccessPage() {
     </div>
   );
 }
+
+

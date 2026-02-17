@@ -1,8 +1,10 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
@@ -30,7 +32,7 @@ function fallbackName(email?: string | null) {
   return email.split("@")[0];
 }
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
@@ -221,3 +223,37 @@ export default function LoginPage() {
     </div>
   );
 }
+
+function LoginFallback() {
+  return (
+    <div className="min-h-screen grid-overlay">
+      <SiteHeader />
+      <main className="mx-auto flex w-full max-w-7xl items-start px-4 py-8 sm:px-6 sm:py-12 lg:items-center">
+        <div className="grid w-full gap-8 lg:grid-cols-2">
+          <section className="glass-card p-6 sm:p-8">
+            <div className="h-4 w-24 animate-pulse rounded bg-white/10" />
+            <div className="mt-4 h-10 w-3/4 animate-pulse rounded bg-white/10" />
+            <div className="mt-3 h-4 w-11/12 animate-pulse rounded bg-white/10" />
+          </section>
+          <section className="glass-card p-6 sm:p-8">
+            <div className="h-4 w-28 animate-pulse rounded bg-white/10" />
+            <div className="mt-2 h-10 w-full animate-pulse rounded bg-white/10" />
+            <div className="mt-4 h-4 w-28 animate-pulse rounded bg-white/10" />
+            <div className="mt-2 h-10 w-full animate-pulse rounded bg-white/10" />
+            <div className="mt-4 h-11 w-full animate-pulse rounded bg-white/10" />
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoginFallback />}>
+      <LoginPageContent />
+    </Suspense>
+  );
+}
+
+

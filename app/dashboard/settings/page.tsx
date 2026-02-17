@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { loadClientCompanyContext } from "@/lib/client-context";
@@ -385,3 +387,5 @@ export default function SettingsPage() {
     </DashboardShell>
   );
 }
+
+

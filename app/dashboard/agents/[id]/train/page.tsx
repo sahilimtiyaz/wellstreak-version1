@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { DashboardShell } from "@/app/components/dashboard-shell";
@@ -412,5 +414,7 @@ export default function TrainAgentPage() {
     </DashboardShell>
   );
 }
+
+
 
 

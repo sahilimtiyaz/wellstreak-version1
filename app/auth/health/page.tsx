@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
@@ -152,3 +154,5 @@ export default function AuthHealthPage() {
     </div>
   );
 }
+
+
