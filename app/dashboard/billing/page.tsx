@@ -1,0 +1,374 @@
+"use client";
+
+export const dynamic = "force-dynamic";
+
+import { useEffect, useMemo, useState } from "react";
+import { DashboardShell } from "@/app/components/dashboard-shell";
+import { loadClientCompanyContext } from "@/lib/client-context";
+import { PLAN_CONFIG } from "@/lib/constants";
+import { formatPrice, inferCurrency } from "@/lib/currency";
+import type { PlanType } from "@/lib/types";
+
+type BillingHistoryPayload = {
+  subscriptions: Array<{
+    id: string;
+    plan_type: string;
+    status: string;
+    amount_paid: number;
+    currency: string;
+    started_at: string | null;
+    ends_at: string | null;
+    trial_ends_at?: string | null;
+    next_billing_at: string | null;
+    created_at: string;
+  }>;
+  invoices: Array<{
+    id: string;
+    invoice_no: string;
+    amount: number;
+    currency: string;
+    status: string;
+    issued_at: string;
+    created_at: string;
+  }>;
+};
+
+type CountdownPayload = {
+  mode: "trial" | "active";
+  status: string;
+  trialEndsAt: string | null;
+  trialSecondsRemaining: number | null;
+  trialDaysRemaining?: number | null;
+  trialEligible?: boolean;
+  trialUsed?: boolean;
+  nextBillingAt: string | null;
+  nextBillingSecondsRemaining: number | null;
+};
+
+const monthlyPlans: PlanType[] = ["single_monthly", "team_monthly"];
+const yearlyPlans: PlanType[] = ["single_yearly", "team_yearly"];
+
+function statusTone(status: string) {
+  if (status === "active") {
+    return "border-emerald-400/45 bg-emerald-500/10 text-emerald-200";
+  }
+  if (status === "trial" || status === "pending") {
+    return "border-cyan-300/40 bg-cyan-500/10 text-cyan-100";
+  }
+  return "border-red-400/45 bg-red-500/10 text-red-200";
+}
+
+function toDaysLeft(totalSeconds: number | null) {
+  if (totalSeconds === null) {
+    return null;
+  }
+  return Math.max(0, Math.ceil(totalSeconds / 86_400));
+}
+
+export default function BillingPage() {
+  const [headers, setHeaders] = useState<Record<string, string> | null>(null);
+  const [history, setHistory] = useState<BillingHistoryPayload | null>(null);
+  const [countdown, setCountdown] = useState<CountdownPayload | null>(null);
+  const [billingMode, setBillingMode] = useState<"monthly" | "yearly">("monthly");
+  const [loading, setLoading] = useState(true);
+  const [loadingPlan, setLoadingPlan] = useState<PlanType | null>(null);
+  const [startingTrial, setStartingTrial] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const plans = billingMode === "monthly" ? monthlyPlans : yearlyPlans;
+  const currency = inferCurrency("IN");
+  const mappedPlans = useMemo(
+    () =>
+      plans.map((plan) => ({
+        id: plan,
+        label: PLAN_CONFIG[plan].label,
+        displayPrice: formatPrice({ amountInInr: PLAN_CONFIG[plan].amountInInr, currency }),
+        amountInInr: PLAN_CONFIG[plan].amountInInr,
+      })),
+    [currency, plans],
+  );
+
+  const latestSubscription = history?.subscriptions?.[0] ?? null;
+  const trialDaysLeft =
+    countdown?.trialDaysRemaining ??
+    toDaysLeft(countdown?.trialSecondsRemaining ?? null);
+  const trialUsed =
+    countdown?.trialUsed ??
+    Boolean(
+      history?.subscriptions?.some(
+        (item) => item.status === "trial" || item.status === "expired" || item.plan_type === "trial" || item.trial_ends_at,
+      ),
+    );
+  const trialEligible = countdown?.trialEligible ?? !trialUsed;
+
+  useEffect(() => {
+    let active = true;
+
+    const bootstrap = async () => {
+      const ctx = await loadClientCompanyContext();
+      if (!active) {
+        return;
+      }
+
+      if (!ctx?.companyId) {
+        setError("Workspace context not found. Complete signup first.");
+        setLoading(false);
+        return;
+      }
+
+      setHeaders({
+        "x-company-id": ctx.companyId,
+        "x-user-id": ctx.userId,
+      });
+    };
+
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!headers) {
+      return;
+    }
+
+    let active = true;
+    const fetchData = async () => {
+      setLoading(true);
+      const [historyRes, countdownRes] = await Promise.all([
+        fetch("/api/billing/history", { headers }),
+        fetch("/api/subscriptions/countdown", { headers }),
+      ]);
+
+      if (!active) {
+        return;
+      }
+
+      if (!historyRes.ok || !countdownRes.ok) {
+        setError("Failed to load billing data.");
+        setLoading(false);
+        return;
+      }
+
+      const historyPayload = (await historyRes.json()) as { data: BillingHistoryPayload };
+      const countdownPayload = (await countdownRes.json()) as { data: CountdownPayload };
+      setHistory(historyPayload.data);
+      setCountdown(countdownPayload.data);
+      setLoading(false);
+    };
+
+    void fetchData();
+    const interval = setInterval(() => {
+      void fetchData();
+    }, 15_000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [headers]);
+
+  const startCheckout = async (planType: PlanType) => {
+    if (!headers) {
+      return;
+    }
+
+    setLoadingPlan(planType);
+    setError(null);
+
+    const response = await fetch("/api/payments/create-order", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ planType }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Unable to create payment order.");
+      setLoadingPlan(null);
+      return;
+    }
+
+    window.location.href = "/payment/succes";
+  };
+
+  const startTrial = async () => {
+    if (!headers) {
+      return;
+    }
+
+    setStartingTrial(true);
+    setError(null);
+
+    const response = await fetch("/api/subscriptions/start-trial", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to start free trial.");
+      setStartingTrial(false);
+      return;
+    }
+
+    const payload = (await response.json()) as { data: CountdownPayload };
+    setCountdown(payload.data);
+    setStartingTrial(false);
+  };
+
+  return (
+    <DashboardShell
+      title="Billing & Subscription"
+      description="Track trial status, days left, active plan, invoices, and upgrade actions from one place."
+    >
+      <section className="grid gap-4 md:grid-cols-3">
+        <article className="glass-card p-5">
+          <p className="text-xs font-semibold tracking-[0.14em] text-blue-300">CURRENT STATUS</p>
+          {loading ? (
+            <div className="mt-3 h-8 w-24 animate-pulse rounded-lg bg-white/10" />
+          ) : (
+            <div className={`mt-3 inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${statusTone(countdown?.status ?? "trial")}`}>
+              {(countdown?.status ?? "trial").toUpperCase()}
+            </div>
+          )}
+          <p className="mt-3 text-sm muted">
+            {countdown?.mode === "trial"
+              ? "Free trial is active. No card required."
+              : "Subscription is in paid cycle mode."}
+          </p>
+        </article>
+
+        <article className="glass-card p-5">
+          <p className="text-xs font-semibold tracking-[0.14em] text-blue-300">DAYS LEFT</p>
+          {loading ? (
+            <div className="mt-3 h-8 w-24 animate-pulse rounded-lg bg-white/10" />
+          ) : countdown?.mode === "trial" ? (
+            <p className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold">
+              {trialDaysLeft ?? 0}d
+            </p>
+          ) : (
+            <p className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold">
+              {toDaysLeft(countdown?.nextBillingSecondsRemaining ?? null) ?? 0}d
+            </p>
+          )}
+          <p className="mt-2 text-xs muted">
+            {countdown?.mode === "trial"
+              ? "Trial countdown runs in realtime."
+              : "Days remaining until next billing."}
+          </p>
+        </article>
+
+        <article className="glass-card p-5">
+          <p className="text-xs font-semibold tracking-[0.14em] text-blue-300">CURRENT PLAN</p>
+          {loading ? (
+            <div className="mt-3 h-8 w-32 animate-pulse rounded-lg bg-white/10" />
+          ) : (
+            <p className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold">
+              {latestSubscription?.plan_type ?? "trial"}
+            </p>
+          )}
+          <p className="mt-2 text-sm muted">
+            {latestSubscription?.status === "active"
+              ? "Plan is active."
+              : "Upgrade any time from plans below."}
+          </p>
+        </article>
+      </section>
+
+      <section className="mt-4 glass-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.14em] text-blue-300">FREE TRIAL CONTROL</p>
+            <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold">7-Day Free Trial</h2>
+            <p className="mt-2 text-sm muted">
+              First-time signup only. No payment method required. After expiry, trial cannot be started again for the same workspace.
+            </p>
+          </div>
+          {trialEligible ? (
+            <button onClick={() => void startTrial()} disabled={startingTrial || loading} className="btn-brand px-4 py-2 text-sm">
+              {startingTrial ? "Starting..." : "Start 7-Day Trial"}
+            </button>
+          ) : (
+            <div className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-white/75">
+              Trial already used
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="mt-4 glass-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Upgrade Plans</h2>
+          <div className="inline-flex rounded-xl border border-[#2f4672] bg-[#111f3c] p-1">
+            <button
+              onClick={() => setBillingMode("monthly")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold sm:text-sm ${billingMode === "monthly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setBillingMode("yearly")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold sm:text-sm ${billingMode === "yearly" ? "bg-blue-500/35 text-white" : "text-slate-300"}`}
+            >
+              Yearly
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {mappedPlans.map((plan) => (
+            <article key={plan.id} className="glass-card-soft rounded-xl p-4">
+              <h3 className="font-[var(--font-space-grotesk)] text-xl font-bold">{plan.label}</h3>
+              <p className="mt-2 text-2xl font-bold">{plan.displayPrice}</p>
+              <p className="text-xs muted">Secure checkout via Razorpay.</p>
+              <button
+                onClick={() => void startCheckout(plan.id)}
+                disabled={loadingPlan === plan.id}
+                className="btn-brand mt-4 w-full px-4 py-2 text-sm"
+              >
+                {loadingPlan === plan.id ? "Creating order..." : "Choose Plan"}
+              </button>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-4 glass-card p-5 sm:p-6">
+        <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Invoices</h2>
+        <div className="mt-4 space-y-2">
+          {(history?.invoices ?? []).length === 0 ? (
+            <p className="text-sm muted">No invoices available yet.</p>
+          ) : (
+            (history?.invoices ?? []).slice(0, 12).map((invoice) => (
+              <div key={invoice.id} className="glass-card-soft flex flex-col gap-2 rounded-xl p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold">{invoice.invoice_no}</p>
+                  <p className="text-xs muted">
+                    {invoice.amount} {invoice.currency} | {invoice.status}
+                  </p>
+                </div>
+                <a
+                  href={`/api/billing/invoice/${invoice.id}`}
+                  className="btn-ghost inline-flex justify-center px-3 py-2 text-xs font-semibold"
+                >
+                  Download PDF
+                </a>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      {error ? <p className="mt-4 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+    </DashboardShell>
+  );
+}
+

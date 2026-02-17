@@ -29,11 +29,10 @@ export async function GET(request: Request) {
     supabaseServer.from("companies").select("*").eq("id", scope.companyId).maybeSingle(),
     supabaseServer
       .from("subscriptions")
-      .select("status, trial_ends_at, next_billing_at, started_at, ends_at, created_at")
+      .select("id, status, plan_type, trial_ends_at, next_billing_at, started_at, ends_at, created_at")
       .eq("company_id", scope.companyId)
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .limit(50),
   ]);
 
   if (companyResult.error) {
@@ -44,21 +43,28 @@ export async function GET(request: Request) {
   }
 
   const company = normalizeCompanyRecord(companyResult.data as Record<string, unknown>);
-  const subscription = subscriptionResult.data;
+  const subscriptionHistory = subscriptionResult.data ?? [];
+  const latestSubscription = subscriptionHistory[0] ?? null;
+  const trialUsed = subscriptionHistory.length > 0 || Boolean(company?.trialEndsAt);
+  const trialEligible = !trialUsed;
 
-  const isTrial = !subscription || subscription.status === "trial";
+  const isTrial = !latestSubscription || latestSubscription.status === "trial";
   const trialEndsAt =
-    subscription?.trial_ends_at ??
+    latestSubscription?.trial_ends_at ??
     company?.trialEndsAt ??
     null;
+  const trialSecondsRemaining = getSecondsRemaining(trialEndsAt);
 
-  const nextBillingAt = subscription?.next_billing_at ?? subscription?.ends_at ?? null;
+  const nextBillingAt = latestSubscription?.next_billing_at ?? latestSubscription?.ends_at ?? null;
 
   return ok({
     mode: isTrial ? "trial" : "active",
-    status: subscription?.status ?? "trial",
+    status: latestSubscription?.status ?? "trial",
     trialEndsAt,
-    trialSecondsRemaining: getSecondsRemaining(trialEndsAt),
+    trialSecondsRemaining,
+    trialDaysRemaining: trialSecondsRemaining === null ? null : Math.max(0, Math.ceil(trialSecondsRemaining / 86_400)),
+    trialUsed,
+    trialEligible,
     nextBillingAt,
     nextBillingSecondsRemaining: getSecondsRemaining(nextBillingAt),
   });

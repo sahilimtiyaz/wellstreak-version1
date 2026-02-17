@@ -19,6 +19,9 @@ type CountdownPayload = {
   status: string;
   trialEndsAt: string | null;
   trialSecondsRemaining: number | null;
+  trialDaysRemaining?: number | null;
+  trialEligible?: boolean;
+  trialUsed?: boolean;
   nextBillingAt: string | null;
   nextBillingSecondsRemaining: number | null;
 };
@@ -28,6 +31,7 @@ const navItems = [
   { href: "/dashboard/agents/new", label: "Hire Employee" },
   { href: "/dashboard/integrations", label: "Integrations" },
   { href: "/dashboard/analytics", label: "Analytics" },
+  { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/reports", label: "Reports" },
   { href: "/dashboard/settings", label: "Settings" },
 ];
@@ -55,6 +59,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
   const [ready, setReady] = useState(false);
   const [themeLight, setThemeLight] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [trialReminder, setTrialReminder] = useState<string | null>(null);
 
   useEffect(() => {
     const initial = localStorage.getItem("ws-theme");
@@ -95,12 +100,12 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
         router.replace("/signup");
         return;
       }
-      if (!ctx.subscriptionStatus) {
-        router.replace("/pricing?setup=subscription");
-        return;
-      }
-      if (["expired", "cancelled", "past_due"].includes(ctx.subscriptionStatus)) {
-        router.replace("/pricing?subscription=inactive");
+      if (
+        ctx.subscriptionStatus &&
+        ["expired", "cancelled", "past_due"].includes(ctx.subscriptionStatus) &&
+        !pathname.startsWith("/dashboard/billing")
+      ) {
+        router.replace("/dashboard/billing?subscription=inactive");
         return;
       }
       setContext(ctx);
@@ -111,7 +116,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [pathname, router]);
 
   const headers = useMemo(() => {
     if (!context?.companyId) {
@@ -188,13 +193,64 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     }
   }, [countdown]);
 
+  useEffect(() => {
+    if (!countdown || !context?.companyId) {
+      return;
+    }
+
+    if (countdown.mode !== "trial") {
+      setTrialReminder(null);
+      return;
+    }
+
+    const secondsLeft = countdown.trialSecondsRemaining ?? 0;
+    const daysLeft = Math.max(0, Math.ceil(secondsLeft / 86_400));
+
+    if (secondsLeft <= 0) {
+      setTrialReminder("Your free trial has ended. Upgrade in Billing to keep the workspace active.");
+      if (!pathname.startsWith("/dashboard/billing")) {
+        router.replace("/dashboard/billing?trial=ended");
+      }
+      return;
+    }
+
+    if (daysLeft <= 3) {
+      const message = `Trial reminder: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left. Upgrade in Billing to avoid interruption.`;
+      setTrialReminder(message);
+
+      const reminderKey = `ws-trial-reminder:${context.companyId}:${daysLeft}`;
+      if (!localStorage.getItem(reminderKey)) {
+        localStorage.setItem(reminderKey, new Date().toISOString());
+
+        if (typeof window !== "undefined" && "Notification" in window) {
+          if (Notification.permission === "granted") {
+            new Notification("WellStreak Trial Reminder", { body: message });
+          } else if (Notification.permission === "default") {
+            void Notification.requestPermission().then((permission) => {
+              if (permission === "granted") {
+                new Notification("WellStreak Trial Reminder", { body: message });
+              }
+            });
+          }
+        }
+      }
+      return;
+    }
+
+    setTrialReminder(null);
+  }, [countdown, context?.companyId, pathname, router]);
+
   const countdownText = useMemo(() => {
     if (!countdown) {
       return "Loading subscription clock...";
     }
     if (countdown.mode === "trial") {
       const seconds = countdown.trialSecondsRemaining ?? 0;
-      return `Trial ends in ${formatClock(seconds)}`;
+      if (seconds <= 0) {
+        return "Trial ended. Open Billing to continue.";
+      }
+      const daysLeft = Math.max(0, Math.ceil(seconds / 86_400));
+      return `Trial: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left (${formatClock(seconds)})`;
     }
     return `Next billing in ${formatClock(countdown.nextBillingSecondsRemaining ?? 0)}`;
   }, [countdown]);
@@ -262,6 +318,15 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
                 {actions}
               </div>
             </div>
+
+            {trialReminder ? (
+              <div className="mt-3 rounded-xl border border-amber-300/45 bg-amber-500/10 px-3 py-2 text-xs text-amber-100 sm:text-sm">
+                <p>{trialReminder}</p>
+                <Link href="/dashboard/billing" className="mt-1 inline-block font-semibold text-amber-200 hover:text-white">
+                  Open Billing
+                </Link>
+              </div>
+            ) : null}
           </section>
 
           {!ready ? (

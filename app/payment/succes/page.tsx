@@ -21,7 +21,7 @@ export default function PaymentSuccessPage() {
 
         <div className="mt-7 flex flex-col justify-center gap-2 sm:flex-row">
           <Link href="/dashboard" className="btn-brand px-4 py-2">Go to Dashboard</Link>
-          <Link href="/pricing" className="btn-ghost px-4 py-2">Back to Pricing</Link>
+          <Link href="/dashboard/billing" className="btn-ghost px-4 py-2">Open Billing</Link>
         </div>
       </div>
     </div>

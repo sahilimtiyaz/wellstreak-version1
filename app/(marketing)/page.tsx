@@ -54,6 +54,7 @@ const testimonials = [
 
 export default function HomePage() {
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
+  const [billingRequired, setBillingRequired] = useState(false);
   const [leadName, setLeadName] = useState("");
   const [leadEmail, setLeadEmail] = useState("");
   const [leadCompany, setLeadCompany] = useState("");
@@ -71,6 +72,13 @@ export default function HomePage() {
         return;
       }
       setIsWorkspaceReady(Boolean(context?.companyId));
+      setBillingRequired(
+        Boolean(
+          context?.companyId &&
+            context?.subscriptionStatus &&
+            ["expired", "cancelled", "past_due"].includes(context.subscriptionStatus),
+        ),
+      );
     };
 
     void load();
@@ -138,16 +146,19 @@ export default function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               {isWorkspaceReady ? (
-                <Link href="/dashboard" className="btn-brand px-5 py-3">
-                  Open Dashboard
+                <Link href={billingRequired ? "/dashboard/billing" : "/dashboard"} className="btn-brand px-5 py-3">
+                  {billingRequired ? "Open Billing" : "Open Dashboard"}
                 </Link>
               ) : (
                 <Link href="/signup" className="btn-brand px-5 py-3">
                   Start Free Trial
                 </Link>
               )}
-              <Link href={isWorkspaceReady ? "/chat" : "/pricing"} className="btn-ghost px-5 py-3 font-semibold">
-                {isWorkspaceReady ? "Open AI Chat" : "View Pricing"}
+              <Link
+                href={isWorkspaceReady ? (billingRequired ? "/dashboard/billing" : "/chat") : "/pricing"}
+                className="btn-ghost px-5 py-3 font-semibold"
+              >
+                {isWorkspaceReady ? (billingRequired ? "Upgrade Plan" : "Open AI Chat") : "View Pricing"}
               </Link>
             </div>
           </div>

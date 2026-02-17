@@ -31,18 +31,31 @@ export function SiteHeader() {
 
   const isAuthenticated = Boolean(context?.userId);
   const hasWorkspace = Boolean(context?.companyId);
+  const hasInactiveSubscription = Boolean(
+    context?.subscriptionStatus && ["expired", "cancelled", "past_due"].includes(context.subscriptionStatus),
+  );
 
   const navItems = useMemo<NavItem[]>(() => {
-    const items: NavItem[] = [
+    if (isAuthenticated && hasWorkspace) {
+      return [
+        { href: "/dashboard", label: "Dashboard" },
+        { href: "/chat", label: "AI Chat" },
+        { href: "/dashboard/agents/new", label: "Hire Employee" },
+        { href: "/dashboard/integrations", label: "Integrations" },
+        { href: "/dashboard/analytics", label: "Analytics" },
+        { href: "/dashboard/reports", label: "Reports" },
+        { href: "/dashboard/billing", label: "Billing" },
+        { href: "/dashboard/settings", label: "Settings" },
+      ];
+    }
+
+    return [
       { href: "/", label: "Home" },
       { href: "/about", label: "About" },
       { href: "/blog", label: "Blog" },
+      { href: "/pricing", label: "Pricing" },
+      { href: "/contact", label: "Contact" },
     ];
-    if (isAuthenticated && hasWorkspace) {
-      items.push({ href: "/dashboard", label: "Dashboard" }, { href: "/chat", label: "AI Chat" });
-    }
-    items.push({ href: "/pricing", label: "Pricing" }, { href: "/support", label: "Support" }, { href: "/contact", label: "Contact" });
-    return items;
   }, [isAuthenticated, hasWorkspace]);
 
   useEffect(() => {
@@ -103,7 +116,11 @@ export function SiteHeader() {
     router.refresh();
   };
 
-  const dashboardHref = hasWorkspace ? "/dashboard" : "/signup";
+  const dashboardHref = hasWorkspace
+    ? hasInactiveSubscription
+      ? "/dashboard/billing"
+      : "/dashboard"
+    : "/signup";
   const profileName = context?.fullName ?? "Workspace Owner";
   const profileRole = context?.role ? context.role.toUpperCase() : "OWNER";
 
@@ -161,10 +178,17 @@ export function SiteHeader() {
             <>
               <Link href={dashboardHref} className="btn-brand px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm">
                 {hasWorkspace ? (
-                  <>
-                    <span className="sm:hidden">Open</span>
-                    <span className="hidden sm:inline">Open Workspace</span>
-                  </>
+                  hasInactiveSubscription ? (
+                    <>
+                      <span className="sm:hidden">Billing</span>
+                      <span className="hidden sm:inline">Open Billing</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="sm:hidden">Open</span>
+                      <span className="hidden sm:inline">Open Workspace</span>
+                    </>
+                  )
                 ) : (
                   <>
                     <span className="sm:hidden">Setup</span>
@@ -196,6 +220,11 @@ export function SiteHeader() {
                     <Link href={dashboardHref} className="profile-menu-item">
                       {hasWorkspace ? "Dashboard" : "Create Workspace"}
                     </Link>
+                    {hasWorkspace ? (
+                      <Link href="/dashboard/billing" className="profile-menu-item">
+                        Billing
+                      </Link>
+                    ) : null}
                     {hasWorkspace ? (
                       <Link href="/chat" className="profile-menu-item">
                         AI Chat
