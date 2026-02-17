@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
-import { supabaseServer } from "@/lib/supabase-server";
+import {
+  buildCompanyCreatePayloadVariants,
+  isCompaniesCompatibilityRetryError,
+  normalizeCompanyRecord,
+} from "@/lib/company-profile";
+import { FREE_TRIAL_DAYS } from "@/lib/constants";
+import { ensureCompanySubscriptionRecord } from "@/lib/subscription";
+import { getSupabaseConfigRefs, supabaseServer } from "@/lib/supabase-server";
+import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 import type { CompanyScopedHeaders } from "@/lib/types";
 
 export function ok<T>(data: T, status = 200) {
@@ -89,16 +97,47 @@ export async function resolveCompanyScope(
     .eq("id", scope.companyId)
     .maybeSingle();
 
-  if (companyResult.error || !companyResult.data) {
-    return {
-      ok: false,
-      status: 404,
-      message: "Company not found.",
-      details: companyResult.error?.message,
-    };
+  let resolvedCompany = companyResult.data;
+  if (companyResult.error || !resolvedCompany) {
+    const repaired = await attemptMissingCompanyRepair(scope);
+    if (!repaired) {
+      const refs = getSupabaseConfigRefs();
+      const envHint = refs.hasMismatch
+        ? `Supabase env mismatch detected (url:${refs.urlRef ?? "?"}, anon:${refs.anonRef ?? "?"}, service:${refs.serviceRef ?? "?"}).`
+        : null;
+      return {
+        ok: false,
+        status: 404,
+        message: "Company not found.",
+        details: [companyResult.error?.message, envHint].filter(Boolean).join(" "),
+      };
+    }
+
+    const recheckCompany = await supabaseServer
+      .from("companies")
+      .select("id, is_banned")
+      .eq("id", scope.companyId)
+      .maybeSingle();
+    if (recheckCompany.error || !recheckCompany.data) {
+      return {
+        ok: false,
+        status: 404,
+        message: "Company not found.",
+        details: recheckCompany.error?.message ?? "Workspace repair failed.",
+      };
+    }
+    if (recheckCompany.data.is_banned) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Workspace access disabled.",
+      };
+    }
+
+    resolvedCompany = recheckCompany.data;
   }
 
-  if (companyResult.data.is_banned) {
+  if (resolvedCompany.is_banned) {
     return {
       ok: false,
       status: 403,
@@ -163,4 +202,177 @@ export async function resolveCompanyScope(
     role,
     subscriptionStatus,
   };
+}
+
+async function upsertUserForRepair(userId: string, companyId: string) {
+  const withEmail = await supabaseServer
+    .from("users")
+    .upsert(
+      buildUserProfilePayload({
+        id: userId,
+        email: `${userId}@wellstreak.local`,
+        fullName: "Workspace Owner",
+        role: "owner",
+        includeEmail: true,
+      }),
+      { onConflict: "id" },
+    )
+    .select("id, company_id, role")
+    .single();
+
+  if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
+    const withoutEmail = await supabaseServer
+      .from("users")
+      .upsert(
+        buildUserProfilePayload({
+          id: userId,
+          fullName: "Workspace Owner",
+          role: "owner",
+          includeEmail: false,
+        }),
+        { onConflict: "id" },
+      )
+      .select("id, company_id, role")
+      .single();
+    if (withoutEmail.error || !withoutEmail.data) {
+      return null;
+    }
+
+    const link = await supabaseServer.from("users").update({ company_id: companyId }).eq("id", userId);
+    if (link.error) {
+      return null;
+    }
+
+    return withoutEmail.data;
+  }
+
+  if (withEmail.error || !withEmail.data) {
+    return null;
+  }
+
+  const link = await supabaseServer.from("users").update({ company_id: companyId }).eq("id", userId);
+  if (link.error) {
+    return null;
+  }
+
+  return withEmail.data;
+}
+
+async function attemptMissingCompanyRepair(scope: CompanyScopedHeaders) {
+  if (!scope.userId) {
+    return false;
+  }
+
+  let userRecord = await supabaseServer
+    .from("users")
+    .select("id, company_id, role")
+    .eq("id", scope.userId)
+    .maybeSingle();
+
+  if (userRecord.error) {
+    return false;
+  }
+
+  if (!userRecord.data) {
+    const repairedUser = await upsertUserForRepair(scope.userId, scope.companyId);
+    if (!repairedUser) {
+      return false;
+    }
+    userRecord = {
+      data: repairedUser,
+      error: null,
+      count: null,
+      status: 200,
+      statusText: "OK",
+    };
+  }
+
+  const currentCompanyId = userRecord.data?.company_id as string | null;
+  const currentRole = (userRecord.data?.role as string | null) ?? "owner";
+  if (currentCompanyId && currentCompanyId !== scope.companyId && currentRole !== "super_admin") {
+    return false;
+  }
+
+  if (!currentCompanyId) {
+    const linkResult = await supabaseServer
+      .from("users")
+      .update({ company_id: scope.companyId })
+      .eq("id", scope.userId);
+    if (linkResult.error) {
+      return false;
+    }
+  }
+
+  const trialEndsAtDate = new Date();
+  trialEndsAtDate.setDate(trialEndsAtDate.getDate() + FREE_TRIAL_DAYS);
+  const trialEndsAtIso = trialEndsAtDate.toISOString();
+
+  let createdCompany: Record<string, unknown> | null = null;
+  for (const payload of buildCompanyCreatePayloadVariants({
+    companyName: "Workspace",
+    industry: "General",
+    size: "1-10",
+    country: "IN",
+    selectedPlan: "single_monthly",
+    trialEndsAt: trialEndsAtIso,
+  })) {
+    const companyInsert = await supabaseServer
+      .from("companies")
+      .insert({ id: scope.companyId, ...payload })
+      .select("*")
+      .single();
+
+    if (!companyInsert.error && companyInsert.data) {
+      createdCompany = companyInsert.data as Record<string, unknown>;
+      break;
+    }
+
+    if (companyInsert.error?.message?.toLowerCase().includes("duplicate key value")) {
+      const existing = await supabaseServer
+        .from("companies")
+        .select("*")
+        .eq("id", scope.companyId)
+        .maybeSingle();
+      if (!existing.error && existing.data) {
+        createdCompany = existing.data as Record<string, unknown>;
+        break;
+      }
+    }
+
+    if (!isCompaniesCompatibilityRetryError(companyInsert.error)) {
+      break;
+    }
+  }
+
+  if (!createdCompany) {
+    return false;
+  }
+
+  const normalized = normalizeCompanyRecord(createdCompany, {
+    companyName: "Workspace",
+    selectedPlan: "single_monthly",
+    trialEndsAt: trialEndsAtIso,
+  });
+  if (!normalized) {
+    return false;
+  }
+
+  const subscription = await ensureCompanySubscriptionRecord({
+    companyId: normalized.id,
+    planType: normalized.subscriptionPlan ?? "single_monthly",
+    trialEndsAt: normalized.trialEndsAt,
+  });
+  if (!subscription.ok) {
+    return false;
+  }
+
+  await supabaseServer.from("onboarding_profiles").upsert({
+    user_id: scope.userId,
+    company_id: normalized.id,
+    goals: [],
+    referral_source: null,
+    completed_at: null,
+  });
+
+  return true;
 }
