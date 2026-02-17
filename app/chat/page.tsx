@@ -14,14 +14,42 @@ type ConversationItem = {
   customer_identifier: string;
 };
 
+type UiMessage = ConversationItem & { local?: boolean };
+
+function appendUniqueMessage(prev: UiMessage[], next: UiMessage) {
+  if (prev.some((item) => item.id === next.id)) {
+    return prev;
+  }
+
+  if (!next.local) {
+    const duplicateLocalIndex = prev.findIndex(
+      (item) =>
+        item.local &&
+        item.sender === next.sender &&
+        item.customer_identifier === next.customer_identifier &&
+        item.message.trim() === next.message.trim(),
+    );
+
+    if (duplicateLocalIndex !== -1) {
+      const copied = [...prev];
+      copied.splice(duplicateLocalIndex, 1);
+      return [...copied, next];
+    }
+  }
+
+  return [...prev, next];
+}
+
 export default function ChatPage() {
   const [context, setContext] = useState<ClientCompanyContext | null>(null);
   const [platform, setPlatform] = useState<IntegrationPlatform>("webchat");
   const [employeeRole, setEmployeeRole] = useState<EmployeeRole>("sales");
   const [customerId, setCustomerId] = useState("visitor-001");
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<ConversationItem[]>([]);
+  const [messages, setMessages] = useState<UiMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<"online" | "offline">("online");
   const [error, setError] = useState<string | null>(null);
 
   const headers = useMemo(() => {
@@ -55,7 +83,7 @@ export default function ChatPage() {
     let active = true;
 
     const fetchHistory = async () => {
-      const response = await fetch("/api/analytics/conversations?limit=40", { headers });
+      const response = await fetch("/api/analytics/conversations?limit=80", { headers });
       if (!response.ok) {
         return;
       }
@@ -63,8 +91,11 @@ export default function ChatPage() {
       if (!active) {
         return;
       }
-      const filtered = payload.data.filter((message) => message.customer_identifier === customerId);
-      setMessages(filtered.reverse());
+
+      const filtered = payload.data
+        .filter((message) => message.customer_identifier === customerId)
+        .sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+      setMessages(filtered);
     };
 
     void fetchHistory();
@@ -84,7 +115,13 @@ export default function ChatPage() {
           if (row.customer_identifier !== customerId) {
             return;
           }
-          setMessages((prev) => [...prev, row]);
+
+          setMessages((prev) =>
+            appendUniqueMessage(prev, {
+              ...row,
+              local: false,
+            }),
+          );
         },
       )
       .subscribe();
@@ -96,32 +133,92 @@ export default function ChatPage() {
   }, [headers, customerId]);
 
   const sendMessage = async () => {
-    if (!input.trim() || !headers) {
+    if (!input.trim() || !headers || loading) {
       return;
     }
 
+    const userMessage = input.trim();
+    setInput("");
     setLoading(true);
+    setTyping(true);
+    setAgentStatus("online");
     setError(null);
 
-    const response = await fetch("/api/ai/message", {
+    const now = new Date().toISOString();
+    const userLocalId = `local-user-${Date.now()}`;
+    const aiLocalId = `local-ai-${Date.now() + 1}`;
+
+    setMessages((prev) =>
+      appendUniqueMessage(prev, {
+        id: userLocalId,
+        sender: "user",
+        message: userMessage,
+        created_at: now,
+        customer_identifier: customerId,
+        local: true,
+      }),
+    );
+
+    setMessages((prev) =>
+      appendUniqueMessage(prev, {
+        id: aiLocalId,
+        sender: "ai",
+        message: "",
+        created_at: now,
+        customer_identifier: customerId,
+        local: true,
+      }),
+    );
+
+    const response = await fetch("/api/ai/stream", {
       method: "POST",
       headers,
       body: JSON.stringify({
         platform,
         employeeRole,
         customerIdentifier: customerId,
-        message: input,
+        message: userMessage,
       }),
     });
 
-    if (!response.ok) {
-      const payload = (await response.json()) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to send message.");
+    if (!response.ok || !response.body) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to stream AI response.");
+      setTyping(false);
       setLoading(false);
+      setAgentStatus("offline");
       return;
     }
 
-    setInput("");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let done = false;
+    let accumulated = "";
+
+    while (!done) {
+      const read = await reader.read();
+      done = read.done;
+      if (!read.value) {
+        continue;
+      }
+      const chunk = decoder.decode(read.value, { stream: true });
+      if (!chunk) {
+        continue;
+      }
+      accumulated += chunk;
+      setMessages((prev) =>
+        prev.map((item) =>
+          item.id === aiLocalId
+            ? {
+                ...item,
+                message: accumulated,
+              }
+            : item,
+        ),
+      );
+    }
+
+    setTyping(false);
     setLoading(false);
   };
 
@@ -133,6 +230,11 @@ export default function ChatPage() {
           <aside className="glass-card p-4 sm:p-5 lg:col-span-1">
             <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">ROUTING</p>
             <h1 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold">AI Chat Engine</h1>
+
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs">
+              <span className={`status-dot ${agentStatus === "online" ? "status-online" : "status-offline"}`} />
+              <span>{agentStatus === "online" ? "Agent Online" : "Agent Offline"}</span>
+            </div>
 
             <label className="mt-4 block text-xs muted">Platform</label>
             <select className="input mt-1" value={platform} onChange={(e) => setPlatform(e.target.value as IntegrationPlatform)}>
@@ -157,21 +259,29 @@ export default function ChatPage() {
           </aside>
 
           <section className="glass-card flex min-h-[440px] flex-col p-4 sm:min-h-[520px] md:min-h-[640px] lg:col-span-3">
-            <div className="flex max-h-[62vh] flex-1 space-y-2 overflow-y-auto rounded-xl border border-[#2a3f66] bg-[#081227] p-3">
+            <div className="chat-scroll flex max-h-[62vh] flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-[#2a3f66] bg-[#081227] p-3">
               {messages.length === 0 ? <p className="text-sm muted">No messages yet. Start a conversation.</p> : null}
               {messages.map((message) => (
                 <div
                   key={message.id}
-                  className={`max-w-[92%] rounded-xl px-3 py-2 text-sm break-words sm:max-w-[82%] ${
+                  className={`max-w-[92%] rounded-xl border px-3 py-2 text-sm break-words sm:max-w-[82%] ${
                     message.sender === "user"
-                      ? "ml-auto bg-blue-500/25 text-blue-100 border border-blue-300/25"
-                      : "mr-auto bg-[#101d38] border border-[#2b436e]"
+                      ? "ml-auto border-blue-300/25 bg-blue-500/25 text-blue-100"
+                      : "mr-auto border-[#2b436e] bg-[#101d38]"
                   }`}
                 >
-                  <p>{message.message}</p>
+                  <p>{message.message || (message.sender === "ai" && typing ? "..." : "")}</p>
                   <p className="mt-1 text-[10px] muted">{new Date(message.created_at).toLocaleTimeString()}</p>
                 </div>
               ))}
+              {typing ? (
+                <div className="mr-auto inline-flex items-center gap-2 rounded-xl border border-[#2b436e] bg-[#101d38] px-3 py-2 text-xs text-white/80">
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                  <span className="ml-1">AI is typing</span>
+                </div>
+              ) : null}
             </div>
 
             {error ? <p className="mt-3 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}

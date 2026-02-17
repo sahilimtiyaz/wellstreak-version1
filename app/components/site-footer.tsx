@@ -49,8 +49,9 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-white/10 px-4 py-3 text-center text-xs text-white/50">
-        © 2026 WellStreak AI. All rights reserved.
+        (c) 2026 WellStreak AI. All rights reserved.
       </div>
     </footer>
   );
 }
+

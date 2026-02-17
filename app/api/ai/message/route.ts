@@ -1,6 +1,7 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { buildStructuredPrompt } from "@/lib/ai";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
+import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 
@@ -57,6 +58,10 @@ async function callOpenAI(prompt: string) {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return fail("Invalid request origin.", 403);
+  }
+
   const scope = readCompanyScopedHeaders(request);
   if (!scope?.companyId) {
     return fail("Missing x-company-id header.", 401);
@@ -65,6 +70,11 @@ export async function POST(request: Request) {
   const body = (await request.json()) as AIMessagePayload;
   if (!body.platform || !body.employeeRole || !body.customerIdentifier || !body.message) {
     return fail("platform, employeeRole, customerIdentifier, and message are required.", 400);
+  }
+
+  const limiter = checkRateLimit(`ai:message:${scope.companyId}:${body.customerIdentifier}`, 90, 60_000);
+  if (!limiter.allowed) {
+    return fail("Rate limit exceeded. Try again shortly.", 429);
   }
 
   const { data: company, error: companyError } = await supabaseServer

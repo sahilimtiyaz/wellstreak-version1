@@ -1,0 +1,204 @@
+"use client";
+
+import { Copy, ExternalLink } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { DashboardShell } from "@/app/components/dashboard-shell";
+import { loadClientCompanyContext } from "@/lib/client-context";
+
+type IntegrationRow = {
+  id: string;
+  platform: string;
+  is_active: boolean;
+};
+
+export default function IntegrationsPage() {
+  const [headers, setHeaders] = useState<Record<string, string> | null>(null);
+  const [companyId, setCompanyId] = useState("");
+  const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+
+  const [waToken, setWaToken] = useState("");
+  const [waPhoneId, setWaPhoneId] = useState("");
+
+  const widgetSnippet = useMemo(
+    () =>
+      companyId
+        ? `<script src="${typeof window !== "undefined" ? window.location.origin : ""}/wellstreak-widget.js" data-company="${companyId}"><\/script>`
+        : `<script src="https://your-domain.com/wellstreak-widget.js" data-company="COMPANY_ID"><\/script>`,
+    [companyId],
+  );
+
+  useEffect(() => {
+    let active = true;
+    const bootstrap = async () => {
+      const context = await loadClientCompanyContext();
+      if (!active || !context?.companyId) {
+        return;
+      }
+      setCompanyId(context.companyId);
+      setHeaders({
+        "x-company-id": context.companyId,
+        "x-user-id": context.userId,
+      });
+    };
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const loadIntegrations = async (nextHeaders: Record<string, string>) => {
+    const response = await fetch("/api/integrations/list", { headers: nextHeaders });
+    if (!response.ok) {
+      return;
+    }
+    const payload = (await response.json()) as { data: IntegrationRow[] };
+    setIntegrations(payload.data ?? []);
+  };
+
+  useEffect(() => {
+    if (!headers) {
+      return;
+    }
+    void loadIntegrations(headers);
+  }, [headers]);
+
+  const connectOAuth = (platform: "facebook" | "instagram") => {
+    if (!companyId) {
+      setError("Workspace not ready.");
+      return;
+    }
+    const target = `/api/integrations/oauth/start?platform=${platform}&companyId=${companyId}`;
+    window.location.href = target;
+  };
+
+  const testWhatsApp = async () => {
+    if (!headers) {
+      return;
+    }
+    setWorking(true);
+    setError(null);
+    setStatus(null);
+
+    const response = await fetch("/api/integrations/test", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        platform: "whatsapp",
+        token: waToken,
+        phoneNumberId: waPhoneId,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "WhatsApp connection test failed.");
+      setWorking(false);
+      return;
+    }
+
+    setStatus("WhatsApp integration connected and verified.");
+    await loadIntegrations(headers);
+    setWorking(false);
+  };
+
+  const copySnippet = async () => {
+    try {
+      await navigator.clipboard.writeText(widgetSnippet);
+      setStatus("Widget snippet copied.");
+      setError(null);
+    } catch {
+      setError("Failed to copy widget snippet.");
+    }
+  };
+
+  const connectedPlatforms = new Set(integrations.filter((item) => item.is_active).map((item) => item.platform));
+
+  return (
+    <DashboardShell
+      title="Integrations"
+      description="Connect communication channels once and route conversations to the right AI employee in real time."
+    >
+      <section className="grid gap-4 xl:grid-cols-2">
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Facebook</h2>
+          <p className="mt-2 text-sm muted">OAuth login, page token setup, and webhook-ready connection.</p>
+          <div className="mt-3 flex items-center gap-2">
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => connectOAuth("facebook")}>
+              Connect Facebook
+            </button>
+            <span className={`text-xs ${connectedPlatforms.has("facebook") ? "text-emerald-300" : "text-white/60"}`}>
+              {connectedPlatforms.has("facebook") ? "Connected" : "Not connected"}
+            </span>
+          </div>
+        </article>
+
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Instagram</h2>
+          <p className="mt-2 text-sm muted">Instagram Graph API OAuth and business account link flow.</p>
+          <div className="mt-3 flex items-center gap-2">
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => connectOAuth("instagram")}>
+              Connect Instagram
+            </button>
+            <span className={`text-xs ${connectedPlatforms.has("instagram") ? "text-emerald-300" : "text-white/60"}`}>
+              {connectedPlatforms.has("instagram") ? "Connected" : "Not connected"}
+            </span>
+          </div>
+        </article>
+      </section>
+
+      <section className="mt-4 grid gap-4 xl:grid-cols-2">
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">WhatsApp Cloud API</h2>
+          <div className="mt-3 space-y-2">
+            <input className="input" value={waToken} onChange={(event) => setWaToken(event.target.value)} placeholder="Cloud API token" />
+            <input className="input" value={waPhoneId} onChange={(event) => setWaPhoneId(event.target.value)} placeholder="Phone number ID" />
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void testWhatsApp()} disabled={working}>
+              {working ? "Testing..." : "Test Connection"}
+            </button>
+            <p className={`text-xs ${connectedPlatforms.has("whatsapp") ? "text-emerald-300" : "text-white/60"}`}>
+              {connectedPlatforms.has("whatsapp") ? "Connected" : "Not connected"}
+            </p>
+          </div>
+        </article>
+
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Website Widget</h2>
+          <p className="mt-2 text-sm muted">Embed this script on your website to activate live chat routing.</p>
+          <pre className="mt-3 overflow-x-auto rounded-xl border border-white/15 bg-[#090f1c] p-3 text-xs text-cyan-100">{widgetSnippet}</pre>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-sm" onClick={() => void copySnippet()}>
+              <Copy size={14} /> Copy Script
+            </button>
+            <a href="/chat" className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-sm">
+              <ExternalLink size={14} /> Test in Chat Console
+            </a>
+          </div>
+        </article>
+      </section>
+
+      <section className="mt-4 glass-card p-4 sm:p-6">
+        <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Live Integration Status</h2>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {["facebook", "instagram", "whatsapp", "webchat", "telegram"].map((platform) => (
+            <div key={platform} className="glass-card-soft rounded-xl px-3 py-2 text-sm">
+              <p className="uppercase text-white/80">{platform}</p>
+              <p className={`mt-1 text-xs ${connectedPlatforms.has(platform) ? "text-emerald-300" : "text-red-300"}`}>
+                {connectedPlatforms.has(platform) ? "Connected" : "Disconnected"}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {status ? <p className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{status}</p> : null}
+      {error ? <p className="mt-2 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+    </DashboardShell>
+  );
+}
+

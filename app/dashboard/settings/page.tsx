@@ -1,0 +1,289 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { DashboardShell } from "@/app/components/dashboard-shell";
+import { loadClientCompanyContext } from "@/lib/client-context";
+import { supabase } from "@/lib/supabase";
+
+type TeamMember = {
+  id: string;
+  email: string;
+  role: "owner" | "admin" | "member";
+  status: "invited" | "active" | "revoked";
+  created_at: string;
+};
+
+export default function SettingsPage() {
+  const [headers, setHeaders] = useState<Record<string, string> | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [companyName, setCompanyName] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [size, setSize] = useState("");
+  const [country, setCountry] = useState("");
+
+  const [teamEmail, setTeamEmail] = useState("");
+  const [teamRole, setTeamRole] = useState<"owner" | "admin" | "member">("member");
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+
+  const [mfaEnabled, setMfaEnabled] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const bootstrap = async () => {
+      const context = await loadClientCompanyContext();
+      if (!active || !context?.companyId) {
+        return;
+      }
+      const nextHeaders = {
+        "x-company-id": context.companyId,
+        "x-user-id": context.userId,
+      };
+      setHeaders(nextHeaders);
+
+      const [companyRes, teamRes] = await Promise.all([
+        fetch("/api/company/me", { headers: nextHeaders }),
+        fetch("/api/settings/team", { headers: nextHeaders }),
+      ]);
+
+      if (companyRes.ok) {
+        const payload = (await companyRes.json()) as {
+          data: { company_name?: string; industry?: string; size?: string; country?: string };
+        };
+        setCompanyName(payload.data.company_name ?? "");
+        setIndustry(payload.data.industry ?? "");
+        setSize(payload.data.size ?? "");
+        setCountry(payload.data.country ?? "");
+      }
+
+      if (teamRes.ok) {
+        const payload = (await teamRes.json()) as { data: TeamMember[] };
+        setTeamMembers(payload.data ?? []);
+      }
+    };
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const updateCompany = async () => {
+    if (!headers) {
+      return;
+    }
+    setStatus(null);
+    setError(null);
+
+    const response = await fetch("/api/company/update", {
+      method: "PUT",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        companyName,
+        industry,
+        size,
+        country,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to update company settings.");
+      return;
+    }
+    setStatus("Company settings updated.");
+  };
+
+  const inviteTeamMember = async () => {
+    if (!headers || !teamEmail.trim()) {
+      return;
+    }
+
+    const response = await fetch("/api/settings/team", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email: teamEmail.trim(),
+        role: teamRole,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to invite team member.");
+      return;
+    }
+    const listRes = await fetch("/api/settings/team", { headers });
+    if (listRes.ok) {
+      const payload = (await listRes.json()) as { data: TeamMember[] };
+      setTeamMembers(payload.data ?? []);
+    }
+    setStatus("Team invitation saved.");
+    setTeamEmail("");
+  };
+
+  const updateSecurity = async () => {
+    if (!headers) {
+      return;
+    }
+    const response = await fetch("/api/settings/security", {
+      method: "PUT",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        mfaEnabled,
+      }),
+    });
+
+    if (!response.ok) {
+      setError("Failed to update security settings.");
+      return;
+    }
+    setStatus("Security settings updated.");
+  };
+
+  const changePassword = async () => {
+    const password = prompt("Enter new password (minimum 8 characters):");
+    if (!password || password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    const { error: passwordError } = await supabase.auth.updateUser({ password });
+    if (passwordError) {
+      setError(passwordError.message);
+      return;
+    }
+    setStatus("Password updated successfully.");
+  };
+
+  const exportData = async () => {
+    if (!headers) {
+      return;
+    }
+    const response = await fetch("/api/settings/export", { headers });
+    if (!response.ok) {
+      setError("Failed to export workspace data.");
+      return;
+    }
+    const payload = (await response.json()) as { data: Record<string, unknown> };
+    const blob = new Blob([JSON.stringify(payload.data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "wellstreak-workspace-export.json";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setStatus("Workspace export downloaded.");
+  };
+
+  const disableWorkspace = async () => {
+    if (!headers) {
+      return;
+    }
+    const response = await fetch("/api/settings/delete", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        confirmText: deleteConfirm,
+      }),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to disable workspace.");
+      return;
+    }
+    setStatus("Workspace disabled.");
+  };
+
+  return (
+    <DashboardShell title="Settings" description="Manage company profile, team members, API/security controls, and account lifecycle.">
+      <section className="grid gap-4 lg:grid-cols-2">
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Company Info</h2>
+          <div className="mt-3 space-y-2">
+            <input className="input" value={companyName} onChange={(event) => setCompanyName(event.target.value)} placeholder="Company name" />
+            <input className="input" value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="Industry" />
+            <input className="input" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Company size" />
+            <input className="input" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="Country" />
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void updateCompany()}>
+              Save Company
+            </button>
+          </div>
+        </article>
+
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Team Management</h2>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input className="input sm:flex-1" value={teamEmail} onChange={(event) => setTeamEmail(event.target.value)} placeholder="member@company.com" />
+            <select className="input sm:w-40" value={teamRole} onChange={(event) => setTeamRole(event.target.value as "owner" | "admin" | "member")}>
+              <option value="member">Member</option>
+              <option value="admin">Admin</option>
+              <option value="owner">Owner</option>
+            </select>
+          </div>
+          <button type="button" className="btn-brand mt-2 px-4 py-2 text-sm" onClick={() => void inviteTeamMember()}>
+            Invite Member
+          </button>
+          <div className="mt-3 space-y-2">
+            {teamMembers.length === 0 ? <p className="text-sm muted">No team members added yet.</p> : null}
+            {teamMembers.map((member) => (
+              <div key={member.id} className="glass-card-soft rounded-xl px-3 py-2 text-sm">
+                <p className="font-semibold">{member.email}</p>
+                <p className="text-xs muted">{member.role.toUpperCase()} | {member.status}</p>
+              </div>
+            ))}
+          </div>
+        </article>
+      </section>
+
+      <section className="mt-4 grid gap-4 lg:grid-cols-2">
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Security</h2>
+          <div className="mt-3 space-y-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={mfaEnabled} onChange={(event) => setMfaEnabled(event.target.checked)} />
+              Enable 2FA toggle for this user
+            </label>
+            <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => void updateSecurity()}>
+              Save Security
+            </button>
+            <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => void changePassword()}>
+              Change Password
+            </button>
+          </div>
+        </article>
+
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Data & Account</h2>
+          <div className="mt-3 space-y-3">
+            <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => void exportData()}>
+              Export Workspace Data
+            </button>
+            <input className="input" value={deleteConfirm} onChange={(event) => setDeleteConfirm(event.target.value)} placeholder='Type "DELETE" to disable workspace' />
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void disableWorkspace()}>
+              Disable Workspace
+            </button>
+          </div>
+        </article>
+      </section>
+
+      {status ? <p className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{status}</p> : null}
+      {error ? <p className="mt-2 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+    </DashboardShell>
+  );
+}

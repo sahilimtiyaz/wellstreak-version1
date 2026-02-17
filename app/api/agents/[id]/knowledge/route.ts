@@ -1,0 +1,164 @@
+import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
+import { supabaseServer } from "@/lib/supabase-server";
+
+type KnowledgePayload = {
+  sourceType: "pdf" | "url" | "text";
+  title?: string;
+  content?: string;
+  url?: string;
+  fileName?: string;
+  fileBase64?: string;
+};
+
+type RouteContext = {
+  params: Promise<{
+    id: string;
+  }>;
+};
+
+function extractPdfText(base64: string) {
+  const raw = Buffer.from(base64, "base64").toString("latin1");
+  const streamMatches = raw.match(/\(([^)]+)\)/g) ?? [];
+  const joined = streamMatches
+    .map((entry) => entry.slice(1, -1))
+    .join(" ")
+    .replace(/\\[nrt]/g, " ")
+    .replace(/\\\(/g, "(")
+    .replace(/\\\)/g, ")");
+  return joined.replace(/\s+/g, " ").trim();
+}
+
+function cleanHtml(html: string) {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export async function POST(request: Request, context: RouteContext) {
+  if (!isSameOriginRequest(request)) {
+    return fail("Invalid request origin.", 403);
+  }
+
+  const scope = readCompanyScopedHeaders(request);
+  if (!scope?.companyId) {
+    return fail("Missing x-company-id header.", 401);
+  }
+
+  const limiter = checkRateLimit(`agents:knowledge:${scope.companyId}`, 45, 60_000);
+  if (!limiter.allowed) {
+    return fail("Rate limit exceeded. Try again shortly.", 429);
+  }
+
+  const { id } = await context.params;
+  const body = (await request.json()) as KnowledgePayload;
+
+  if (!id || !body.sourceType) {
+    return fail("Agent id and sourceType are required.", 400);
+  }
+
+  let sourceRef: string | null = null;
+  let text = "";
+  let title = (body.title || "").trim();
+
+  if (body.sourceType === "pdf") {
+    if (!body.fileBase64) {
+      return fail("fileBase64 is required for PDF uploads.", 400);
+    }
+    sourceRef = body.fileName ?? "uploaded.pdf";
+    title = title || sourceRef;
+    text = extractPdfText(body.fileBase64);
+  } else if (body.sourceType === "url") {
+    if (!body.url) {
+      return fail("url is required for URL scraping.", 400);
+    }
+    sourceRef = body.url;
+    title = title || body.url;
+    try {
+      const response = await fetch(body.url);
+      if (!response.ok) {
+        return fail("Unable to fetch URL content.", 400);
+      }
+      const html = await response.text();
+      text = cleanHtml(html).slice(0, 24_000);
+    } catch (error) {
+      return fail("Failed to scrape URL.", 400, String(error));
+    }
+  } else if (body.sourceType === "text") {
+    text = (body.content ?? "").trim();
+    title = title || "Manual text input";
+  }
+
+  if (!text) {
+    return fail("No extractable content found.", 400);
+  }
+
+  const { error: insertError } = await supabaseServer.from("knowledge_assets").insert({
+    company_id: scope.companyId,
+    agent_id: id,
+    source_type: body.sourceType,
+    source_ref: sourceRef,
+    title,
+    content: text,
+    metadata: {
+      uploadedBy: scope.userId ?? null,
+      sourceType: body.sourceType,
+    },
+  });
+
+  if (insertError) {
+    return fail("Failed to store knowledge asset.", 500, insertError.message);
+  }
+
+  const { data: profile } = await supabaseServer
+    .from("agent_training_profiles")
+    .select("uploaded_knowledge")
+    .eq("company_id", scope.companyId)
+    .eq("agent_id", id)
+    .maybeSingle();
+
+  const existingList = Array.isArray(profile?.uploaded_knowledge) ? profile.uploaded_knowledge : [];
+  const newList = [
+    {
+      sourceType: body.sourceType,
+      title,
+      sourceRef,
+      storedAt: new Date().toISOString(),
+    },
+    ...existingList,
+  ].slice(0, 200);
+
+  await supabaseServer.from("agent_training_profiles").upsert(
+    {
+      company_id: scope.companyId,
+      agent_id: id,
+      uploaded_knowledge: newList,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "agent_id" },
+  );
+
+  await logAuditEvent({
+    companyId: scope.companyId,
+    userId: scope.userId ?? null,
+    action: "knowledge_uploaded",
+    resource: "knowledge_assets",
+    details: {
+      agentId: id,
+      sourceType: body.sourceType,
+      title,
+      sourceRef,
+    },
+  });
+
+  return ok({
+    sourceType: body.sourceType,
+    title,
+    sourceRef,
+    length: text.length,
+  });
+}
+

@@ -116,3 +116,160 @@ create policy if not exists "allow_all_conversations" on conversations for all u
 create policy if not exists "allow_all_subscriptions" on subscriptions for all using (true) with check (true);
 create policy if not exists "allow_all_referrals" on referrals for all using (true) with check (true);
 create policy if not exists "allow_all_onboarding_profiles" on onboarding_profiles for all using (true) with check (true);
+
+-- Enterprise extensions
+alter table if exists users drop constraint if exists users_role_check;
+alter table if exists users
+  add constraint users_role_check
+  check (role in ('owner', 'admin', 'member', 'super_admin'));
+
+alter table if exists users add column if not exists mfa_enabled boolean not null default false;
+alter table if exists companies add column if not exists is_banned boolean not null default false;
+alter table if exists companies add column if not exists website text;
+alter table if exists subscriptions add column if not exists trial_ends_at timestamptz;
+alter table if exists subscriptions add column if not exists next_billing_at timestamptz;
+alter table if exists subscriptions add column if not exists currency text not null default 'INR';
+alter table if exists subscriptions add column if not exists amount_paid numeric(12,2) not null default 0;
+
+create table if not exists ai_agents (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  role_key text not null check (role_key in ('sales', 'support', 'hr', 'custom')),
+  role_label text not null,
+  display_name text not null,
+  monthly_price numeric(12,2) not null default 2999,
+  status text not null default 'online' check (status in ('online', 'offline', 'training', 'paused')),
+  system_prompt text not null,
+  behavior_rules jsonb not null default '{}'::jsonb,
+  tone text not null default 'professional',
+  is_active boolean not null default true,
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists agent_channels (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  agent_id uuid not null references ai_agents(id) on delete cascade,
+  platform text not null check (platform in ('whatsapp', 'instagram', 'facebook', 'webchat', 'telegram')),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique(agent_id, platform)
+);
+
+create table if not exists agent_training_profiles (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  agent_id uuid not null references ai_agents(id) on delete cascade unique,
+  company_knowledge jsonb not null default '{}'::jsonb,
+  faqs jsonb not null default '[]'::jsonb,
+  uploaded_knowledge jsonb not null default '[]'::jsonb,
+  instruction text,
+  system_prompt text,
+  behavior_rules jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists knowledge_assets (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  agent_id uuid not null references ai_agents(id) on delete cascade,
+  source_type text not null check (source_type in ('pdf', 'url', 'text')),
+  source_ref text,
+  title text,
+  content text not null,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists invoices (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  subscription_id uuid references subscriptions(id) on delete set null,
+  invoice_no text not null unique,
+  amount numeric(12,2) not null,
+  currency text not null default 'INR',
+  status text not null default 'paid' check (status in ('paid', 'pending', 'failed')),
+  pdf_url text,
+  metadata jsonb not null default '{}'::jsonb,
+  issued_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists generated_reports (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  report_type text not null,
+  format text not null check (format in ('pdf', 'csv', 'excel', 'gsheet')),
+  payload jsonb not null default '{}'::jsonb,
+  download_url text,
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists team_members (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  email text not null,
+  role text not null check (role in ('owner', 'admin', 'member')),
+  status text not null default 'invited' check (status in ('invited', 'active', 'revoked')),
+  invited_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique(company_id, email)
+);
+
+create table if not exists audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references companies(id) on delete cascade,
+  user_id uuid references users(id) on delete set null,
+  action text not null,
+  resource text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists integration_webhooks (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  platform text not null,
+  verify_token text not null,
+  signing_secret text,
+  webhook_url text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists support_tickets (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references companies(id) on delete set null,
+  name text not null,
+  email text not null,
+  subject text not null,
+  message text not null,
+  category text not null default 'general' check (category in ('general', 'billing', 'technical', 'onboarding', 'integration')),
+  status text not null default 'open' check (status in ('open', 'in_progress', 'resolved', 'closed')),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table ai_agents enable row level security;
+alter table agent_channels enable row level security;
+alter table agent_training_profiles enable row level security;
+alter table knowledge_assets enable row level security;
+alter table invoices enable row level security;
+alter table generated_reports enable row level security;
+alter table team_members enable row level security;
+alter table audit_logs enable row level security;
+alter table integration_webhooks enable row level security;
+alter table support_tickets enable row level security;
+
+create policy if not exists "allow_all_ai_agents" on ai_agents for all using (true) with check (true);
+create policy if not exists "allow_all_agent_channels" on agent_channels for all using (true) with check (true);
+create policy if not exists "allow_all_agent_training_profiles" on agent_training_profiles for all using (true) with check (true);
+create policy if not exists "allow_all_knowledge_assets" on knowledge_assets for all using (true) with check (true);
+create policy if not exists "allow_all_invoices" on invoices for all using (true) with check (true);
+create policy if not exists "allow_all_generated_reports" on generated_reports for all using (true) with check (true);
+create policy if not exists "allow_all_team_members" on team_members for all using (true) with check (true);
+create policy if not exists "allow_all_audit_logs" on audit_logs for all using (true) with check (true);
+create policy if not exists "allow_all_integration_webhooks" on integration_webhooks for all using (true) with check (true);
+create policy if not exists "allow_all_support_tickets" on support_tickets for all using (true) with check (true);

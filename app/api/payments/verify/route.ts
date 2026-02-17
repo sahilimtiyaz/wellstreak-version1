@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { buildSimplePdf } from "@/lib/reporting";
+import { logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
 type VerifyPayload = {
@@ -49,6 +51,7 @@ export async function POST(request: Request) {
   const now = new Date();
   const endsAt = new Date(now);
   endsAt.setMonth(endsAt.getMonth() + 1);
+  const invoiceNo = `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getTime()).slice(-6)}`;
 
   const { error } = await supabaseServer
     .from("subscriptions")
@@ -57,6 +60,8 @@ export async function POST(request: Request) {
       razorpay_payment_id: body.razorpayPaymentId,
       started_at: now.toISOString(),
       ends_at: endsAt.toISOString(),
+      next_billing_at: endsAt.toISOString(),
+      amount_paid: 0,
     })
     .eq("id", existingSubscription.id);
 
@@ -64,5 +69,44 @@ export async function POST(request: Request) {
     return fail("Payment verified but subscription update failed.", 500, error.message);
   }
 
-  return ok({ verified: true, subscriptionId: existingSubscription.id });
+  const invoicePdf = buildSimplePdf({
+    title: "WellStreak Payment Invoice",
+    lines: [
+      `Invoice No: ${invoiceNo}`,
+      `Company ID: ${scope.companyId}`,
+      `Subscription ID: ${existingSubscription.id}`,
+      `Razorpay Order ID: ${body.razorpayOrderId}`,
+      `Razorpay Payment ID: ${body.razorpayPaymentId}`,
+      `Issued At: ${now.toISOString()}`,
+    ],
+  });
+
+  const invoiceDataUrl = `data:application/pdf;base64,${invoicePdf.toString("base64")}`;
+  await supabaseServer.from("invoices").insert({
+    company_id: scope.companyId,
+    subscription_id: existingSubscription.id,
+    invoice_no: invoiceNo,
+    amount: 0,
+    currency: "INR",
+    status: "paid",
+    pdf_url: invoiceDataUrl,
+    metadata: {
+      orderId: body.razorpayOrderId,
+      paymentId: body.razorpayPaymentId,
+    },
+    issued_at: now.toISOString(),
+  });
+
+  await logAuditEvent({
+    companyId: scope.companyId,
+    userId: scope.userId ?? null,
+    action: "payment_verified",
+    resource: "subscriptions",
+    details: {
+      subscriptionId: existingSubscription.id,
+      razorpayOrderId: body.razorpayOrderId,
+    },
+  });
+
+  return ok({ verified: true, subscriptionId: existingSubscription.id, invoiceNo });
 }

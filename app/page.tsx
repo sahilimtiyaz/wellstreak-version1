@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { loadClientCompanyContext } from "@/lib/client-context";
 
@@ -54,6 +54,13 @@ const testimonials = [
 
 export default function HomePage() {
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
+  const [leadName, setLeadName] = useState("");
+  const [leadEmail, setLeadEmail] = useState("");
+  const [leadCompany, setLeadCompany] = useState("");
+  const [leadGoal, setLeadGoal] = useState("Lead conversion");
+  const [leadLoading, setLeadLoading] = useState(false);
+  const [leadStatus, setLeadStatus] = useState<string | null>(null);
+  const [leadError, setLeadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -71,6 +78,47 @@ export default function HomePage() {
       active = false;
     };
   }, []);
+
+  const submitLeadForm = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!leadName.trim() || !leadEmail.trim() || !leadCompany.trim()) {
+      setLeadError("Please complete full name, work email, and company name.");
+      return;
+    }
+
+    setLeadLoading(true);
+    setLeadError(null);
+    setLeadStatus(null);
+
+    const response = await fetch("/api/support/tickets", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: leadName.trim(),
+        email: leadEmail.trim(),
+        subject: `Trial setup request: ${leadCompany.trim()}`,
+        category: "onboarding",
+        message: `Goal: ${leadGoal}. Company: ${leadCompany.trim()}. Requesting onboarding support call.`,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setLeadError(payload.error?.message ?? "Failed to submit setup request.");
+      setLeadLoading(false);
+      return;
+    }
+
+    setLeadStatus("Request submitted. Our onboarding team will reach out shortly.");
+    setLeadLoading(false);
+    setLeadName("");
+    setLeadEmail("");
+    setLeadCompany("");
+    setLeadGoal("Lead conversion");
+  };
 
   return (
     <div className="min-h-screen overflow-x-hidden grid-overlay">
@@ -244,19 +292,20 @@ export default function HomePage() {
             <h3 className="mt-3 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">Start onboarding in under 5 minutes</h3>
             <p className="mt-3 muted">Submit your profile and deploy your first AI Employee flow.</p>
           </article>
-          <form className="glass-card space-y-4 p-6">
-            <input className="input" placeholder="Full Name" />
-            <input className="input" type="email" placeholder="Work Email" />
-            <input className="input" placeholder="Company Name" />
-            <select className="input">
-              <option>Primary Business Goal</option>
+          <form className="glass-card space-y-4 p-6" onSubmit={submitLeadForm}>
+            <input className="input" placeholder="Full Name" value={leadName} onChange={(event) => setLeadName(event.target.value)} />
+            <input className="input" type="email" placeholder="Work Email" value={leadEmail} onChange={(event) => setLeadEmail(event.target.value)} />
+            <input className="input" placeholder="Company Name" value={leadCompany} onChange={(event) => setLeadCompany(event.target.value)} />
+            <select className="input" value={leadGoal} onChange={(event) => setLeadGoal(event.target.value)}>
               <option>Lead conversion</option>
               <option>Customer support automation</option>
               <option>HR screening automation</option>
             </select>
-            <button type="button" className="btn-brand w-full px-5 py-3">
-              Request Setup Call
+            <button type="submit" className="btn-brand w-full px-5 py-3" disabled={leadLoading}>
+              {leadLoading ? "Submitting..." : "Request Setup Call"}
             </button>
+            {leadStatus ? <p className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{leadStatus}</p> : null}
+            {leadError ? <p className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{leadError}</p> : null}
           </form>
         </section>
       </main>

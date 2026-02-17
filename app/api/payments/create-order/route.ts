@@ -1,6 +1,7 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { PLAN_CONFIG } from "@/lib/constants";
 import { createRazorpayClient } from "@/lib/razorpay";
+import { logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { PlanType } from "@/lib/types";
 
@@ -37,6 +38,20 @@ export async function POST(request: Request) {
       plan_type: body.planType,
       status: "pending",
       razorpay_order_id: order.id,
+      currency: "INR",
+      amount_paid: plan.amountInInr,
+    });
+
+    await logAuditEvent({
+      companyId: scope.companyId,
+      userId: scope.userId ?? null,
+      action: "payment_order_created",
+      resource: "subscriptions",
+      details: {
+        planType: body.planType,
+        orderId: order.id,
+        amountInInr: plan.amountInInr,
+      },
     });
 
     return ok({

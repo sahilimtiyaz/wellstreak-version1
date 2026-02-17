@@ -58,40 +58,54 @@ async function bootstrapUserProfile(params: { id: string; email: string; fullNam
   }
 }
 
+async function fetchProfile(userId: string) {
+  const result = await supabase
+    .from("users")
+    .select("company_id, full_name, role")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!result.error) {
+    return result.data ?? null;
+  }
+
+  // Retry once for transient schema cache refresh windows after migrations.
+  const retry = await supabase
+    .from("users")
+    .select("company_id, full_name, role")
+    .eq("id", userId)
+    .maybeSingle();
+
+  return retry.data ?? null;
+}
+
 export async function loadClientCompanyContext(): Promise<ClientCompanyContext | null> {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const sessionUser = sessionData.session?.user ?? null;
+  if (!sessionUser) {
     return null;
   }
 
-  let { data: profile } = await supabase
-    .from("users")
-    .select("company_id, full_name, role")
-    .eq("id", authData.user.id)
-    .maybeSingle();
+  const userResult = await supabase.auth.getUser();
+  const authUser = userResult.data.user ?? sessionUser;
+  let profile = await fetchProfile(authUser.id);
 
-  if (!profile && authData.user.email) {
+  if (!profile && authUser.email) {
     await bootstrapUserProfile({
-      id: authData.user.id,
-      email: authData.user.email,
+      id: authUser.id,
+      email: authUser.email,
       fullName:
-        typeof authData.user.user_metadata?.full_name === "string"
-          ? authData.user.user_metadata.full_name
-          : fallbackName(authData.user.email),
+        typeof authUser.user_metadata?.full_name === "string"
+          ? authUser.user_metadata.full_name
+          : fallbackName(authUser.email),
     });
-
-    const refetch = await supabase
-      .from("users")
-      .select("company_id, full_name, role")
-      .eq("id", authData.user.id)
-      .maybeSingle();
-    profile = refetch.data ?? null;
+    profile = await fetchProfile(authUser.id);
   }
 
   return {
-    userId: authData.user.id,
+    userId: authUser.id,
     companyId: profile?.company_id ?? null,
-    fullName: profile?.full_name ?? fallbackName(authData.user.email),
+    fullName: profile?.full_name ?? fallbackName(authUser.email),
     role: profile?.role ?? "owner",
   };
 }
