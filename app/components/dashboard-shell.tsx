@@ -29,6 +29,7 @@ type CountdownPayload = {
 const navItems = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/agents/new", label: "Hire Employee" },
+  { href: "/dashboard/agents/train", label: "Train Employee" },
   { href: "/dashboard/integrations", label: "Integrations" },
   { href: "/dashboard/analytics", label: "Analytics" },
   { href: "/dashboard/billing", label: "Billing" },

@@ -4,8 +4,13 @@ export const dynamic = "force-dynamic";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
-import { buildCompanyCreatePayloadVariants, isCompaniesCompatibilityRetryError } from "@/lib/company-profile";
+import {
+  buildCompanyCreatePayloadVariants,
+  buildCompanyUpdatePayloadVariants,
+  isCompaniesCompatibilityRetryError,
+} from "@/lib/company-profile";
 import { isOnboardingProfilesMissing } from "@/lib/onboarding-profile";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import type { PlanType } from "@/lib/types";
@@ -177,9 +182,63 @@ export default function SignupPage() {
       return;
     }
 
+    const responsePayload = (await companyResponse.json().catch(() => ({}))) as {
+      error?: { message?: string; details?: string };
+    };
+
     const existingUser = await supabase.from("users").select("company_id").eq("id", params.userId).maybeSingle();
 
     if (existingUser.data?.company_id) {
+      const updateVariants = buildCompanyUpdatePayloadVariants({
+        companyName: form.companyName,
+        industry: form.industry,
+        size: form.companySize,
+        country: form.country,
+        selectedPlan: form.planType,
+      });
+
+      let updated = false;
+      let companyUpdateErrorMessage: string | undefined;
+
+      for (const payload of updateVariants) {
+        const updateAttempt = await supabase
+          .from("companies")
+          .update(payload)
+          .eq("id", existingUser.data.company_id)
+          .select("id")
+          .single();
+
+        if (!updateAttempt.error && updateAttempt.data) {
+          updated = true;
+          break;
+        }
+
+        companyUpdateErrorMessage = updateAttempt.error?.message ?? companyUpdateErrorMessage;
+        if (!isCompaniesCompatibilityRetryError(updateAttempt.error)) {
+          break;
+        }
+      }
+
+      if (!updated) {
+        throw new Error(
+          responsePayload.error?.details ||
+            companyUpdateErrorMessage ||
+            responsePayload.error?.message ||
+            "Unable to update company profile.",
+        );
+      }
+
+      const onboardingUpdate = await supabase.from("onboarding_profiles").upsert({
+        user_id: params.userId,
+        company_id: existingUser.data.company_id,
+        goals: form.businessGoals,
+        referral_source: form.referralSource,
+        completed_at: new Date().toISOString(),
+      });
+      if (onboardingUpdate.error && !isOnboardingProfilesMissing(onboardingUpdate.error)) {
+        throw new Error(onboardingUpdate.error.message || "Failed to save onboarding profile.");
+      }
+
       return;
     }
 
@@ -211,13 +270,10 @@ export default function SignupPage() {
     }
 
     if (!companyInsertData) {
-      const payload = (await companyResponse.json().catch(() => ({}))) as {
-        error?: { message?: string; details?: string };
-      };
       throw new Error(
-        payload.error?.details ||
+        responsePayload.error?.details ||
           companyInsertErrorMessage ||
-          payload.error?.message ||
+          responsePayload.error?.message ||
           "Unable to create company profile.",
       );
     }
@@ -543,6 +599,11 @@ export default function SignupPage() {
           </div>
         </section>
       </main>
+      {loading ? (
+        <div className="fixed inset-0 z-[80] bg-[#060b18]/82 px-4 py-6 backdrop-blur-sm">
+          <BrandLoader title="Completing Signup" subtitle="Provisioning workspace, profile, and onboarding context." centered compact />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -584,6 +584,60 @@ a {
   animation: logoFloat 5.2s ease-in-out infinite;
 }
 
+.brand-loader {
+  position: relative;
+  margin: 0 auto;
+  width: 92px;
+  height: 92px;
+}
+
+.brand-loader-ring {
+  position: absolute;
+  border-radius: 9999px;
+  border: 1px solid rgba(79, 209, 255, 0.5);
+  inset: 0;
+}
+
+.brand-loader-ring-a {
+  animation: brandLoaderSpinA 1.8s linear infinite;
+}
+
+.brand-loader-ring-b {
+  inset: 10px;
+  border-color: rgba(30, 167, 255, 0.55);
+  animation: brandLoaderSpinB 2.6s linear infinite;
+}
+
+.brand-loader-core {
+  position: absolute;
+  inset: 28px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(79, 209, 255, 0.75) 60%, rgba(30, 167, 255, 0.2) 100%);
+  box-shadow: 0 0 20px rgba(79, 209, 255, 0.46);
+  animation: brandLoaderPulse 1.6s ease-in-out infinite;
+}
+
+.brand-loader-beam {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 132px;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, rgba(79, 209, 255, 0.95), transparent);
+  opacity: 0.9;
+}
+
+.brand-loader-beam-a {
+  transform: translate(-50%, -50%) rotate(24deg);
+  animation: brandLoaderBeamA 1.2s ease-in-out infinite;
+}
+
+.brand-loader-beam-b {
+  transform: translate(-50%, -50%) rotate(-26deg);
+  animation: brandLoaderBeamB 1.2s ease-in-out infinite;
+}
+
 .nav-link {
   position: relative;
 }
@@ -1429,6 +1483,31 @@ input[type="radio"] {
 @keyframes logoFloat {
   0%, 100% { transform: translateY(0) scale(1); }
   50% { transform: translateY(-2px) scale(1.03); }
+}
+
+@keyframes brandLoaderSpinA {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes brandLoaderSpinB {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes brandLoaderPulse {
+  0%, 100% { transform: scale(1); opacity: 0.72; }
+  50% { transform: scale(1.16); opacity: 1; }
+}
+
+@keyframes brandLoaderBeamA {
+  0%, 100% { opacity: 0.4; transform: translate(-50%, -50%) rotate(24deg) scaleX(0.68); }
+  50% { opacity: 1; transform: translate(-50%, -50%) rotate(24deg) scaleX(1); }
+}
+
+@keyframes brandLoaderBeamB {
+  0%, 100% { opacity: 0.35; transform: translate(-50%, -50%) rotate(-26deg) scaleX(0.62); }
+  50% { opacity: 0.95; transform: translate(-50%, -50%) rotate(-26deg) scaleX(1); }
 }
 
 @keyframes laserSweepA {

@@ -12,6 +12,11 @@ export type ClientCompanyContext = {
   subscriptionStatus: string | null;
 };
 
+const CONTEXT_CACHE_MS = 8_000;
+let cachedContext: ClientCompanyContext | null | undefined;
+let cachedAt = 0;
+let inFlightContextPromise: Promise<ClientCompanyContext | null> | null = null;
+
 function fallbackName(email?: string | null) {
   if (!email) {
     return "Workspace Owner";
@@ -96,6 +101,26 @@ async function fetchSubscriptionStatus(companyId: string) {
   return typeof result.data?.status === "string" ? result.data.status : null;
 }
 
+async function companyExists(companyId: string) {
+  const result = await supabase
+    .from("companies")
+    .select("id")
+    .eq("id", companyId)
+    .maybeSingle();
+
+  if (!result.error) {
+    return Boolean(result.data?.id);
+  }
+
+  const retry = await supabase
+    .from("companies")
+    .select("id")
+    .eq("id", companyId)
+    .maybeSingle();
+
+  return Boolean(retry.data?.id);
+}
+
 async function bootstrapWorkspace(params: { userId: string; email: string | null; fullName: string }) {
   const response = await fetch("/api/company/bootstrap", {
     method: "POST",
@@ -123,7 +148,7 @@ async function bootstrapWorkspace(params: { userId: string; email: string | null
   };
 }
 
-export async function loadClientCompanyContext(): Promise<ClientCompanyContext | null> {
+async function loadClientCompanyContextUncached(): Promise<ClientCompanyContext | null> {
   const { data: sessionData } = await supabase.auth.getSession();
   const sessionUser = sessionData.session?.user ?? null;
   if (!sessionUser) {
@@ -151,6 +176,13 @@ export async function loadClientCompanyContext(): Promise<ClientCompanyContext |
 
   let companyId = profile?.company_id ?? null;
   let subscriptionStatus: string | null = null;
+
+  if (companyId) {
+    const exists = await companyExists(companyId);
+    if (!exists) {
+      companyId = null;
+    }
+  }
 
   if (!companyId) {
     const bootstrap = await bootstrapWorkspace({
@@ -187,4 +219,42 @@ export async function loadClientCompanyContext(): Promise<ClientCompanyContext |
     emailVerified,
     subscriptionStatus,
   };
+}
+
+export function invalidateClientCompanyContextCache() {
+  cachedContext = undefined;
+  cachedAt = 0;
+  inFlightContextPromise = null;
+}
+
+export async function loadClientCompanyContext(options?: { forceRefresh?: boolean }): Promise<ClientCompanyContext | null> {
+  const forceRefresh = options?.forceRefresh ?? false;
+  const now = Date.now();
+
+  if (!forceRefresh && cachedContext !== undefined && now - cachedAt < CONTEXT_CACHE_MS) {
+    return cachedContext;
+  }
+
+  if (inFlightContextPromise) {
+    return inFlightContextPromise;
+  }
+
+  inFlightContextPromise = loadClientCompanyContextUncached()
+    .then((context) => {
+      if (context) {
+        cachedContext = context;
+        cachedAt = Date.now();
+      } else {
+        cachedContext = undefined;
+        cachedAt = 0;
+      }
+      inFlightContextPromise = null;
+      return context;
+    })
+    .catch((error) => {
+      inFlightContextPromise = null;
+      throw error;
+    });
+
+  return inFlightContextPromise;
 }

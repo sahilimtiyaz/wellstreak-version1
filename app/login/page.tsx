@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
@@ -220,6 +221,11 @@ function LoginPageContent() {
           </section>
         </div>
       </main>
+      {loading ? (
+        <div className="fixed inset-0 z-[80] bg-[#060b18]/82 px-4 py-6 backdrop-blur-sm">
+          <BrandLoader title="Completing Login" subtitle="Securing account and synchronizing workspace profile." centered compact />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -3,6 +3,13 @@ import { FREE_TRIAL_DAYS } from "@/lib/constants";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
+function secondsRemaining(target: string | null) {
+  if (!target) {
+    return 0;
+  }
+  return Math.max(0, Math.floor((new Date(target).getTime() - Date.now()) / 1000));
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return fail("Invalid request origin.", 403);
@@ -27,15 +34,34 @@ export async function POST(request: Request) {
 
   const historyResult = await supabaseServer
     .from("subscriptions")
-    .select("id")
+    .select("id, status, trial_ends_at, next_billing_at")
     .eq("company_id", scope.companyId)
-    .limit(1);
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
   if (historyResult.error) {
     return fail("Failed to validate trial eligibility.", 500, historyResult.error.message);
   }
 
-  if ((historyResult.data ?? []).length > 0) {
+  if (historyResult.data) {
+    const activeTrialSeconds = secondsRemaining(historyResult.data.trial_ends_at);
+    if (historyResult.data.status === "trial" && activeTrialSeconds > 0) {
+      return ok({
+        mode: "trial",
+        status: historyResult.data.status,
+        trialEndsAt: historyResult.data.trial_ends_at,
+        trialSecondsRemaining: activeTrialSeconds,
+        trialDaysRemaining: Math.max(0, Math.ceil(activeTrialSeconds / 86_400)),
+        trialUsed: true,
+        trialEligible: false,
+        nextBillingAt: historyResult.data.next_billing_at ?? historyResult.data.trial_ends_at,
+        nextBillingSecondsRemaining: secondsRemaining(
+          historyResult.data.next_billing_at ?? historyResult.data.trial_ends_at,
+        ),
+      });
+    }
+
     return fail("Free trial is only available once for first-time signup workspaces.", 409);
   }
 
@@ -89,18 +115,11 @@ export async function POST(request: Request) {
     mode: "trial",
     status: insertResult.data.status,
     trialEndsAt: insertResult.data.trial_ends_at,
-    trialSecondsRemaining: Math.max(
-      0,
-      Math.floor((new Date(insertResult.data.trial_ends_at ?? trialEndsAt).getTime() - Date.now()) / 1000),
-    ),
+    trialSecondsRemaining: secondsRemaining(insertResult.data.trial_ends_at ?? trialEndsAt),
     trialDaysRemaining: FREE_TRIAL_DAYS,
     trialUsed: true,
     trialEligible: false,
     nextBillingAt: insertResult.data.next_billing_at,
-    nextBillingSecondsRemaining: Math.max(
-      0,
-      Math.floor((new Date(insertResult.data.next_billing_at ?? trialEndsAt).getTime() - Date.now()) / 1000),
-    ),
+    nextBillingSecondsRemaining: secondsRemaining(insertResult.data.next_billing_at ?? trialEndsAt),
   });
 }
-

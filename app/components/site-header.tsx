@@ -4,7 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { loadClientCompanyContext, type ClientCompanyContext } from "@/lib/client-context";
+import {
+  invalidateClientCompanyContextCache,
+  loadClientCompanyContext,
+  type ClientCompanyContext,
+} from "@/lib/client-context";
 import { supabase } from "@/lib/supabase";
 
 type NavItem = {
@@ -36,11 +40,16 @@ export function SiteHeader() {
   );
 
   const navItems = useMemo<NavItem[]>(() => {
+    if (!authReady) {
+      return [];
+    }
+
     if (isAuthenticated && hasWorkspace) {
       return [
         { href: "/dashboard", label: "Dashboard" },
         { href: "/chat", label: "AI Chat" },
         { href: "/dashboard/agents/new", label: "Hire Employee" },
+        { href: "/dashboard/agents/train", label: "Train Employee" },
         { href: "/dashboard/integrations", label: "Integrations" },
         { href: "/dashboard/analytics", label: "Analytics" },
         { href: "/dashboard/reports", label: "Reports" },
@@ -56,18 +65,26 @@ export function SiteHeader() {
       { href: "/pricing", label: "Pricing" },
       { href: "/contact", label: "Contact" },
     ];
-  }, [isAuthenticated, hasWorkspace]);
+  }, [authReady, isAuthenticated, hasWorkspace]);
 
   useEffect(() => {
     let active = true;
 
-    const hydrateAuth = async () => {
-      const ctx = await loadClientCompanyContext();
-      if (!active) {
-        return;
+    const hydrateAuth = async (forceRefresh = false) => {
+      try {
+        const ctx = await loadClientCompanyContext({ forceRefresh });
+        if (!active) {
+          return;
+        }
+        setContext(ctx);
+        setAuthReady(true);
+      } catch {
+        if (!active) {
+          return;
+        }
+        setContext(null);
+        setAuthReady(true);
       }
-      setContext(ctx);
-      setAuthReady(true);
     };
 
     void hydrateAuth();
@@ -78,12 +95,14 @@ export function SiteHeader() {
       }
 
       if (!session) {
+        invalidateClientCompanyContextCache();
         setContext(null);
         setAuthReady(true);
         return;
       }
 
-      void hydrateAuth();
+      invalidateClientCompanyContextCache();
+      void hydrateAuth(true);
     });
 
     return () => {
@@ -111,6 +130,7 @@ export function SiteHeader() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setMenuOpen(false);
+    invalidateClientCompanyContextCache();
     setContext(null);
     router.push("/");
     router.refresh();
@@ -146,18 +166,26 @@ export function SiteHeader() {
         </Link>
 
         <nav className="hidden items-center gap-6 md:flex">
-          {navItems.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`nav-link text-sm font-semibold transition ${active ? "nav-link-active text-white" : "text-white/70 hover:text-white"}`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+          {!authReady
+            ? Array.from({ length: 5 }).map((_, index) => (
+                <span
+                  key={`nav-skeleton-${index}`}
+                  className="h-4 w-16 animate-pulse rounded-full bg-white/10"
+                  aria-hidden
+                />
+              ))
+            : navItems.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`nav-link text-sm font-semibold transition ${active ? "nav-link-active text-white" : "text-white/70 hover:text-white"}`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -226,6 +254,11 @@ export function SiteHeader() {
                       </Link>
                     ) : null}
                     {hasWorkspace ? (
+                      <Link href="/dashboard/agents/train" className="profile-menu-item">
+                        Train Employee
+                      </Link>
+                    ) : null}
+                    {hasWorkspace ? (
                       <Link href="/chat" className="profile-menu-item">
                         AI Chat
                       </Link>
@@ -243,22 +276,30 @@ export function SiteHeader() {
 
       <div className="border-t border-white/10 px-4 pb-3 md:hidden">
         <nav className="flex gap-2 overflow-x-auto pt-2 text-xs">
-          {navItems.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`whitespace-nowrap rounded-full border px-3 py-1.5 font-semibold ${
-                  active
-                    ? "border-[rgba(79,209,255,0.7)] bg-[rgba(30,167,255,0.24)] text-white"
-                    : "border-white/20 bg-white/5 text-white/70"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+          {!authReady
+            ? Array.from({ length: 4 }).map((_, index) => (
+                <span
+                  key={`mobile-nav-skeleton-${index}`}
+                  className="h-7 w-20 animate-pulse rounded-full border border-white/10 bg-white/5"
+                  aria-hidden
+                />
+              ))
+            : navItems.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`whitespace-nowrap rounded-full border px-3 py-1.5 font-semibold ${
+                      active
+                        ? "border-[rgba(79,209,255,0.7)] bg-[rgba(30,167,255,0.24)] text-white"
+                        : "border-white/20 bg-white/5 text-white/70"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
         </nav>
       </div>
     </header>

@@ -156,6 +156,14 @@ export async function POST(request: Request) {
     let createdCompany = false;
     const selectedPlan = body.selectedPlan ?? "single_monthly";
 
+    const linkCompanyToUser = async (targetCompanyId: string) => {
+      const { error: linkError } = await supabaseServer
+        .from("users")
+        .update({ company_id: targetCompanyId })
+        .eq("id", userId);
+      return linkError;
+    };
+
     if (!companyId) {
       const companyResult = await createCompany({
         companyName: body.companyName?.trim() || "Workspace",
@@ -169,21 +177,41 @@ export async function POST(request: Request) {
       trialEndsAt = companyResult.data.trialEndsAt;
       createdCompany = true;
 
-      const { error: linkError } = await supabaseServer
-        .from("users")
-        .update({ company_id: companyId })
-        .eq("id", userId);
+      const linkError = await linkCompanyToUser(companyId);
       if (linkError) {
         return fail("Company created but user linking failed.", 500, linkError.message);
       }
     } else {
-      const { data: existingCompany } = await supabaseServer
+      const { data: existingCompany, error: existingCompanyError } = await supabaseServer
         .from("companies")
         .select("*")
         .eq("id", companyId)
         .maybeSingle();
+      if (existingCompanyError) {
+        return fail("Failed to verify existing company.", 500, existingCompanyError.message);
+      }
+
       const normalized = normalizeCompanyRecord(existingCompany as Record<string, unknown>);
-      trialEndsAt = normalized?.trialEndsAt ?? null;
+      if (!normalized) {
+        const repairedCompany = await createCompany({
+          companyName: body.companyName?.trim() || "Workspace",
+          selectedPlan,
+        });
+        if (!repairedCompany.ok || !repairedCompany.data) {
+          return fail("Failed to repair missing company profile.", 500, repairedCompany.error);
+        }
+
+        companyId = repairedCompany.data.id;
+        trialEndsAt = repairedCompany.data.trialEndsAt;
+        createdCompany = true;
+
+        const linkError = await linkCompanyToUser(companyId);
+        if (linkError) {
+          return fail("Company repaired but user linking failed.", 500, linkError.message);
+        }
+      } else {
+        trialEndsAt = normalized.trialEndsAt ?? null;
+      }
     }
 
     const subscriptionResult = await ensureCompanySubscriptionRecord({

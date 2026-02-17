@@ -204,9 +204,33 @@ export async function POST(request: Request) {
       }
     }
 
-    if (userRecord?.company_id) {
+    let existingCompanyId = userRecord?.company_id ?? null;
+    if (existingCompanyId) {
+      const existingCompanyCheck = await supabaseServer
+        .from("companies")
+        .select("id")
+        .eq("id", existingCompanyId)
+        .maybeSingle();
+
+      if (existingCompanyCheck.error) {
+        return fail("Failed to verify existing company profile.", 500, existingCompanyCheck.error.message);
+      }
+
+      if (!existingCompanyCheck.data) {
+        const clearStaleCompanyLink = await supabaseServer
+          .from("users")
+          .update({ company_id: null })
+          .eq("id", userId);
+        if (clearStaleCompanyLink.error) {
+          return fail("Failed to repair stale workspace linkage.", 500, clearStaleCompanyLink.error.message);
+        }
+        existingCompanyId = null;
+      }
+    }
+
+    if (existingCompanyId) {
       const existingCompanyResult = await updateCompanyRecord({
-        companyId: userRecord.company_id,
+        companyId: existingCompanyId,
         companyName: body.companyName,
         industry: body.industry,
         size: body.size,
