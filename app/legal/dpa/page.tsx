@@ -2,36 +2,74 @@ import { SiteHeader } from "@/app/components/site-header";
 
 const clauses = [
   {
-    title: "1. Scope",
-    body: "This Data Processing Agreement (DPA) applies when WellStreak processes personal data on behalf of a customer organization using the WellStreak AI platform.",
+    title: "1. Purpose and Scope",
+    paragraphs: [
+      "This Data Processing Agreement (DPA) applies when WellStreak processes personal data on behalf of a customer in connection with the WellStreak AI workforce platform.",
+      "This DPA supplements the main service agreement and applies to personal data processed through account management, AI operations, integrations, analytics, support, and billing workflows.",
+    ],
   },
   {
-    title: "2. Roles",
-    body: "Customer is the data controller. WellStreak acts as data processor for account, conversation, and integration data required to operate subscribed services.",
+    title: "2. Roles of the Parties",
+    paragraphs: [
+      "Customer acts as the data controller for personal data submitted to or generated within its workspace. WellStreak acts as a data processor for service delivery and support activities.",
+      "Where WellStreak determines purposes and means for independent legal obligations (for example, financial compliance records), WellStreak may act as an independent controller for that specific processing scope.",
+    ],
   },
   {
     title: "3. Processing Instructions",
-    body: "WellStreak processes personal data only under documented customer instructions and service configuration, including AI employee training, routing, analytics, and support operations.",
+    paragraphs: [
+      "WellStreak processes personal data only on documented customer instructions, as reflected in product configuration, support requests, and contractual requirements.",
+      "If WellStreak believes an instruction violates applicable law, WellStreak may notify the customer and pause related processing until the issue is resolved.",
+    ],
   },
   {
-    title: "4. Subprocessors",
-    body: "Approved subprocessors may include Supabase, OpenAI, Anthropic, Google Gemini, Groq, Meta APIs, and Razorpay. Subprocessors are used only for service delivery and support.",
+    title: "4. Categories of Data and Data Subjects",
+    paragraphs: [
+      "Data categories may include account identifiers, contact details, communication logs, support records, payment metadata, integration events, and AI training inputs.",
+      "Data subjects may include customer representatives, employees, leads, prospects, candidates, end users, and authorized integration participants.",
+    ],
   },
   {
     title: "5. Security Measures",
-    body: "Security controls include encryption in transit, integration token encryption, restricted admin access, audit logging, webhook signature validation, and tenant-isolated data architecture.",
+    paragraphs: [
+      "WellStreak implements technical and organizational security controls appropriate to risk, including authentication safeguards, workspace-level access controls, rate limiting, audit logging, and encrypted handling of sensitive integration credentials.",
+      "Security controls are reviewed and updated over time to address evolving product architecture, infrastructure, and threat patterns.",
+    ],
   },
   {
-    title: "6. Data Subject Requests",
-    body: "Customers can submit access, correction, export, or deletion requests via support@wellstreak.io. WellStreak provides technical assistance to fulfill lawful requests.",
+    title: "6. Subprocessors",
+    paragraphs: [
+      "WellStreak may engage subprocessors to provide infrastructure, model inference, communication channels, and payments. Examples include Supabase, OpenAI, Anthropic, Google Gemini, Groq, Meta, and Razorpay.",
+      "Subprocessors are engaged under contractual obligations requiring confidentiality and appropriate security standards for the services performed.",
+    ],
   },
   {
     title: "7. International Transfers",
-    body: "Where data is transferred cross-border through subprocessors, WellStreak applies contractual and technical safeguards proportionate to risk and legal requirements.",
+    paragraphs: [
+      "When personal data is transferred across jurisdictions through subprocessors or infrastructure, WellStreak applies safeguards appropriate to legal and contractual requirements.",
+      "Customers remain responsible for determining whether additional region-specific controls are needed for their compliance obligations.",
+    ],
   },
   {
-    title: "8. Deletion and Return",
-    body: "Upon termination, customer may request export and deletion of tenant data, subject to legal retention obligations and security audit requirements.",
+    title: "8. Assistance with Data Subject Requests",
+    paragraphs: [
+      "WellStreak provides commercially reasonable assistance to help customers respond to lawful requests related to access, correction, deletion, restriction, and portability.",
+      "Customers should submit such requests through support channels with sufficient details to validate authority and scope.",
+    ],
+  },
+  {
+    title: "9. Incident Response",
+    paragraphs: [
+      "WellStreak maintains incident response procedures to investigate and contain potential security events involving customer data.",
+      "Where legally required, WellStreak will notify affected customers without undue delay after confirming a reportable incident involving personal data processing under this DPA.",
+    ],
+  },
+  {
+    title: "10. Return and Deletion",
+    paragraphs: [
+      "Upon service termination, customers may request export or deletion of relevant workspace data, subject to legal retention requirements, fraud prevention obligations, and security logging necessities.",
+      "Deletion requests are processed according to platform capabilities and applicable contractual timelines.",
+    ],
   },
 ];
 
@@ -39,20 +77,29 @@ export default function DpaPage() {
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-        <section className="glass-card p-5 sm:p-7">
+      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+        <section className="glass-card p-6 sm:p-10">
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">LEGAL</p>
-          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">
-            Data Processing Agreement
+          <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-5xl">
+            Data Processing Agreement (DPA)
           </h1>
-          <p className="mt-2 text-sm muted">Last updated: February 17, 2026</p>
+          <p className="mt-3 text-sm muted">
+            This DPA outlines WellStreak’s processing commitments for customer data used in platform delivery.
+          </p>
+          <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
         </section>
 
         <section className="mt-6 space-y-4">
           {clauses.map((clause) => (
-            <article key={clause.title} className="glass-card p-5 sm:p-6">
+            <article key={clause.title} className="glass-card p-5 sm:p-7">
               <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{clause.title}</h2>
-              <p className="mt-2 text-sm muted">{clause.body}</p>
+              <div className="mt-3 space-y-3">
+                {clause.paragraphs.map((paragraph) => (
+                  <p key={paragraph} className="text-sm muted sm:text-base">
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
             </article>
           ))}
         </section>
@@ -60,3 +107,4 @@ export default function DpaPage() {
     </div>
   );
 }
+

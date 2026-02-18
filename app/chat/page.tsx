@@ -18,6 +18,15 @@ type ConversationItem = {
 
 type UiMessage = ConversationItem & { local?: boolean };
 
+type AgentOption = {
+  id: string;
+  displayName: string;
+  roleKey: string;
+  roleLabel: string;
+  isActive: boolean;
+  status: string;
+};
+
 function appendUniqueMessage(prev: UiMessage[], next: UiMessage) {
   if (prev.some((item) => item.id === next.id)) {
     return prev;
@@ -46,6 +55,8 @@ export default function ChatPage() {
   const [context, setContext] = useState<ClientCompanyContext | null>(null);
   const [platform, setPlatform] = useState<IntegrationPlatform>("webchat");
   const [employeeRole, setEmployeeRole] = useState<EmployeeRole>("sales");
+  const [selectedAgentId, setSelectedAgentId] = useState("");
+  const [agents, setAgents] = useState<AgentOption[]>([]);
   const [customerId, setCustomerId] = useState("visitor-001");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -76,6 +87,33 @@ export default function ChatPage() {
 
     void bootstrap();
   }, []);
+
+  useEffect(() => {
+    if (!headers) {
+      return;
+    }
+
+    let active = true;
+    const loadAgents = async () => {
+      const response = await fetch("/api/agents/list", { headers });
+      if (!response.ok) {
+        return;
+      }
+      const payload = (await response.json()) as { data: AgentOption[] };
+      if (!active) {
+        return;
+      }
+      const activeAgents = (payload.data ?? []).filter((item) => item.isActive);
+      setAgents(activeAgents);
+      setSelectedAgentId((prev) => prev || activeAgents[0]?.id || "");
+    };
+
+    void loadAgents();
+
+    return () => {
+      active = false;
+    };
+  }, [headers]);
 
   useEffect(() => {
     if (!headers) {
@@ -172,12 +210,19 @@ export default function ChatPage() {
       }),
     );
 
+    const selectedAgent = agents.find((item) => item.id === selectedAgentId);
+    const requestRole =
+      selectedAgent?.roleKey === "sales" || selectedAgent?.roleKey === "support" || selectedAgent?.roleKey === "hr"
+        ? (selectedAgent.roleKey as EmployeeRole)
+        : employeeRole;
+
     const response = await fetch("/api/ai/stream", {
       method: "POST",
       headers,
       body: JSON.stringify({
         platform,
-        employeeRole,
+        employeeRole: requestRole,
+        agentId: selectedAgentId || undefined,
         customerIdentifier: customerId,
         message: userMessage,
       }),
@@ -248,6 +293,27 @@ export default function ChatPage() {
             </select>
 
             <label className="mt-3 block text-xs muted">Employee</label>
+            <select
+              className="input mt-1"
+              value={selectedAgentId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedAgentId(nextId);
+                const nextAgent = agents.find((item) => item.id === nextId);
+                if (nextAgent?.roleKey === "sales" || nextAgent?.roleKey === "support" || nextAgent?.roleKey === "hr") {
+                  setEmployeeRole(nextAgent.roleKey);
+                }
+              }}
+            >
+              {agents.length === 0 ? <option value="">No active employees found</option> : null}
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.displayName} ({agent.roleLabel})
+                </option>
+              ))}
+            </select>
+
+            <label className="mt-3 block text-xs muted">Role Fallback</label>
             <select className="input mt-1" value={employeeRole} onChange={(e) => setEmployeeRole(e.target.value as EmployeeRole)}>
               <option value="sales">Sales AI</option>
               <option value="support">Support AI</option>

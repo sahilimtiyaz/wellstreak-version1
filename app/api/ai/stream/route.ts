@@ -8,17 +8,35 @@ import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 
 type StreamPayload = {
   platform: IntegrationPlatform;
-  employeeRole: EmployeeRole;
+  employeeRole?: EmployeeRole;
+  agentId?: string;
   customerIdentifier: string;
   message: string;
 };
 
+function normalizeRole(role?: EmployeeRole): EmployeeRole {
+  if (role === "support" || role === "hr") {
+    return role;
+  }
+  return "sales";
+}
+
+function mapAgentRoleToEmployeeRole(roleKey: string | null | undefined, fallback: EmployeeRole): EmployeeRole {
+  if (roleKey === "support" || roleKey === "hr" || roleKey === "sales") {
+    return roleKey;
+  }
+  return fallback;
+}
+
 async function resolveRoleContext(params: {
   companyId: string;
-  employeeRole: EmployeeRole;
+  employeeRole?: EmployeeRole;
+  agentId?: string;
   platform: IntegrationPlatform;
   message: string;
 }) {
+  const preferredRole = normalizeRole(params.employeeRole);
+
   const companyResult = await supabaseServer
     .from("companies")
     .select("*")
@@ -33,23 +51,57 @@ async function resolveRoleContext(params: {
     throw new Error("Invalid company profile.");
   }
 
-  const agentResult = await supabaseServer
-    .from("ai_agents")
-    .select("id, role_key, tone, system_prompt")
-    .eq("company_id", params.companyId)
-    .eq("role_key", params.employeeRole)
-    .eq("is_active", true)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const hasAgentId = typeof params.agentId === "string" && params.agentId.length > 0;
+  const specificAgentResult = hasAgentId
+    ? await supabaseServer
+        .from("ai_agents")
+        .select("id, role_key, tone, system_prompt, behavior_rules")
+        .eq("company_id", params.companyId)
+        .eq("id", params.agentId as string)
+        .eq("is_active", true)
+        .maybeSingle()
+    : { data: null };
 
-  if (agentResult.data) {
+  const roleAgentResult = !specificAgentResult.data
+    ? await supabaseServer
+        .from("ai_agents")
+        .select("id, role_key, tone, system_prompt, behavior_rules")
+        .eq("company_id", params.companyId)
+        .eq("role_key", preferredRole)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    : { data: null };
+
+  const fallbackAgentResult = !specificAgentResult.data && !roleAgentResult.data
+    ? await supabaseServer
+        .from("ai_agents")
+        .select("id, role_key, tone, system_prompt, behavior_rules")
+        .eq("company_id", params.companyId)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    : { data: null };
+
+  const agent = specificAgentResult.data ?? roleAgentResult.data ?? fallbackAgentResult.data;
+
+  if (agent) {
     const trainingResult = await supabaseServer
       .from("agent_training_profiles")
       .select("company_knowledge, faqs, instruction")
       .eq("company_id", params.companyId)
-      .eq("agent_id", agentResult.data.id)
+      .eq("agent_id", agent.id)
       .maybeSingle();
+
+    const assetsResult = await supabaseServer
+      .from("knowledge_assets")
+      .select("title, source_type, content")
+      .eq("company_id", params.companyId)
+      .eq("agent_id", agent.id)
+      .order("created_at", { ascending: false })
+      .limit(6);
 
     const trainingBlocks: Array<{ knowledge_type: string; content: string }> = [];
     const knowledge = (trainingResult.data?.company_knowledge ?? {}) as Record<string, unknown>;
@@ -73,18 +125,71 @@ async function resolveRoleContext(params: {
       }
     });
 
+    if (typeof trainingResult.data?.instruction === "string" && trainingResult.data.instruction.trim()) {
+      trainingBlocks.push({
+        knowledge_type: "instruction",
+        content: trainingResult.data.instruction.trim(),
+      });
+    }
+
+    (assetsResult.data ?? []).forEach((asset) => {
+      if (!asset.content) {
+        return;
+      }
+      const snippet = asset.content.slice(0, 1000).trim();
+      if (!snippet) {
+        return;
+      }
+      trainingBlocks.push({
+        knowledge_type: `asset_${asset.source_type}`,
+        content: `${asset.title ?? "Knowledge Asset"}: ${snippet}`,
+      });
+    });
+
+    const behaviorRules =
+      agent.behavior_rules && typeof agent.behavior_rules === "object"
+        ? (agent.behavior_rules as Record<string, unknown>)
+        : {};
+    const managerMemories = Array.isArray(behaviorRules.manager_memories)
+      ? behaviorRules.manager_memories.slice(-6)
+      : [];
+
+    managerMemories.forEach((memory) => {
+      if (!memory || typeof memory !== "object") {
+        return;
+      }
+      const managerMessage =
+        typeof (memory as Record<string, unknown>).managerMessage === "string"
+          ? (memory as Record<string, unknown>).managerMessage
+          : "";
+      const agentReply =
+        typeof (memory as Record<string, unknown>).agentReply === "string"
+          ? (memory as Record<string, unknown>).agentReply
+          : "";
+      if (!managerMessage || !agentReply) {
+        return;
+      }
+      trainingBlocks.push({
+        knowledge_type: "manager_memory",
+        content: `Manager: ${managerMessage} | Agent: ${agentReply}`,
+      });
+    });
+
+    const resolvedRole = mapAgentRoleToEmployeeRole(agent.role_key, preferredRole);
+
     const prompt = buildStructuredPrompt({
-      role: params.employeeRole,
+      role: resolvedRole,
       platform: params.platform,
       companyName: normalizedCompany.companyName,
-      tone: agentResult.data.tone || "professional",
+      tone: agent.tone || "professional",
       training: trainingBlocks,
       userMessage: params.message,
     });
 
     return {
-      agentId: agentResult.data.id as string,
-      prompt: `${agentResult.data.system_prompt}\n\n${prompt}`,
+      agentId: agent.id as string,
+      role: resolvedRole,
+      prompt: `${agent.system_prompt || "You are a structured WellStreak AI employee."}\n\n${prompt}`,
     };
   }
 
@@ -92,13 +197,26 @@ async function resolveRoleContext(params: {
     .from("employees")
     .select("id, tone")
     .eq("company_id", params.companyId)
-    .eq("role", params.employeeRole)
+    .eq("role", preferredRole)
     .eq("is_active", true)
     .limit(1)
     .maybeSingle();
 
   if (!employeeResult.data) {
-    throw new Error(`No active employee or AI agent found for role ${params.employeeRole}.`);
+    const prompt = buildStructuredPrompt({
+      role: preferredRole,
+      platform: params.platform,
+      companyName: normalizedCompany.companyName,
+      tone: "professional",
+      training: [],
+      userMessage: params.message,
+    });
+
+    return {
+      agentId: null,
+      role: preferredRole,
+      prompt,
+    };
   }
 
   const trainingResult = await supabaseServer
@@ -107,7 +225,7 @@ async function resolveRoleContext(params: {
     .eq("employee_id", employeeResult.data.id);
 
   const prompt = buildStructuredPrompt({
-    role: params.employeeRole,
+    role: preferredRole,
     platform: params.platform,
     companyName: normalizedCompany.companyName,
     tone: employeeResult.data.tone || "professional",
@@ -117,6 +235,7 @@ async function resolveRoleContext(params: {
 
   return {
     agentId: employeeResult.data.id as string,
+    role: preferredRole,
     prompt,
   };
 }
@@ -137,8 +256,8 @@ export async function POST(request: Request) {
   const scope = scoped.scope;
 
   const body = (await request.json()) as StreamPayload;
-  if (!body.platform || !body.employeeRole || !body.customerIdentifier || !body.message) {
-    return fail("platform, employeeRole, customerIdentifier, and message are required.", 400);
+  if (!body.platform || !body.customerIdentifier || !body.message || (!body.employeeRole && !body.agentId)) {
+    return fail("platform, customerIdentifier, message, and either employeeRole or agentId are required.", 400);
   }
 
   const limiter = checkRateLimit(`ai:stream:${scope.companyId}:${body.customerIdentifier}`, 90, 60_000);
@@ -146,11 +265,12 @@ export async function POST(request: Request) {
     return fail("Rate limit exceeded. Try again shortly.", 429);
   }
 
-  let roleContext: { agentId: string; prompt: string };
+  let roleContext: { agentId: string | null; role: EmployeeRole; prompt: string };
   try {
     roleContext = await resolveRoleContext({
       companyId: scope.companyId,
       employeeRole: body.employeeRole,
+      agentId: body.agentId,
       platform: body.platform,
       message: body.message,
     });
@@ -164,8 +284,9 @@ export async function POST(request: Request) {
     userPrompt: roleContext.prompt,
     metadata: {
       route: "/api/ai/stream",
-      role: body.employeeRole,
+      role: roleContext.role,
       platform: body.platform,
+      agentId: roleContext.agentId,
     },
   });
   const finalText = aiResult.text || "I need more context to respond accurately.";

@@ -1,5 +1,5 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
-import { defaultPromptTemplate, normalizeRoleKey, supportedChannelList } from "@/lib/agents";
+import { HIRE_ROLE_OPTIONS, defaultPromptTemplate, normalizeRoleKey, supportedChannelList } from "@/lib/agents";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -9,8 +9,11 @@ type CreateAgentPayload = {
   displayName: string;
   tone?: string;
   channels: string[];
-  monthlyPrice: number;
+  monthlyPrice?: number;
 };
+
+const CHANNEL_ADDON_FEE = 499;
+const INCLUDED_CHANNELS = 2;
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
@@ -46,6 +49,9 @@ export async function POST(request: Request) {
   const roleKey = normalizeRoleKey(body.roleKey);
   const channels = supportedChannelList(body.channels ?? []);
   const tone = body.tone || "professional";
+  const basePrice = HIRE_ROLE_OPTIONS.find((item) => item.key === roleKey)?.basePrice ?? 2999;
+  const paidChannels = Math.max(channels.length - INCLUDED_CHANNELS, 0);
+  const monthlyPrice = basePrice + paidChannels * CHANNEL_ADDON_FEE;
   const systemPrompt = defaultPromptTemplate({
     roleKey,
     roleLabel: body.roleLabel,
@@ -60,7 +66,7 @@ export async function POST(request: Request) {
       role_key: roleKey,
       role_label: body.roleLabel,
       display_name: body.displayName,
-      monthly_price: body.monthlyPrice ?? 2999,
+      monthly_price: monthlyPrice,
       tone,
       system_prompt: systemPrompt,
       behavior_rules: {},
@@ -121,12 +127,12 @@ export async function POST(request: Request) {
     userId: scope.userId ?? null,
     action: "agent_hired",
     resource: "ai_agents",
-    details: {
-      agentId: agent.id,
-      roleKey,
-      channels,
-      monthlyPrice: body.monthlyPrice ?? 2999,
-    },
+      details: {
+        agentId: agent.id,
+        roleKey,
+        channels,
+        monthlyPrice,
+      },
   });
 
   return ok(
@@ -142,4 +148,3 @@ export async function POST(request: Request) {
     201,
   );
 }
-

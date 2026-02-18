@@ -3,7 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { loadClientCompanyContext } from "@/lib/client-context";
 
@@ -31,17 +31,28 @@ type AgentPayload = {
   }>;
 };
 
-type TabKey = "knowledge" | "faq" | "upload" | "instruction";
+type CoachMessage = {
+  id: string;
+  sender: "user" | "ai";
+  message: string;
+  created_at: string;
+  customer_identifier: string;
+  local?: boolean;
+};
+
+type TabKey = "knowledge" | "faq" | "upload" | "instruction" | "coach";
 
 const tabs: Array<{ key: TabKey; label: string }> = [
   { key: "knowledge", label: "Company Knowledge" },
   { key: "faq", label: "FAQs" },
   { key: "upload", label: "Upload Knowledge" },
   { key: "instruction", label: "Instruction to AI" },
+  { key: "coach", label: "Coach & Test" },
 ];
 
 export default function TrainAgentPage() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const agentId = String(params?.id ?? "");
 
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
@@ -65,11 +76,25 @@ export default function TrainAgentPage() {
   const [urlInput, setUrlInput] = useState("");
   const [textInput, setTextInput] = useState("");
   const [knowledgeAssets, setKnowledgeAssets] = useState<AgentPayload["knowledgeAssets"]>([]);
+  const [coachMode, setCoachMode] = useState<"coach" | "test">("coach");
+  const [coachThreadId, setCoachThreadId] = useState("");
+  const [coachMessages, setCoachMessages] = useState<CoachMessage[]>([]);
+  const [coachInput, setCoachInput] = useState("");
+  const [coachLoading, setCoachLoading] = useState(false);
+  const [coachSending, setCoachSending] = useState(false);
+  const [coachError, setCoachError] = useState<string | null>(null);
 
   const readFaqCount = useMemo(
     () => faqs.filter((item) => item.question.trim() && item.answer.trim()).length,
     [faqs],
   );
+
+  useEffect(() => {
+    const requestedTab = searchParams.get("tab");
+    if (requestedTab === "knowledge" || requestedTab === "faq" || requestedTab === "upload" || requestedTab === "instruction" || requestedTab === "coach") {
+      setTab(requestedTab);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -146,6 +171,53 @@ export default function TrainAgentPage() {
       active = false;
     };
   }, [headers, agentId]);
+
+  useEffect(() => {
+    if (!agentId) {
+      return;
+    }
+    const userKey = headers?.["x-user-id"] ?? "owner";
+    if (coachMode === "coach") {
+      setCoachThreadId(`coach:${agentId}:${userKey}`);
+      return;
+    }
+    setCoachThreadId((prev) => (prev.startsWith("test:") ? prev : `test:${agentId}:${Date.now()}`));
+  }, [agentId, coachMode, headers]);
+
+  useEffect(() => {
+    if (!headers || !agentId || !coachThreadId) {
+      return;
+    }
+
+    let active = true;
+    const loadCoachHistory = async () => {
+      setCoachLoading(true);
+      setCoachError(null);
+      const params = new URLSearchParams({
+        mode: coachMode,
+        customerIdentifier: coachThreadId,
+        limit: "80",
+      });
+      const response = await fetch(`/api/agents/${agentId}/coach?${params.toString()}`, { headers });
+      if (!active) {
+        return;
+      }
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+        setCoachError(payload.error?.message ?? "Failed to load coaching history.");
+        setCoachLoading(false);
+        return;
+      }
+      const payload = (await response.json()) as { data: { messages: CoachMessage[] } };
+      setCoachMessages(payload.data.messages ?? []);
+      setCoachLoading(false);
+    };
+
+    void loadCoachHistory();
+    return () => {
+      active = false;
+    };
+  }, [headers, agentId, coachMode, coachThreadId]);
 
   const saveTraining = async () => {
     if (!headers) {
@@ -246,6 +318,92 @@ export default function TrainAgentPage() {
     });
   };
 
+  const uploadPdfs = async (files: FileList | null) => {
+    if (!files || files.length === 0) {
+      return;
+    }
+
+    const selected = Array.from(files).slice(0, 6);
+    if (files.length > 6) {
+      setError("You can upload a maximum of 6 PDFs at a time.");
+    }
+
+    for (const file of selected) {
+      await uploadPdf(file);
+    }
+  };
+
+  const sendCoachMessage = async () => {
+    if (!headers || !coachThreadId || !coachInput.trim() || coachSending) {
+      return;
+    }
+
+    const text = coachInput.trim();
+    setCoachInput("");
+    setCoachSending(true);
+    setCoachError(null);
+
+    const now = new Date().toISOString();
+    const localUserId = `local-user-${Date.now()}`;
+    const localAiId = `local-ai-${Date.now() + 1}`;
+
+    setCoachMessages((prev) => [
+      ...prev,
+      {
+        id: localUserId,
+        sender: "user",
+        message: text,
+        created_at: now,
+        customer_identifier: coachThreadId,
+        local: true,
+      },
+      {
+        id: localAiId,
+        sender: "ai",
+        message: "...",
+        created_at: now,
+        customer_identifier: coachThreadId,
+        local: true,
+      },
+    ]);
+
+    const response = await fetch(`/api/agents/${agentId}/coach`, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        mode: coachMode,
+        message: text,
+        customerIdentifier: coachThreadId,
+        platform: "webchat",
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setCoachError(payload.error?.message ?? "Failed to send message.");
+      setCoachMessages((prev) => prev.filter((item) => item.id !== localAiId));
+      setCoachSending(false);
+      return;
+    }
+
+    const payload = (await response.json()) as { data: { response: string } };
+    setCoachMessages((prev) =>
+      prev.map((item) =>
+        item.id === localAiId
+          ? {
+              ...item,
+              message: payload.data.response,
+              local: false,
+            }
+          : item,
+      ),
+    );
+    setCoachSending(false);
+  };
+
   return (
     <DashboardShell
       title={`Train ${agentName}`}
@@ -323,13 +481,12 @@ export default function TrainAgentPage() {
                 className="mt-2 block w-full text-xs"
                 type="file"
                 accept="application/pdf"
+                multiple
                 onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) {
-                    void uploadPdf(file);
-                  }
+                  void uploadPdfs(event.target.files);
                 }}
               />
+              <p className="mt-2 text-xs muted">Upload up to 6 PDFs in one batch.</p>
             </article>
 
             <article className="glass-card-soft rounded-xl p-3">
@@ -401,6 +558,91 @@ export default function TrainAgentPage() {
               value={systemPrompt}
               onChange={(event) => setSystemPrompt(event.target.value)}
             />
+          </div>
+        ) : null}
+
+        {!loading && tab === "coach" ? (
+          <div className="mt-5 grid gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                  coachMode === "coach"
+                    ? "border-cyan-300/60 bg-cyan-500/20 text-white"
+                    : "border-white/20 bg-white/5 text-white/75"
+                }`}
+                onClick={() => setCoachMode("coach")}
+              >
+                Manager Coaching (Saved)
+              </button>
+              <button
+                type="button"
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                  coachMode === "test"
+                    ? "border-cyan-300/60 bg-cyan-500/20 text-white"
+                    : "border-white/20 bg-white/5 text-white/75"
+                }`}
+                onClick={() => setCoachMode("test")}
+              >
+                Live Test (No Memory)
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+              <p className="text-xs muted">
+                {coachMode === "coach"
+                  ? "Coach mode stores manager guidance so this employee improves with your instruction."
+                  : "Test mode checks live responses without storing new long-term behavior memory."}
+              </p>
+              <p className="mt-1 text-[11px] text-cyan-200/90">Thread: {coachThreadId || "initializing..."}</p>
+            </div>
+
+            <div className="chat-scroll flex max-h-[420px] min-h-[280px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#2a3f66] bg-[#081227] p-3">
+              {coachLoading ? <p className="text-sm muted">Loading chat history...</p> : null}
+              {!coachLoading && coachMessages.length === 0 ? (
+                <p className="text-sm muted">No messages yet. Start training this employee.</p>
+              ) : null}
+              {coachMessages.map((message) => (
+                <div
+                  key={message.id}
+                  className={`max-w-[88%] rounded-xl border px-3 py-2 text-sm break-words ${
+                    message.sender === "user"
+                      ? "ml-auto border-blue-300/25 bg-blue-500/25 text-blue-100"
+                      : "mr-auto border-[#2b436e] bg-[#101d38]"
+                  }`}
+                >
+                  <p>{message.message}</p>
+                  <p className="mt-1 text-[10px] muted">{new Date(message.created_at).toLocaleTimeString()}</p>
+                </div>
+              ))}
+            </div>
+
+            {coachError ? (
+              <p className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+                {coachError}
+              </p>
+            ) : null}
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <textarea
+                className="input h-24 sm:flex-1"
+                placeholder={
+                  coachMode === "coach"
+                    ? "Give direct manager instruction for this employee..."
+                    : "Ask a real customer scenario to test this employee..."
+                }
+                value={coachInput}
+                onChange={(event) => setCoachInput(event.target.value)}
+              />
+              <button
+                type="button"
+                className="btn-brand h-24 w-full px-4 py-2 text-sm sm:w-40"
+                disabled={coachSending || !coachInput.trim()}
+                onClick={() => void sendCoachMessage()}
+              >
+                {coachSending ? "Sending..." : coachMode === "coach" ? "Coach Employee" : "Run Test"}
+              </button>
+            </div>
           </div>
         ) : null}
 

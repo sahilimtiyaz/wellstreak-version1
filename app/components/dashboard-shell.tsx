@@ -26,6 +26,13 @@ type CountdownPayload = {
   nextBillingSecondsRemaining: number | null;
 };
 
+type TourStep = {
+  key: string;
+  title: string;
+  description: string;
+  href: string;
+};
+
 const navItems = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/agents/new", label: "Hire Employee" },
@@ -36,6 +43,72 @@ const navItems = [
   { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/reports", label: "Reports" },
   { href: "/dashboard/settings", label: "Settings" },
+];
+
+const TOUR_STEPS: TourStep[] = [
+  {
+    key: "overview",
+    title: "Overview Command Center",
+    description:
+      "Track active AI employees, live conversations, conversion health, and operating metrics in one enterprise dashboard.",
+    href: "/dashboard",
+  },
+  {
+    key: "hire",
+    title: "Hire AI Employee",
+    description:
+      "Create a role-based AI employee, define name and tone, assign channels, and activate production-ready routing.",
+    href: "/dashboard/agents/new",
+  },
+  {
+    key: "train",
+    title: "Train Employee",
+    description:
+      "Upload company knowledge, FAQs, and manager instructions so each AI employee responds with your exact business context.",
+    href: "/dashboard/agents/train",
+  },
+  {
+    key: "integrations",
+    title: "Integrations",
+    description:
+      "Connect webchat and social channels, validate tokens, and control platform-level delivery from one screen.",
+    href: "/dashboard/integrations",
+  },
+  {
+    key: "analytics",
+    title: "Analytics",
+    description:
+      "Measure response quality, conversion outcomes, and operational efficiency across every AI employee and channel.",
+    href: "/dashboard/analytics",
+  },
+  {
+    key: "reports",
+    title: "Reports and Export",
+    description:
+      "Generate business-ready performance exports for operations reviews, leadership updates, and growth decisions.",
+    href: "/dashboard/reports",
+  },
+  {
+    key: "billing",
+    title: "Billing and Subscription",
+    description:
+      "Monitor trial countdown, plan status, invoices, and renewals so workspace access remains uninterrupted.",
+    href: "/dashboard/billing",
+  },
+  {
+    key: "referrals",
+    title: "Referral Revenue",
+    description:
+      "Manage unique referral links, track payouts, and view qualified conversions with full transparency.",
+    href: "/dashboard/referrals",
+  },
+  {
+    key: "settings",
+    title: "Settings and Security",
+    description:
+      "Control company profile, team access, security preferences, and account governance for compliant scale.",
+    href: "/dashboard/settings",
+  },
 ];
 
 function formatClock(totalSeconds: number) {
@@ -61,6 +134,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
   const [ready, setReady] = useState(false);
   const [themeLight, setThemeLight] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
   const [trialReminder, setTrialReminder] = useState<string | null>(null);
 
   useEffect(() => {
@@ -79,9 +153,37 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     if (!ready) {
       return;
     }
-    const dismissed = localStorage.getItem("ws-first-login-guide");
-    setShowGuide(dismissed !== "1");
+    const completed = localStorage.getItem("ws-tour-completed") === "1";
+    if (completed) {
+      setShowGuide(false);
+      return;
+    }
+
+    const storedRaw = localStorage.getItem("ws-tour-step");
+    const storedStep = storedRaw ? Number.parseInt(storedRaw, 10) : 0;
+    const currentPathStep = TOUR_STEPS.findIndex(
+      (step) => pathname === step.href || pathname.startsWith(`${step.href}/`),
+    );
+    const resolvedStep =
+      Number.isFinite(storedStep) && storedStep >= 0 && storedStep < TOUR_STEPS.length
+        ? storedStep
+        : Math.max(currentPathStep, 0);
+    setTourStep(resolvedStep);
+    setShowGuide(true);
   }, [ready]);
+
+  useEffect(() => {
+    if (!ready || !showGuide) {
+      return;
+    }
+    const currentPathStep = TOUR_STEPS.findIndex(
+      (step) => pathname === step.href || pathname.startsWith(`${step.href}/`),
+    );
+    if (currentPathStep >= 0 && currentPathStep !== tourStep) {
+      setTourStep(currentPathStep);
+      localStorage.setItem("ws-tour-step", String(currentPathStep));
+    }
+  }, [pathname, ready, showGuide, tourStep]);
 
   useEffect(() => {
     let active = true;
@@ -257,6 +359,40 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     return `Next billing in ${formatClock(countdown.nextBillingSecondsRemaining ?? 0)}`;
   }, [countdown]);
 
+  const currentTour = TOUR_STEPS[tourStep] ?? TOUR_STEPS[0];
+  const isLastTourStep = tourStep >= TOUR_STEPS.length - 1;
+
+  const skipTour = () => {
+    localStorage.setItem("ws-tour-completed", "1");
+    localStorage.removeItem("ws-tour-step");
+    localStorage.setItem("ws-first-login-guide", "1");
+    setShowGuide(false);
+  };
+
+  const goPrevTourStep = () => {
+    const prev = Math.max(tourStep - 1, 0);
+    setTourStep(prev);
+    localStorage.setItem("ws-tour-step", String(prev));
+    const target = TOUR_STEPS[prev]?.href;
+    if (target && pathname !== target && !pathname.startsWith(`${target}/`)) {
+      router.push(target);
+    }
+  };
+
+  const goNextTourStep = () => {
+    if (isLastTourStep) {
+      skipTour();
+      return;
+    }
+    const next = Math.min(tourStep + 1, TOUR_STEPS.length - 1);
+    setTourStep(next);
+    localStorage.setItem("ws-tour-step", String(next));
+    const target = TOUR_STEPS[next]?.href;
+    if (target && pathname !== target && !pathname.startsWith(`${target}/`)) {
+      router.push(target);
+    }
+  };
+
   return (
     <div className="min-h-screen grid-overlay">
       <SiteHeader />
@@ -346,24 +482,26 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
       {showGuide ? (
         <aside className="pointer-events-auto fixed bottom-4 right-4 z-40 w-[min(360px,92vw)]">
           <div className="glass-card p-4">
-            <p className="text-[10px] font-semibold tracking-[0.16em] text-cyan-200">AI GUIDE</p>
-            <h3 className="mt-1 font-[var(--font-space-grotesk)] text-lg font-bold">Welcome to your workspace</h3>
-            <p className="mt-1 text-sm muted">
-              Start by hiring an AI employee, training role knowledge, then connect channels for live deployment.
+            <p className="text-[10px] font-semibold tracking-[0.16em] text-cyan-200">PRODUCT TOUR</p>
+            <h3 className="mt-1 font-[var(--font-space-grotesk)] text-lg font-bold">{currentTour.title}</h3>
+            <p className="mt-1 text-sm muted">{currentTour.description}</p>
+            <p className="mt-2 text-[11px] text-cyan-100/85">
+              Step {tourStep + 1} of {TOUR_STEPS.length}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link href="/dashboard/agents/new" className="btn-brand px-3 py-2 text-xs font-semibold">
-                Hire AI Employee
-              </Link>
               <button
                 type="button"
                 className="btn-ghost px-3 py-2 text-xs font-semibold"
-                onClick={() => {
-                  localStorage.setItem("ws-first-login-guide", "1");
-                  setShowGuide(false);
-                }}
+                onClick={() => void goPrevTourStep()}
+                disabled={tourStep === 0}
               >
-                Dismiss
+                Previous
+              </button>
+              <button type="button" className="btn-brand px-3 py-2 text-xs font-semibold" onClick={() => void goNextTourStep()}>
+                {isLastTourStep ? "Finish Tour" : "Next"}
+              </button>
+              <button type="button" className="btn-ghost px-3 py-2 text-xs font-semibold" onClick={() => void skipTour()}>
+                Skip
               </button>
             </div>
           </div>

@@ -35,6 +35,7 @@ export default function TrainEmployeesIndexPage() {
   const [agents, setAgents] = useState<AgentListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let active = true;
@@ -61,34 +62,66 @@ export default function TrainEmployeesIndexPage() {
     };
   }, []);
 
+  const loadAgents = async () => {
+    if (!headers) {
+      return;
+    }
+    setLoading(true);
+    const response = await fetch("/api/agents/list", { headers });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to load AI employees.");
+      setLoading(false);
+      return;
+    }
+    const payload = (await response.json()) as { data: AgentListItem[] };
+    setAgents(payload.data ?? []);
+    setLoading(false);
+  };
+
   useEffect(() => {
     if (!headers) {
       return;
     }
 
     let active = true;
-    const fetchAgents = async () => {
-      setLoading(true);
-      const response = await fetch("/api/agents/list", { headers });
+    void (async () => {
+      await loadAgents();
       if (!active) {
         return;
       }
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-        setError(payload.error?.message ?? "Failed to load AI employees.");
-        setLoading(false);
-        return;
-      }
-      const payload = (await response.json()) as { data: AgentListItem[] };
-      setAgents(payload.data ?? []);
-      setLoading(false);
-    };
-
-    void fetchAgents();
+    })();
     return () => {
       active = false;
     };
   }, [headers]);
+
+  const updateAgentLifecycle = async (agentId: string, action: "activate" | "pause" | "terminate") => {
+    if (!headers) {
+      return;
+    }
+    setActionLoading((prev) => ({ ...prev, [agentId]: true }));
+    setError(null);
+
+    const response = await fetch(`/api/agents/${agentId}/status`, {
+      method: "PATCH",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Failed to update employee lifecycle status.");
+      setActionLoading((prev) => ({ ...prev, [agentId]: false }));
+      return;
+    }
+
+    await loadAgents();
+    setActionLoading((prev) => ({ ...prev, [agentId]: false }));
+  };
 
   return (
     <DashboardShell
@@ -155,9 +188,36 @@ export default function TrainEmployeesIndexPage() {
                   <Link href={`/dashboard/agents/${agent.id}/train`} className="btn-brand inline-flex px-4 py-2 text-sm">
                     Open Training
                   </Link>
-                  <Link href="/chat" className="btn-ghost inline-flex px-4 py-2 text-sm">
-                    Test in Chat
+                  <Link href={`/dashboard/agents/${agent.id}/train?tab=coach`} className="btn-ghost inline-flex px-4 py-2 text-sm">
+                    Test / Coach
                   </Link>
+                </div>
+
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    className="btn-ghost px-3 py-2 text-xs"
+                    disabled={Boolean(actionLoading[agent.id])}
+                    onClick={() => void updateAgentLifecycle(agent.id, "activate")}
+                  >
+                    {actionLoading[agent.id] ? "..." : "Activate"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost px-3 py-2 text-xs"
+                    disabled={Boolean(actionLoading[agent.id])}
+                    onClick={() => void updateAgentLifecycle(agent.id, "pause")}
+                  >
+                    {actionLoading[agent.id] ? "..." : "Pause"}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-red-400/35 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-200 transition hover:border-red-300/60 hover:bg-red-500/15"
+                    disabled={Boolean(actionLoading[agent.id])}
+                    onClick={() => void updateAgentLifecycle(agent.id, "terminate")}
+                  >
+                    {actionLoading[agent.id] ? "..." : "Terminate"}
+                  </button>
                 </div>
               </article>
             ))
@@ -168,4 +228,3 @@ export default function TrainEmployeesIndexPage() {
     </DashboardShell>
   );
 }
-

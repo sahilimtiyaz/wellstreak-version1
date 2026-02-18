@@ -17,6 +17,7 @@ const channels = [
 ];
 
 const channelFee = 499;
+const includedChannels = 2;
 
 export default function NewAgentPage() {
   const router = useRouter();
@@ -30,11 +31,12 @@ export default function NewAgentPage() {
 
   const role = HIRE_ROLE_OPTIONS.find((item) => item.key === roleKey) ?? HIRE_ROLE_OPTIONS[0];
   const roleLabel = roleKey === "custom" ? customRoleName.trim() || "Custom AI Employee" : role.label;
+  const paidChannels = Math.max(selectedChannels.length - includedChannels, 0);
 
   const monthlyPrice = useMemo(() => {
-    const channelCost = selectedChannels.length * channelFee;
+    const channelCost = paidChannels * channelFee;
     return role.basePrice + channelCost;
-  }, [role.basePrice, selectedChannels.length]);
+  }, [paidChannels, role.basePrice]);
 
   const toggleChannel = (key: string) => {
     setSelectedChannels((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
@@ -167,8 +169,10 @@ export default function NewAgentPage() {
               <span>INR {role.basePrice}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="muted">Channels ({selectedChannels.length} x INR {channelFee})</span>
-              <span>INR {selectedChannels.length * channelFee}</span>
+              <span className="muted">
+                Channels ({selectedChannels.length} selected, first {includedChannels} included)
+              </span>
+              <span>INR {paidChannels * channelFee}</span>
             </div>
             <div className="border-t border-white/10 pt-2">
               <div className="flex items-center justify-between text-base font-semibold">
@@ -178,6 +182,7 @@ export default function NewAgentPage() {
             </div>
           </div>
           <p className="mt-4 text-xs muted">Includes default prompt assignment and live channel routing setup.</p>
+          <p className="mt-1 text-xs text-cyan-200/85">From 3rd integration onward, each channel adds INR {channelFee}/month.</p>
         </article>
       </section>
     </DashboardShell>
