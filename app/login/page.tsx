@@ -10,7 +10,6 @@ import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
 import { loadClientCompanyContext } from "@/lib/client-context";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
-import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
 type OAuthProvider = "google" | "github" | "facebook";
 
@@ -77,45 +76,11 @@ function LoginPageContent() {
       }),
     });
 
-    if (response.ok) {
-      return;
-    }
-
-    const fullName =
-      typeof data.user.user_metadata?.full_name === "string"
-        ? data.user.user_metadata.full_name
-        : fallbackName(data.user.email);
-
-    const withEmail = await supabase.from("users").upsert(
-      buildUserProfilePayload({
-        id: data.user.id,
-        email: data.user.email,
-        fullName,
-        role: "owner",
-        includeEmail: true,
-      }),
-      { onConflict: "id" },
-    );
-
-    if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
-      const withoutEmail = await supabase.from("users").upsert(
-        buildUserProfilePayload({
-          id: data.user.id,
-          fullName,
-          role: "owner",
-          includeEmail: false,
-        }),
-        { onConflict: "id" },
-      );
-
-      if (withoutEmail.error) {
-        throw new Error(withoutEmail.error.message || "Failed to create user profile.");
-      }
-      return;
-    }
-
-    if (withEmail.error) {
-      throw new Error(withEmail.error.message || "Failed to create user profile.");
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string; details?: string };
+      };
+      throw new Error(payload.error?.details || payload.error?.message || "Failed to create user profile.");
     }
   };
 

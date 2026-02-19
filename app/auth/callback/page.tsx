@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { BrandLoader } from "@/app/components/brand-loader";
 import { invalidateClientCompanyContextCache } from "@/lib/client-context";
 import { supabase } from "@/lib/supabase";
-import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
 function getParam(name: string) {
   if (typeof window === "undefined") {
@@ -80,42 +79,10 @@ export default function AuthCallbackPage() {
         });
 
         if (!createUserResponse.ok) {
-          const withEmail = await supabase.from("users").upsert(
-            buildUserProfilePayload({
-              id: user.id,
-              email: fallbackEmail(user.id, user.email),
-              fullName,
-              role: "owner",
-              includeEmail: true,
-            }),
-            { onConflict: "id" },
-          );
-
-          if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
-            const withoutEmail = await supabase.from("users").upsert(
-              buildUserProfilePayload({
-                id: user.id,
-                fullName,
-                role: "owner",
-                includeEmail: false,
-              }),
-              { onConflict: "id" },
-            );
-
-            if (withoutEmail.error) {
-              throw new Error(withoutEmail.error.message || "Failed to create user profile.");
-            }
-          } else if (withEmail.error) {
-            const payload = (await createUserResponse.json().catch(() => ({}))) as {
-              error?: { message?: string; details?: string };
-            };
-            throw new Error(
-              payload.error?.details ||
-                withEmail.error.message ||
-                payload.error?.message ||
-                "Failed to create user profile.",
-            );
-          }
+          const payload = (await createUserResponse.json().catch(() => ({}))) as {
+            error?: { message?: string; details?: string };
+          };
+          throw new Error(payload.error?.details || payload.error?.message || "Failed to create user profile.");
         }
 
         const bootstrapResponse = await fetch("/api/company/bootstrap", {
@@ -135,15 +102,6 @@ export default function AuthCallbackPage() {
             | { data?: { companyId?: string } }
             | null;
           companyId = payload?.data?.companyId ?? null;
-        }
-
-        if (!companyId) {
-          const { data: profile } = await supabase
-            .from("users")
-            .select("company_id")
-            .eq("id", user.id)
-            .maybeSingle();
-          companyId = profile?.company_id ?? null;
         }
 
         invalidateClientCompanyContextCache();

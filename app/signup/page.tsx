@@ -8,15 +8,9 @@ import { useRouter } from "next/navigation";
 import { FacebookIcon, GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
 import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
-import {
-  buildCompanyCreatePayloadVariants,
-  buildCompanyUpdatePayloadVariants,
-  isCompaniesCompatibilityRetryError,
-} from "@/lib/company-profile";
-import { isOnboardingProfilesMissing } from "@/lib/onboarding-profile";
+import { loadClientCompanyContext } from "@/lib/client-context";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import type { PlanType } from "@/lib/types";
-import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
 type SignupForm = {
   fullName: string;
@@ -120,19 +114,18 @@ export default function SignupPage() {
     let active = true;
 
     const hydrateAuthFromSession = async () => {
-      const { data, error: userError } = await supabase.auth.getUser();
-      if (!active || userError || !data.user) {
+      const context = await loadClientCompanyContext({ forceRefresh: true });
+      if (!active) {
         return;
       }
 
-      const profileLookup = await supabase
-        .from("users")
-        .select("company_id")
-        .eq("id", data.user.id)
-        .maybeSingle();
-
-      if (profileLookup.data?.company_id) {
+      if (context?.companyId) {
         router.replace("/dashboard");
+        return;
+      }
+
+      const { data, error: userError } = await supabase.auth.getUser();
+      if (!active || userError || !data.user) {
         return;
       }
 
@@ -194,54 +187,10 @@ export default function SignupPage() {
       error?: { message?: string; details?: string };
     };
 
-    const withEmail = await supabase.from("users").upsert(
-      buildUserProfilePayload({
-        id: params.userId,
-        email: params.email,
-        fullName: params.fullName,
-        role: "owner",
-        includeEmail: true,
-      }),
-      { onConflict: "id" },
-    );
-
-    if (withEmail.error && isUsersEmailColumnMissing(withEmail.error)) {
-      const withoutEmail = await supabase.from("users").upsert(
-        buildUserProfilePayload({
-          id: params.userId,
-          fullName: params.fullName,
-          role: "owner",
-          includeEmail: false,
-        }),
-        { onConflict: "id" },
-      );
-
-      if (withoutEmail.error) {
-        return {
-          ok: false as const,
-          error:
-            apiPayload.error?.details ||
-            withoutEmail.error.message ||
-            apiPayload.error?.message ||
-            "Unable to create user profile.",
-        };
-      }
-
-      return { ok: true as const };
-    }
-
-    if (withEmail.error) {
-      return {
-        ok: false as const,
-        error:
-          apiPayload.error?.details ||
-          withEmail.error.message ||
-          apiPayload.error?.message ||
-          "Unable to create user profile.",
-      };
-    }
-
-    return { ok: true as const };
+    return {
+      ok: false as const,
+      error: apiPayload.error?.details || apiPayload.error?.message || "Unable to create user profile.",
+    };
   };
 
   const ensureCompany = async (params: { userId: string }) => {
@@ -271,118 +220,9 @@ export default function SignupPage() {
     const responsePayload = (await companyResponse.json().catch(() => ({}))) as {
       error?: { message?: string; details?: string };
     };
-
-    const existingUser = await supabase.from("users").select("company_id").eq("id", params.userId).maybeSingle();
-
-    if (existingUser.data?.company_id) {
-      const updateVariants = buildCompanyUpdatePayloadVariants({
-        companyName: form.companyName,
-        industry: form.industry,
-        size: form.companySize,
-        country: form.country,
-        selectedPlan: form.planType,
-      });
-
-      let updated = false;
-      let companyUpdateErrorMessage: string | undefined;
-
-      for (const payload of updateVariants) {
-        const updateAttempt = await supabase
-          .from("companies")
-          .update(payload)
-          .eq("id", existingUser.data.company_id)
-          .select("id")
-          .single();
-
-        if (!updateAttempt.error && updateAttempt.data) {
-          updated = true;
-          break;
-        }
-
-        companyUpdateErrorMessage = updateAttempt.error?.message ?? companyUpdateErrorMessage;
-        if (!isCompaniesCompatibilityRetryError(updateAttempt.error)) {
-          break;
-        }
-      }
-
-      if (!updated) {
-        throw new Error(
-          responsePayload.error?.details ||
-            companyUpdateErrorMessage ||
-            responsePayload.error?.message ||
-            "Unable to update company profile.",
-        );
-      }
-
-      const onboardingUpdate = await supabase.from("onboarding_profiles").upsert({
-        user_id: params.userId,
-        company_id: existingUser.data.company_id,
-        goals: form.businessGoals,
-        referral_source: form.referralSource,
-        referral_code: form.referralCode || null,
-        coupon_code: form.couponCode || null,
-        completed_at: new Date().toISOString(),
-      });
-      if (onboardingUpdate.error && !isOnboardingProfilesMissing(onboardingUpdate.error)) {
-        throw new Error(onboardingUpdate.error.message || "Failed to save onboarding profile.");
-      }
-
-      return;
-    }
-
-    const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    const variants = buildCompanyCreatePayloadVariants({
-      companyName: form.companyName,
-      industry: form.industry,
-      size: form.companySize,
-      country: form.country,
-      selectedPlan: form.planType,
-      trialEndsAt,
-    });
-
-    let companyInsertData: { id: string } | null = null;
-    let companyInsertErrorMessage: string | undefined;
-
-    for (const payload of variants) {
-      const attempt = await supabase.from("companies").insert(payload).select("id").single();
-
-      if (!attempt.error && attempt.data) {
-        companyInsertData = attempt.data as { id: string };
-        break;
-      }
-
-      companyInsertErrorMessage = attempt.error?.message ?? companyInsertErrorMessage;
-      if (!isCompaniesCompatibilityRetryError(attempt.error)) {
-        break;
-      }
-    }
-
-    if (!companyInsertData) {
-      throw new Error(
-        responsePayload.error?.details ||
-          companyInsertErrorMessage ||
-          responsePayload.error?.message ||
-          "Unable to create company profile.",
-      );
-    }
-
-    const userUpdate = await supabase.from("users").update({ company_id: companyInsertData.id }).eq("id", params.userId);
-    if (userUpdate.error) {
-      throw new Error(userUpdate.error.message || "Failed to link user with company.");
-    }
-
-    const onboardingUpsert = await supabase.from("onboarding_profiles").upsert({
-      user_id: params.userId,
-      company_id: companyInsertData.id,
-      goals: form.businessGoals,
-      referral_source: form.referralSource,
-      referral_code: form.referralCode || null,
-      coupon_code: form.couponCode || null,
-      completed_at: new Date().toISOString(),
-    });
-    if (onboardingUpsert.error && !isOnboardingProfilesMissing(onboardingUpsert.error)) {
-      throw new Error(onboardingUpsert.error.message || "Failed to save onboarding profile.");
-    }
+    throw new Error(
+      responsePayload.error?.details || responsePayload.error?.message || "Unable to create or update company profile.",
+    );
   };
 
   const validateDetailStep = (stepIndex: number) => {
