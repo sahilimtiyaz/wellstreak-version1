@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { FacebookIcon, GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
 import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
+import { loadClientCompanyContext } from "@/lib/client-context";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
 
@@ -50,6 +51,11 @@ function LoginPageContent() {
       setError("Verify your email address before accessing the dashboard.");
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    router.prefetch("/dashboard");
+    router.prefetch("/signup");
+  }, [router]);
 
   const ensureProfileRow = async () => {
     const { data, error: userError } = await supabase.auth.getUser();
@@ -142,7 +148,17 @@ function LoginPageContent() {
       setLoading(false);
       return;
     }
-    router.push("/dashboard");
+
+    let context = await loadClientCompanyContext({ forceRefresh: true });
+    if (!context?.companyId) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      context = await loadClientCompanyContext({ forceRefresh: true });
+    }
+    if (context?.companyId) {
+      router.replace("/dashboard");
+      return;
+    }
+    router.replace("/signup");
   };
 
   const handleOAuth = async (provider: OAuthProvider) => {

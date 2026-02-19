@@ -30,6 +30,7 @@ type TourStep = {
   key: string;
   title: string;
   description: string;
+  valueNote: string;
   href: string;
 };
 
@@ -48,65 +49,74 @@ const navItems = [
 const TOUR_STEPS: TourStep[] = [
   {
     key: "overview",
-    title: "Overview Command Center",
+    title: "Your AI Command Center",
     description:
-      "Track active AI employees, live conversations, conversion health, and operating metrics in one enterprise dashboard.",
+      "Monitor active AI employees, live conversations, conversion quality, and operational health from one control surface.",
+    valueNote: "Use this every morning to track real-time business momentum.",
     href: "/dashboard",
   },
   {
     key: "hire",
-    title: "Hire AI Employee",
+    title: "Hire Role-Based AI Employees",
     description:
-      "Create a role-based AI employee, define name and tone, assign channels, and activate production-ready routing.",
+      "Create Sales, Support, HR, or Custom AI staff with role identity, tone controls, and channel assignment.",
+    valueNote: "Each hire expands response capacity without adding headcount.",
     href: "/dashboard/agents/new",
   },
   {
     key: "train",
-    title: "Train Employee",
+    title: "Train With Business Intelligence",
     description:
-      "Upload company knowledge, FAQs, and manager instructions so each AI employee responds with your exact business context.",
+      "Inject company knowledge, FAQs, manager instructions, and behavior rules so responses match your exact business standards.",
+    valueNote: "Better training directly improves conversion and customer trust.",
     href: "/dashboard/agents/train",
   },
   {
     key: "integrations",
-    title: "Integrations",
+    title: "Connect Real Channels",
     description:
-      "Connect webchat and social channels, validate tokens, and control platform-level delivery from one screen.",
+      "Connect webchat and social platforms, validate tokens, and route conversations to the right AI employee automatically.",
+    valueNote: "One integration layer, multiple customer touchpoints.",
     href: "/dashboard/integrations",
   },
   {
     key: "analytics",
-    title: "Analytics",
+    title: "Track Performance Signals",
     description:
-      "Measure response quality, conversion outcomes, and operational efficiency across every AI employee and channel.",
+      "Measure response quality, conversion outcomes, and workload efficiency across every AI role and channel.",
+    valueNote: "This is where you optimize team behavior with data, not guesswork.",
     href: "/dashboard/analytics",
   },
   {
     key: "reports",
-    title: "Reports and Export",
+    title: "Generate Executive Reports",
     description:
-      "Generate business-ready performance exports for operations reviews, leadership updates, and growth decisions.",
+      "Export stakeholder-ready reports for operations reviews, leadership updates, and growth decisions.",
+    valueNote: "Use exports to align teams and defend strategic decisions.",
     href: "/dashboard/reports",
   },
   {
     key: "billing",
-    title: "Billing and Subscription",
+    title: "Manage Billing and Trial",
     description:
-      "Monitor trial countdown, plan status, invoices, and renewals so workspace access remains uninterrupted.",
+      "Monitor trial countdown, plan status, invoices, and renewals to keep your AI workforce uninterrupted.",
+    valueNote: "Upgrade before trial expiry to avoid platform lock.",
     href: "/dashboard/billing",
   },
   {
     key: "referrals",
-    title: "Referral Revenue",
+    title: "Activate Referral Growth",
     description:
-      "Manage unique referral links, track payouts, and view qualified conversions with full transparency.",
+      "Share your unique referral link, track qualified conversions, and monitor earned commission transparently.",
+    valueNote: "Turn customer advocacy into recurring growth.",
     href: "/dashboard/referrals",
   },
   {
     key: "settings",
-    title: "Settings and Security",
+    title: "Secure and Govern",
     description:
-      "Control company profile, team access, security preferences, and account governance for compliant scale.",
+      "Control company profile, team permissions, and security posture for compliant and scalable operations.",
+    valueNote: "Set governance once, scale safely across teams.",
     href: "/dashboard/settings",
   },
 ];
@@ -133,6 +143,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
   const [themeLight, setThemeLight] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [tourStep, setTourStep] = useState(0);
   const [trialReminder, setTrialReminder] = useState<string | null>(null);
@@ -155,6 +166,14 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     }
     const completed = localStorage.getItem("ws-tour-completed") === "1";
     if (completed) {
+      setShowWelcome(false);
+      setShowGuide(false);
+      return;
+    }
+
+    const welcomeSeen = localStorage.getItem("ws-tour-welcome-seen") === "1";
+    if (!welcomeSeen) {
+      setShowWelcome(true);
       setShowGuide(false);
       return;
     }
@@ -168,12 +187,13 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
       Number.isFinite(storedStep) && storedStep >= 0 && storedStep < TOUR_STEPS.length
         ? storedStep
         : Math.max(currentPathStep, 0);
+    setShowWelcome(false);
     setTourStep(resolvedStep);
     setShowGuide(true);
   }, [ready]);
 
   useEffect(() => {
-    if (!ready || !showGuide) {
+    if (!ready || !showGuide || showWelcome) {
       return;
     }
     const currentPathStep = TOUR_STEPS.findIndex(
@@ -183,12 +203,12 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
       setTourStep(currentPathStep);
       localStorage.setItem("ws-tour-step", String(currentPathStep));
     }
-  }, [pathname, ready, showGuide, tourStep]);
+  }, [pathname, ready, showGuide, showWelcome, tourStep]);
 
   useEffect(() => {
     let active = true;
     const bootstrap = async () => {
-      const ctx = await loadClientCompanyContext();
+      const ctx = await loadClientCompanyContext({ forceRefresh: !ready });
       if (!active) {
         return;
       }
@@ -220,7 +240,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     return () => {
       active = false;
     };
-  }, [pathname, router]);
+  }, [pathname, ready, router]);
 
   const headers = useMemo(() => {
     if (!context?.companyId) {
@@ -361,12 +381,28 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
 
   const currentTour = TOUR_STEPS[tourStep] ?? TOUR_STEPS[0];
   const isLastTourStep = tourStep >= TOUR_STEPS.length - 1;
+  const tourProgress = ((tourStep + 1) / TOUR_STEPS.length) * 100;
 
   const skipTour = () => {
     localStorage.setItem("ws-tour-completed", "1");
     localStorage.removeItem("ws-tour-step");
     localStorage.setItem("ws-first-login-guide", "1");
+    localStorage.setItem("ws-tour-welcome-seen", "1");
+    setShowWelcome(false);
     setShowGuide(false);
+  };
+
+  const startTour = () => {
+    localStorage.setItem("ws-tour-welcome-seen", "1");
+    setShowWelcome(false);
+    setShowGuide(true);
+
+    const currentPathStep = TOUR_STEPS.findIndex(
+      (step) => pathname === step.href || pathname.startsWith(`${step.href}/`),
+    );
+    const resolvedStep = currentPathStep >= 0 ? currentPathStep : 0;
+    setTourStep(resolvedStep);
+    localStorage.setItem("ws-tour-step", String(resolvedStep));
   };
 
   const goPrevTourStep = () => {
@@ -479,15 +515,45 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
         </div>
       </div>
 
+      {showWelcome ? (
+        <aside className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-[#060b18]/72 px-4 backdrop-blur-sm">
+          <div className="glass-card w-[min(620px,95vw)] p-5 sm:p-7">
+            <p className="text-[11px] font-semibold tracking-[0.2em] text-cyan-200">WELCOME TO WELLSTREAK AI</p>
+            <h3 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">
+              {`Welcome${context?.fullName ? `, ${context.fullName.split(" ")[0]}` : ""}. Your AI workforce is ready.`}
+            </h3>
+            <p className="mt-3 text-sm muted sm:text-base">
+              You now have a structured AI operations platform for hiring, training, and deploying AI Employees across channels.
+              Take a guided tour to launch faster with confidence.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" className="btn-brand px-4 py-2 text-sm font-semibold" onClick={() => void startTour()}>
+                Start Guided Tour
+              </button>
+              <button type="button" className="btn-ghost px-4 py-2 text-sm font-semibold" onClick={() => void skipTour()}>
+                Skip for Now
+              </button>
+            </div>
+          </div>
+        </aside>
+      ) : null}
+
       {showGuide ? (
-        <aside className="pointer-events-auto fixed bottom-4 right-4 z-40 w-[min(360px,92vw)]">
+        <aside className="pointer-events-auto fixed right-4 top-[96px] z-40 w-[min(420px,94vw)]">
           <div className="glass-card p-4">
             <p className="text-[10px] font-semibold tracking-[0.16em] text-cyan-200">PRODUCT TOUR</p>
             <h3 className="mt-1 font-[var(--font-space-grotesk)] text-lg font-bold">{currentTour.title}</h3>
             <p className="mt-1 text-sm muted">{currentTour.description}</p>
+            <p className="mt-2 text-xs text-cyan-100/90">{currentTour.valueNote}</p>
             <p className="mt-2 text-[11px] text-cyan-100/85">
               Step {tourStep + 1} of {TOUR_STEPS.length}
             </p>
+            <div className="mt-2 h-1.5 rounded-full bg-white/10">
+              <div
+                className="h-1.5 rounded-full bg-gradient-to-r from-[#1EA7FF] to-[#4FD1FF]"
+                style={{ width: `${tourProgress}%`, transition: "width 260ms ease" }}
+              />
+            </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -496,6 +562,13 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
                 disabled={tourStep === 0}
               >
                 Previous
+              </button>
+              <button
+                type="button"
+                className="btn-ghost px-3 py-2 text-xs font-semibold"
+                onClick={() => router.push(currentTour.href)}
+              >
+                Open Module
               </button>
               <button type="button" className="btn-brand px-3 py-2 text-xs font-semibold" onClick={() => void goNextTourStep()}>
                 {isLastTourStep ? "Finish Tour" : "Next"}

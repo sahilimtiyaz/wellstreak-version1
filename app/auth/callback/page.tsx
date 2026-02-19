@@ -125,6 +125,7 @@ export default function AuthCallbackPage() {
             userId: user.id,
             email: user.email,
             fullName,
+            restoreOnly: true,
           }),
         });
 
@@ -147,12 +148,12 @@ export default function AuthCallbackPage() {
 
         invalidateClientCompanyContextCache();
 
-        if (!companyId) {
+        if (!companyId && nextPath.startsWith("/dashboard")) {
           router.replace("/signup");
           return;
         }
 
-        router.replace(nextPath);
+        router.replace(companyId ? nextPath : "/signup");
       } catch (callbackError) {
         if (active) {
           setError(callbackError instanceof Error ? callbackError.message : "Failed to complete sign-in.");

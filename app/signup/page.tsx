@@ -125,6 +125,17 @@ export default function SignupPage() {
         return;
       }
 
+      const profileLookup = await supabase
+        .from("users")
+        .select("company_id")
+        .eq("id", data.user.id)
+        .maybeSingle();
+
+      if (profileLookup.data?.company_id) {
+        router.replace("/dashboard");
+        return;
+      }
+
       setAuthCompleted(true);
       setAuthContext({
         userId: data.user.id,
@@ -147,7 +158,7 @@ export default function SignupPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   const updateForm = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));

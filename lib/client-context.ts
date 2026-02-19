@@ -86,6 +86,38 @@ async function fetchProfile(userId: string) {
   return retry.data ?? null;
 }
 
+async function recoverCompanyIdFromOnboarding(userId: string) {
+  const lookup = await supabase
+    .from("onboarding_profiles")
+    .select("company_id, completed_at, created_at")
+    .eq("user_id", userId)
+    .not("company_id", "is", null)
+    .order("completed_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  if (lookup.error) {
+    return null;
+  }
+
+  for (const row of lookup.data ?? []) {
+    const companyId = typeof row.company_id === "string" ? row.company_id : null;
+    if (!companyId) {
+      continue;
+    }
+    const exists = await companyExists(companyId);
+    if (!exists) {
+      continue;
+    }
+    const relink = await supabase.from("users").update({ company_id: companyId }).eq("id", userId);
+    if (!relink.error) {
+      return companyId;
+    }
+  }
+
+  return null;
+}
+
 async function fetchSubscriptionStatus(companyId: string) {
   const result = await supabase
     .from("subscriptions")
@@ -121,7 +153,12 @@ async function companyExists(companyId: string) {
   return Boolean(retry.data?.id);
 }
 
-async function bootstrapWorkspace(params: { userId: string; email: string | null; fullName: string }) {
+async function bootstrapWorkspace(params: {
+  userId: string;
+  email: string | null;
+  fullName: string;
+  restoreOnly?: boolean;
+}) {
   const response = await fetch("/api/company/bootstrap", {
     method: "POST",
     headers: {
@@ -132,6 +169,7 @@ async function bootstrapWorkspace(params: { userId: string; email: string | null
       userId: params.userId,
       email: params.email ?? undefined,
       fullName: params.fullName,
+      restoreOnly: params.restoreOnly ?? true,
     }),
   });
 
@@ -185,10 +223,19 @@ async function loadClientCompanyContextUncached(): Promise<ClientCompanyContext 
   }
 
   if (!companyId) {
+    const recoveredCompanyId = await recoverCompanyIdFromOnboarding(authUser.id);
+    if (recoveredCompanyId) {
+      companyId = recoveredCompanyId;
+      profile = await fetchProfile(authUser.id);
+    }
+  }
+
+  if (!companyId) {
     const bootstrap = await bootstrapWorkspace({
       userId: authUser.id,
       email: authUser.email ?? null,
       fullName: resolvedFullName,
+      restoreOnly: true,
     });
     companyId = bootstrap?.companyId ?? null;
     subscriptionStatus = bootstrap?.subscriptionStatus ?? null;
@@ -199,16 +246,6 @@ async function loadClientCompanyContextUncached(): Promise<ClientCompanyContext 
 
   if (!subscriptionStatus && companyId) {
     subscriptionStatus = await fetchSubscriptionStatus(companyId);
-    if (!subscriptionStatus) {
-      const bootstrap = await bootstrapWorkspace({
-        userId: authUser.id,
-        email: authUser.email ?? null,
-        fullName: resolvedFullName,
-      });
-      if (bootstrap?.subscriptionStatus) {
-        subscriptionStatus = bootstrap.subscriptionStatus;
-      }
-    }
   }
 
   return {

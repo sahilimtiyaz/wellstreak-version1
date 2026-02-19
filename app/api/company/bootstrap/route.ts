@@ -16,7 +16,67 @@ type BootstrapPayload = {
   fullName?: string;
   companyName?: string;
   selectedPlan?: string;
+  restoreOnly?: boolean;
 };
+
+async function companyExists(companyId: string) {
+  const result = await supabaseServer.from("companies").select("id").eq("id", companyId).maybeSingle();
+  return Boolean(result.data?.id);
+}
+
+async function findRecoverableCompanyId(params: { userId: string; email?: string }) {
+  const onboardingLookup = await supabaseServer
+    .from("onboarding_profiles")
+    .select("company_id, completed_at, created_at")
+    .eq("user_id", params.userId)
+    .not("company_id", "is", null)
+    .order("completed_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (!onboardingLookup.error) {
+    for (const row of onboardingLookup.data ?? []) {
+      const candidate = typeof row.company_id === "string" ? row.company_id : null;
+      if (!candidate) {
+        continue;
+      }
+      const exists = await companyExists(candidate);
+      if (exists) {
+        return candidate;
+      }
+    }
+  }
+
+  const normalizedEmail = params.email?.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return null;
+  }
+
+  const teamLookup = await supabaseServer
+    .from("team_members")
+    .select("company_id, status, created_at")
+    .ilike("email", normalizedEmail)
+    .in("status", ["active", "invited"])
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  if (teamLookup.error) {
+    return null;
+  }
+
+  for (const row of teamLookup.data ?? []) {
+    const candidate = typeof row.company_id === "string" ? row.company_id : null;
+    if (!candidate) {
+      continue;
+    }
+    const exists = await companyExists(candidate);
+    if (exists) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
 
 async function ensureUser(params: { userId: string; email?: string; fullName?: string }) {
   const email = params.email?.trim() || `${params.userId}@wellstreak.local`;
@@ -154,7 +214,9 @@ export async function POST(request: Request) {
     let companyId = userResult.data.company_id as string | null;
     let trialEndsAt: string | null = null;
     let createdCompany = false;
+    let restoredCompany = false;
     const selectedPlan = body.selectedPlan ?? "single_monthly";
+    const restoreOnly = body.restoreOnly === true;
 
     const linkCompanyToUser = async (targetCompanyId: string) => {
       const { error: linkError } = await supabaseServer
@@ -163,6 +225,40 @@ export async function POST(request: Request) {
         .eq("id", userId);
       return linkError;
     };
+
+    if (companyId) {
+      const existingCompany = await companyExists(companyId);
+      if (!existingCompany) {
+        companyId = null;
+      }
+    }
+
+    if (!companyId) {
+      const recoveredCompanyId = await findRecoverableCompanyId({
+        userId,
+        email: body.email,
+      });
+
+      if (recoveredCompanyId) {
+        companyId = recoveredCompanyId;
+        restoredCompany = true;
+        const linkError = await linkCompanyToUser(companyId);
+        if (linkError) {
+          return fail("Recovered workspace but user linking failed.", 500, linkError.message);
+        }
+      }
+    }
+
+    if (!companyId && restoreOnly) {
+      return ok({
+        userId,
+        companyId: null,
+        createdCompany: false,
+        restoredCompany: false,
+        subscriptionStatus: null,
+        trialEndsAt: null,
+      });
+    }
 
     if (!companyId) {
       const companyResult = await createCompany({
@@ -235,6 +331,7 @@ export async function POST(request: Request) {
       userId,
       companyId,
       createdCompany,
+      restoredCompany,
       subscriptionStatus: subscriptionResult.record?.status ?? "trial",
       trialEndsAt: subscriptionResult.record?.trial_ends_at ?? trialEndsAt,
     });

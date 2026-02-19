@@ -2,8 +2,8 @@ export type RuntimeEnv = "development" | "staging" | "production";
 
 function resolveRuntimeEnv(): RuntimeEnv {
   const env =
-    process.env.APP_ENV ??
     process.env.VERCEL_ENV ??
+    process.env.APP_ENV ??
     process.env.NODE_ENV ??
     "development";
 
@@ -40,7 +40,8 @@ export const appConfig = {
     process.env.CANONICAL_HOST ??
     (runtimeEnv === "production" ? "wellstreakai.com" : ""),
   enforceCanonicalHost:
-    (process.env.ENFORCE_CANONICAL_HOST ?? "false").toLowerCase() === "true",
+    (process.env.ENFORCE_CANONICAL_HOST ?? (runtimeEnv === "production" ? "true" : "false")).toLowerCase() ===
+    "true",
   enforceHttps:
     (process.env.ENFORCE_HTTPS ?? (runtimeEnv === "production" ? "true" : "false")).toLowerCase() ===
     "true",

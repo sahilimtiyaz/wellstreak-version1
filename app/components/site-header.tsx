@@ -35,6 +35,7 @@ export function SiteHeader() {
 
   const isAuthenticated = Boolean(context?.userId);
   const hasWorkspace = Boolean(context?.companyId);
+  const isWorkspaceArea = pathname.startsWith("/dashboard") || pathname.startsWith("/chat");
   const hasInactiveSubscription = Boolean(
     context?.subscriptionStatus && ["expired", "cancelled", "past_due"].includes(context.subscriptionStatus),
   );
@@ -59,6 +60,10 @@ export function SiteHeader() {
       ];
     }
 
+    if (isWorkspaceArea) {
+      return [];
+    }
+
     return [
       { href: "/", label: "Home" },
       { href: "/about", label: "About" },
@@ -66,7 +71,7 @@ export function SiteHeader() {
       { href: "/pricing", label: "Pricing" },
       { href: "/contact", label: "Contact" },
     ];
-  }, [authReady, isAuthenticated, hasWorkspace]);
+  }, [authReady, isAuthenticated, hasWorkspace, isWorkspaceArea]);
 
   useEffect(() => {
     let active = true;
