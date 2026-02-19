@@ -8,6 +8,9 @@
   --brand-dark: #0a0f1c;
   --brand-accent: #4fd1ff;
   --brand-white: #ffffff;
+  --brand-primary-rgb: 30, 167, 255;
+  --brand-accent-rgb: 79, 209, 255;
+  --brand-shadow-rgb: 18, 102, 163;
 
   --status-success: #10b981;
   --status-warning: #f59e0b;
@@ -25,9 +28,25 @@
   --brand-2: var(--brand-accent);
   --danger: var(--status-error);
   --success: var(--status-success);
+  --robot-eye-rgb: 255, 78, 78;
+  --robot-eye-border-rgb: 255, 120, 120;
+  --robot-eye-core: #ffe8e8;
+  --robot-laser-rgb: 255, 94, 94;
+  --laser-rgb: 79, 209, 255;
+  --laser-rgb-2: 90, 188, 255;
+  --logo-hue-shift: 0deg;
+  --logo-saturate: 1.08;
 }
 
 :root.ws-light {
+  --brand-primary: #ff4f63;
+  --brand-accent: #ff8fa3;
+  --brand-secondary: #5f1b37;
+  --brand-dark: #1d0b14;
+  --brand-primary-rgb: 255, 79, 99;
+  --brand-accent-rgb: 255, 143, 163;
+  --brand-shadow-rgb: 143, 42, 66;
+
   --bg: #f4f9ff;
   --bg-soft: #dcedff;
   --ink: #0a0f1c;
@@ -35,6 +54,16 @@
   --line: rgba(10, 15, 28, 0.12);
   --panel: rgba(255, 255, 255, 0.72);
   --panel-strong: rgba(255, 255, 255, 0.84);
+  --brand: var(--brand-primary);
+  --brand-2: var(--brand-accent);
+  --robot-eye-rgb: 30, 167, 255;
+  --robot-eye-border-rgb: 96, 196, 255;
+  --robot-eye-core: #e9f8ff;
+  --robot-laser-rgb: 72, 181, 255;
+  --laser-rgb: 79, 209, 255;
+  --laser-rgb-2: 255, 96, 116;
+  --logo-hue-shift: 140deg;
+  --logo-saturate: 1.26;
 }
 
 *,
@@ -61,9 +90,9 @@ body {
 
 .ws-light body {
   color-scheme: light;
-  background: radial-gradient(1200px circle at 8% -10%, rgba(79, 209, 255, 0.26) 0%, transparent 44%),
-    radial-gradient(1000px circle at 100% 0%, rgba(30, 167, 255, 0.2) 0%, transparent 38%),
-    linear-gradient(135deg, #f4f9ff 0%, #d6e8ff 45%, #b8dcff 100%);
+  background: radial-gradient(1200px circle at 8% -10%, rgba(255, 143, 163, 0.24) 0%, transparent 44%),
+    radial-gradient(1000px circle at 100% 0%, rgba(255, 79, 99, 0.2) 0%, transparent 38%),
+    linear-gradient(135deg, #fff8fa 0%, #ffe6ee 42%, #ffd7e5 100%);
   color: #0a0f1c;
 }
 
@@ -236,9 +265,14 @@ body {
   width: 3.15rem;
   height: 0.72rem;
   clip-path: polygon(0% 72%, 16% 0%, 86% 0%, 100% 44%, 84% 100%, 8% 100%);
-  border: 1px solid rgba(255, 120, 120, 0.95);
-  background: linear-gradient(90deg, rgba(255, 45, 45, 0.4), rgba(255, 232, 232, 0.96), rgba(255, 45, 45, 0.4));
-  box-shadow: 0 0 22px rgba(255, 72, 72, 0.74), 0 0 36px rgba(255, 58, 58, 0.34);
+  border: 1px solid rgba(var(--robot-eye-border-rgb), 0.95);
+  background: linear-gradient(
+    90deg,
+    rgba(var(--robot-eye-rgb), 0.38),
+    rgba(var(--robot-eye-rgb), 0.95),
+    rgba(var(--robot-eye-rgb), 0.38)
+  );
+  box-shadow: 0 0 22px rgba(var(--robot-eye-rgb), 0.74), 0 0 36px rgba(var(--robot-eye-rgb), 0.34);
   transform: scaleY(0.04);
   animation: eyeWake 0.8s ease-out 0.35s forwards, eyeBlink 2.15s linear 1.05s infinite;
 }
@@ -259,8 +293,8 @@ body {
   height: 0.44rem;
   border-radius: 9999px;
   transform: translate(-50%, -50%);
-  background: #ffe8e8;
-  box-shadow: 0 0 14px rgba(255, 78, 78, 0.92);
+  background: var(--robot-eye-core);
+  box-shadow: 0 0 14px rgba(var(--robot-eye-rgb), 0.92);
 }
 
 .ai-mouth {
@@ -281,8 +315,8 @@ body {
   right: 1rem;
   height: 2px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, transparent, rgba(255, 105, 105, 0.9), transparent);
-  box-shadow: 0 0 24px rgba(255, 86, 86, 0.62);
+  background: linear-gradient(90deg, transparent, rgba(var(--robot-laser-rgb), 0.9), transparent);
+  box-shadow: 0 0 24px rgba(var(--robot-laser-rgb), 0.62);
   animation: faceScan 1.45s ease-in-out 0.75s infinite;
 }
 
@@ -292,8 +326,8 @@ body {
   width: 7.2rem;
   height: 1px;
   transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent, rgba(255, 108, 108, 0.96), transparent);
-  filter: drop-shadow(0 0 14px rgba(255, 94, 94, 0.74));
+  background: linear-gradient(90deg, transparent, rgba(var(--robot-laser-rgb), 0.96), transparent);
+  filter: drop-shadow(0 0 14px rgba(var(--robot-laser-rgb), 0.74));
   opacity: 0;
 }
 
@@ -383,16 +417,18 @@ body {
 .ai-eye-beam {
   --beam-angle: 0deg;
   --beam-flip: 1;
+  --beam-offset: 0px;
+  --beam-delay: 0.72s;
   position: absolute;
-  top: 49.2%;
+  top: calc(49.2% + var(--beam-offset));
   width: 44vmax;
   height: 2px;
   transform-origin: left center;
-  background: linear-gradient(90deg, rgba(255, 92, 92, 0.98), transparent 86%);
-  filter: drop-shadow(0 0 22px rgba(255, 70, 70, 0.7));
+  background: linear-gradient(90deg, rgba(var(--robot-laser-rgb), 0.98), transparent 86%);
+  filter: drop-shadow(0 0 22px rgba(var(--robot-laser-rgb), 0.7));
   opacity: 0;
   transform: rotate(var(--beam-angle)) scaleX(var(--beam-flip)) translateX(0);
-  animation: eyeBeamPulse 1.05s linear 0.72s infinite;
+  animation: eyeBeamPulse 1.05s linear var(--beam-delay) infinite;
 }
 
 .ai-eye-beam-left {
@@ -406,6 +442,37 @@ body {
   left: 50%;
 }
 
+.ai-eye-beam-left-1,
+.ai-eye-beam-right-1 {
+  --beam-delay: 0.72s;
+}
+
+.ai-eye-beam-left-2 {
+  --beam-angle: -4deg;
+  --beam-offset: -1px;
+  --beam-delay: 0.86s;
+}
+
+.ai-eye-beam-right-2 {
+  --beam-angle: 4deg;
+  --beam-flip: -1;
+  --beam-offset: -1px;
+  --beam-delay: 0.86s;
+}
+
+.ai-eye-beam-left-3 {
+  --beam-angle: -14deg;
+  --beam-offset: 1px;
+  --beam-delay: 0.95s;
+}
+
+.ai-eye-beam-right-3 {
+  --beam-angle: 14deg;
+  --beam-flip: -1;
+  --beam-offset: 1px;
+  --beam-delay: 0.95s;
+}
+
 .laser-beam {
   position: absolute;
   top: 56%;
@@ -415,8 +482,14 @@ body {
   transform-origin: center;
   border-radius: 9999px;
   opacity: 0.44;
-  background: linear-gradient(90deg, transparent 4%, rgba(90, 188, 255, 0.95) 46%, rgba(79, 140, 255, 0.95) 54%, transparent 96%);
-  filter: drop-shadow(0 0 16px rgba(96, 172, 255, 0.6)) drop-shadow(0 0 28px rgba(72, 122, 255, 0.45));
+  background: linear-gradient(
+    90deg,
+    transparent 4%,
+    rgba(var(--laser-rgb-2), 0.95) 46%,
+    rgba(var(--laser-rgb), 0.95) 54%,
+    transparent 96%
+  );
+  filter: drop-shadow(0 0 16px rgba(var(--laser-rgb-2), 0.6)) drop-shadow(0 0 28px rgba(var(--laser-rgb), 0.45));
 }
 
 .laser-beam-a {
@@ -532,8 +605,8 @@ a {
   left: 10%;
   right: 10%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(79, 209, 255, 0.8), transparent);
-  filter: drop-shadow(0 0 12px rgba(79, 209, 255, 0.4));
+  background: linear-gradient(90deg, transparent, rgba(var(--brand-accent-rgb), 0.8), transparent);
+  filter: drop-shadow(0 0 12px rgba(var(--brand-accent-rgb), 0.4));
   animation: headerGlowSlide 6s linear infinite;
 }
 
@@ -542,9 +615,9 @@ a {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid rgba(79, 209, 255, 0.42);
-  background: linear-gradient(135deg, rgba(30, 167, 255, 0.26), rgba(79, 209, 255, 0.15));
-  box-shadow: 0 0 26px rgba(79, 209, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(var(--brand-accent-rgb), 0.42);
+  background: linear-gradient(135deg, rgba(var(--brand-primary-rgb), 0.26), rgba(var(--brand-accent-rgb), 0.15));
+  box-shadow: 0 0 26px rgba(var(--brand-accent-rgb), 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .logo-shell::before,
@@ -555,9 +628,9 @@ a {
   background: conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(79, 209, 255, 0.56) 80deg,
+    rgba(var(--brand-accent-rgb), 0.56) 80deg,
     transparent 170deg,
-    rgba(30, 167, 255, 0.5) 280deg,
+    rgba(var(--brand-primary-rgb), 0.5) 280deg,
     transparent 360deg
   );
   animation: logoOrbit 11s linear infinite;
@@ -570,7 +643,7 @@ a {
   position: absolute;
   inset: 1px;
   border-radius: inherit;
-  background: linear-gradient(180deg, rgba(10, 15, 28, 0.82), rgba(11, 60, 93, 0.5));
+  background: linear-gradient(180deg, rgba(10, 15, 28, 0.82), rgba(var(--brand-primary-rgb), 0.32));
   z-index: 0;
 }
 
@@ -580,7 +653,8 @@ a {
   width: 74%;
   height: 74%;
   object-fit: contain;
-  filter: drop-shadow(0 0 12px rgba(79, 209, 255, 0.5));
+  filter: hue-rotate(var(--logo-hue-shift)) saturate(var(--logo-saturate))
+    drop-shadow(0 0 12px rgba(var(--brand-accent-rgb), 0.5));
   animation: logoFloat 5.2s ease-in-out infinite;
 }
 
@@ -594,7 +668,7 @@ a {
 .brand-loader-ring {
   position: absolute;
   border-radius: 9999px;
-  border: 1px solid rgba(79, 209, 255, 0.5);
+  border: 1px solid rgba(var(--brand-accent-rgb), 0.5);
   inset: 0;
 }
 
@@ -604,7 +678,7 @@ a {
 
 .brand-loader-ring-b {
   inset: 10px;
-  border-color: rgba(30, 167, 255, 0.55);
+  border-color: rgba(var(--brand-primary-rgb), 0.55);
   animation: brandLoaderSpinB 2.6s linear infinite;
 }
 
@@ -612,8 +686,13 @@ a {
   position: absolute;
   inset: 28px;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(79, 209, 255, 0.75) 60%, rgba(30, 167, 255, 0.2) 100%);
-  box-shadow: 0 0 20px rgba(79, 209, 255, 0.46);
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.95),
+    rgba(var(--brand-accent-rgb), 0.75) 60%,
+    rgba(var(--brand-primary-rgb), 0.2) 100%
+  );
+  box-shadow: 0 0 20px rgba(var(--brand-accent-rgb), 0.46);
   animation: brandLoaderPulse 1.6s ease-in-out infinite;
 }
 
@@ -624,7 +703,7 @@ a {
   width: 132px;
   height: 2px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, transparent, rgba(79, 209, 255, 0.95), transparent);
+  background: linear-gradient(90deg, transparent, rgba(var(--brand-accent-rgb), 0.95), transparent);
   opacity: 0.9;
 }
 
@@ -650,7 +729,7 @@ a {
   bottom: -0.45rem;
   height: 2px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, transparent, rgba(79, 209, 255, 0.9), transparent);
+  background: linear-gradient(90deg, transparent, rgba(var(--brand-accent-rgb), 0.9), transparent);
   transform: scaleX(0);
   transform-origin: center;
   transition: transform 220ms ease;
@@ -659,6 +738,22 @@ a {
 .nav-link:hover::after,
 .nav-link-active::after {
   transform: scaleX(1);
+}
+
+.ws-light .nav-link {
+  color: rgba(10, 15, 28, 0.74) !important;
+}
+
+.ws-light .nav-link:hover,
+.ws-light .nav-link-active {
+  color: #0a0f1c !important;
+}
+
+.ws-light .glass-nav .text-white,
+.ws-light .glass-nav .text-white\/90,
+.ws-light .glass-nav .text-white\/80,
+.ws-light .glass-nav .text-white\/70 {
+  color: rgba(10, 15, 28, 0.86) !important;
 }
 
 .profile-trigger {
@@ -673,8 +768,8 @@ a {
 }
 
 .profile-trigger:hover {
-  border-color: rgba(79, 209, 255, 0.62);
-  box-shadow: 0 0 14px rgba(79, 209, 255, 0.2);
+  border-color: rgba(var(--brand-accent-rgb), 0.62);
+  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.2);
 }
 
 .profile-avatar {
@@ -684,12 +779,12 @@ a {
   align-items: center;
   justify-content: center;
   border-radius: 0.6rem;
-  background: linear-gradient(135deg, #1ea7ff 0%, #4fd1ff 100%);
+  background: linear-gradient(135deg, rgba(var(--brand-primary-rgb), 1) 0%, rgba(var(--brand-accent-rgb), 1) 100%);
   color: #fff;
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.04em;
-  box-shadow: 0 0 14px rgba(79, 209, 255, 0.35);
+  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.35);
 }
 
 .profile-menu {
@@ -730,8 +825,12 @@ a {
 }
 
 .profile-menu-item:hover {
-  background: rgba(79, 209, 255, 0.14);
+  background: rgba(var(--brand-accent-rgb), 0.14);
   color: white;
+}
+
+.ws-light .profile-menu-item:hover {
+  color: #0a0f1c;
 }
 
 .glass-card {
@@ -760,22 +859,22 @@ a {
 }
 
 .holo-panel {
-  border: 1px solid rgba(79, 209, 255, 0.24);
+  border: 1px solid rgba(var(--brand-accent-rgb), 0.24);
   background: linear-gradient(135deg, rgba(11, 60, 93, 0.5), rgba(10, 15, 28, 0.42));
-  box-shadow: inset 0 1px 0 rgba(79, 209, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(var(--brand-accent-rgb), 0.16);
 }
 
 .ws-light .holo-panel {
-  border-color: rgba(30, 167, 255, 0.28);
+  border-color: rgba(var(--brand-primary-rgb), 0.28);
   background: linear-gradient(135deg, rgba(180, 223, 255, 0.5), rgba(255, 255, 255, 0.72));
 }
 
 .btn-brand {
   border-radius: 0.85rem;
-  background: linear-gradient(135deg, #1ea7ff 0%, #4fd1ff 100%);
+  background: linear-gradient(135deg, rgba(var(--brand-primary-rgb), 1) 0%, rgba(var(--brand-accent-rgb), 1) 100%);
   color: white;
   font-weight: 700;
-  box-shadow: 0 0 20px rgba(79, 209, 255, 0.35), 0 12px 30px rgba(18, 102, 163, 0.4);
+  box-shadow: 0 0 20px rgba(var(--brand-accent-rgb), 0.35), 0 12px 30px rgba(var(--brand-shadow-rgb), 0.4);
 }
 
 .btn-brand:hover {
@@ -820,14 +919,14 @@ a {
 
 .input:focus {
   outline: none;
-  border-color: #4fd1ff;
-  box-shadow: 0 0 0 3px rgba(79, 209, 255, 0.22);
+  border-color: rgba(var(--brand-accent-rgb), 1);
+  box-shadow: 0 0 0 3px rgba(var(--brand-accent-rgb), 0.22);
 }
 
 select.input {
   appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, rgba(79, 209, 255, 0.95) 50%),
-    linear-gradient(135deg, rgba(79, 209, 255, 0.95) 50%, transparent 50%);
+  background-image: linear-gradient(45deg, transparent 50%, rgba(var(--brand-accent-rgb), 0.95) 50%),
+    linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.95) 50%, transparent 50%);
   background-position: calc(100% - 18px) calc(50% - 3px), calc(100% - 12px) calc(50% - 3px);
   background-size: 6px 6px, 6px 6px;
   background-repeat: no-repeat;
@@ -889,12 +988,22 @@ input[type="radio"] {
 }
 
 .orb-a {
-  background: radial-gradient(circle at 30% 30%, #4fd1ff 0%, #1ea7ff 60%, #0b3c5d 100%);
+  background: radial-gradient(
+    circle at 30% 30%,
+    rgba(var(--brand-accent-rgb), 1) 0%,
+    rgba(var(--brand-primary-rgb), 1) 60%,
+    rgba(var(--brand-shadow-rgb), 1) 100%
+  );
   animation: driftA 8s ease-in-out infinite;
 }
 
 .orb-b {
-  background: radial-gradient(circle at 30% 30%, #4fd1ff 0%, #1ea7ff 55%, #0b3c5d 100%);
+  background: radial-gradient(
+    circle at 30% 30%,
+    rgba(var(--brand-accent-rgb), 1) 0%,
+    rgba(var(--brand-primary-rgb), 1) 55%,
+    rgba(var(--brand-shadow-rgb), 1) 100%
+  );
   animation: driftB 9.4s ease-in-out infinite;
 }
 
@@ -1237,13 +1346,13 @@ input[type="radio"] {
 
 .ws-light .robot-stage {
   border-color: rgba(10, 15, 28, 0.18);
-  background: radial-gradient(circle at center, #e8f5ff 0%, #f7fcff 100%);
-  box-shadow: inset 0 0 28px rgba(30, 167, 255, 0.16), 0 16px 32px rgba(10, 15, 28, 0.14);
+  background: radial-gradient(circle at center, #fff2f6 0%, #fff8fb 100%);
+  box-shadow: inset 0 0 28px rgba(var(--brand-primary-rgb), 0.16), 0 16px 32px rgba(10, 15, 28, 0.14);
 }
 
 .ws-light .robot-grid {
-  background-image: linear-gradient(rgba(30, 167, 255, 0.22) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(30, 167, 255, 0.22) 1px, transparent 1px);
+  background-image: linear-gradient(rgba(var(--robot-eye-rgb), 0.22) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--robot-eye-rgb), 0.22) 1px, transparent 1px);
 }
 
 .ws-light .robot-cta-kicker {
@@ -1355,6 +1464,11 @@ input[type="radio"] {
 @keyframes float3d {
   0%, 100% { transform: perspective(1200px) rotateX(8deg) rotateY(-12deg); }
   50% { transform: perspective(1200px) rotateX(5deg) rotateY(-5deg) translateY(-10px); }
+}
+
+@keyframes float3dMobile {
+  0%, 100% { transform: perspective(860px) rotateX(4deg) rotateY(-4deg) translateY(0); }
+  50% { transform: perspective(860px) rotateX(2deg) rotateY(-2deg) translateY(-6px); }
 }
 
 @keyframes gridPulse {
@@ -1654,8 +1768,8 @@ input[type="radio"] {
   }
 
   .illustration-3d {
-    transform: none;
-    animation: none;
+    transform: perspective(860px) rotateX(4deg) rotateY(-4deg);
+    animation: float3dMobile 7.2s ease-in-out infinite;
   }
 
   .orbit-ring {

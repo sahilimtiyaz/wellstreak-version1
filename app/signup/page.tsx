@@ -2,8 +2,8 @@
 
 export const dynamic = "force-dynamic";
 
-import { useMemo, useState } from "react";
-import { useEffect } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FacebookIcon, GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
 import { BrandLoader } from "@/app/components/brand-loader";
@@ -35,7 +35,16 @@ type SignupForm = {
   acceptTerms: boolean;
 };
 
-const steps = ["Personal", "Company", "Size", "Industry", "Goals", "Referral", "Plan", "Terms"];
+type OAuthProvider = "google" | "github" | "facebook";
+
+type AuthContextState = {
+  userId: string;
+  email: string;
+  needsEmailVerification: boolean;
+};
+
+const detailSteps = ["Personal", "Company", "Size", "Industry", "Goals", "Referral", "Plan", "Terms"];
+const totalSteps = detailSteps.length + 1;
 
 const goals = [
   "Respond to leads instantly",
@@ -45,8 +54,6 @@ const goals = [
   "Unify channel communication",
   "Improve conversion rate",
 ];
-
-type OAuthProvider = "google" | "github" | "facebook";
 
 function fallbackName(email?: string | null) {
   if (!email) {
@@ -61,6 +68,11 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [authCompleted, setAuthCompleted] = useState(false);
+  const [authContext, setAuthContext] = useState<AuthContextState | null>(null);
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [form, setForm] = useState<SignupForm>({
     fullName: "",
     email: "",
@@ -78,7 +90,11 @@ export default function SignupPage() {
     acceptTerms: false,
   });
 
-  const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step]);
+  const progress = useMemo(() => {
+    const completedStepCount = authCompleted ? step + 2 : 1;
+    return (completedStepCount / totalSteps) * 100;
+  }, [authCompleted, step]);
+
   const configError = getSupabaseClientConfigError();
   const appUrl = typeof window !== "undefined" ? window.location.origin : process.env.NEXT_PUBLIC_APP_URL || "";
 
@@ -90,16 +106,47 @@ export default function SignupPage() {
     const ref = params.get("ref")?.trim().toUpperCase() ?? "";
     const coupon = params.get("coupon")?.trim().toUpperCase() ?? "";
 
-    if (!ref && !coupon) {
-      return;
+    if (ref || coupon) {
+      setForm((prev) => ({
+        ...prev,
+        referralCode: ref || prev.referralCode,
+        couponCode: coupon || prev.couponCode,
+        referralSource: ref || coupon ? "Referral" : prev.referralSource,
+      }));
     }
+  }, []);
 
-    setForm((prev) => ({
-      ...prev,
-      referralCode: ref || prev.referralCode,
-      couponCode: coupon || prev.couponCode,
-      referralSource: ref || coupon ? "Referral" : prev.referralSource,
-    }));
+  useEffect(() => {
+    let active = true;
+
+    const hydrateAuthFromSession = async () => {
+      const { data, error: userError } = await supabase.auth.getUser();
+      if (!active || userError || !data.user) {
+        return;
+      }
+
+      setAuthCompleted(true);
+      setAuthContext({
+        userId: data.user.id,
+        email: data.user.email ?? "",
+        needsEmailVerification: false,
+      });
+
+      setForm((prev) => ({
+        ...prev,
+        email: prev.email || data.user.email || "",
+        fullName:
+          prev.fullName ||
+          (typeof data.user.user_metadata?.full_name === "string"
+            ? data.user.user_metadata.full_name
+            : fallbackName(data.user.email)),
+      }));
+    };
+
+    void hydrateAuthFromSession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const updateForm = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
@@ -327,6 +374,55 @@ export default function SignupPage() {
     }
   };
 
+  const validateDetailStep = (stepIndex: number) => {
+    if (stepIndex === 0 && !form.fullName.trim()) {
+      return "Please enter your full name to continue.";
+    }
+    if (stepIndex === 1) {
+      if (!form.companyName.trim()) {
+        return "Please enter your company name.";
+      }
+      if (!form.country.trim()) {
+        return "Please select your country.";
+      }
+    }
+    if (stepIndex === 2 && !form.companySize.trim()) {
+      return "Please select your company size.";
+    }
+    if (stepIndex === 3 && !form.industry.trim()) {
+      return "Please select your industry.";
+    }
+    if (stepIndex === 4 && form.businessGoals.length === 0) {
+      return "Please select at least one business goal.";
+    }
+    if (stepIndex === 7 && !form.acceptTerms) {
+      return "Please accept Terms and Privacy Policy to continue.";
+    }
+    return null;
+  };
+
+  const validateAuthStep = () => {
+    if (!form.fullName.trim()) {
+      return "Please enter your full name.";
+    }
+    if (!form.email.trim()) {
+      return "Please enter your work email.";
+    }
+    if (!form.password) {
+      return "Please enter a password.";
+    }
+    if (form.password.length < 8) {
+      return "Password must be at least 8 characters.";
+    }
+    if (!confirmPassword) {
+      return "Please confirm your password.";
+    }
+    if (form.password !== confirmPassword) {
+      return "Password and confirm password do not match.";
+    }
+    return null;
+  };
+
   const handleOAuthSignup = async (provider: OAuthProvider) => {
     if (configError) {
       setError(configError);
@@ -335,11 +431,13 @@ export default function SignupPage() {
 
     setLoading(true);
     setError(null);
+    setSuccess(null);
 
+    const redirectNext = encodeURIComponent("/signup?auth=1");
     const { error: providerError } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${appUrl}/auth/callback?next=/signup`,
+        redirectTo: `${appUrl}/auth/callback?next=${redirectNext}`,
       },
     });
 
@@ -353,7 +451,7 @@ export default function SignupPage() {
     }
   };
 
-  const submit = async () => {
+  const handleAuthContinue = async () => {
     if (configError) {
       setError(configError);
       return;
@@ -363,88 +461,58 @@ export default function SignupPage() {
     setError(null);
     setSuccess(null);
 
-    if (!form.companyName || !form.industry || !form.companySize || !form.country) {
-      setError("Please complete company details before creating workspace.");
+    const { data: existingUserData } = await supabase.auth.getUser();
+    const existingUser = existingUserData.user;
+
+    if (existingUser) {
+      setAuthCompleted(true);
+      setAuthContext({
+        userId: existingUser.id,
+        email: existingUser.email ?? form.email,
+        needsEmailVerification: false,
+      });
+      setForm((prev) => ({
+        ...prev,
+        email: prev.email || existingUser.email || "",
+        fullName:
+          prev.fullName ||
+          (typeof existingUser.user_metadata?.full_name === "string"
+            ? existingUser.user_metadata.full_name
+            : fallbackName(existingUser.email)),
+      }));
       setLoading(false);
       return;
     }
 
-    const { data: existingUserData } = await supabase.auth.getUser();
-    const oauthUser = existingUserData.user;
-    let alreadyBootstrapped = false;
-
-    let userId: string | null = oauthUser?.id ?? null;
-    let effectiveEmail = oauthUser?.email ?? form.email;
-    let effectiveName = oauthUser
-      ? (typeof oauthUser.user_metadata?.full_name === "string" ? oauthUser.user_metadata.full_name : fallbackName(oauthUser.email))
-      : form.fullName;
-
-    if (!oauthUser) {
-      if (!form.email || !form.password || !form.fullName) {
-        setError("Full name, email, and password are required.");
-        setLoading(false);
-        return;
-      }
-
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: form.email,
-        password: form.password,
-        options: {
-          emailRedirectTo: `${appUrl}/auth/callback?next=/dashboard`,
-          data: {
-            full_name: form.fullName,
-            phone: form.phone,
-          },
-        },
-      });
-
-      if (signUpError) {
-        setError(signUpError.message);
-        setLoading(false);
-        return;
-      }
-
-      userId = data.user?.id ?? null;
-      effectiveEmail = data.user?.email ?? form.email;
-      effectiveName = form.fullName || fallbackName(effectiveEmail);
-
-      const needsEmailVerification = !data.session;
-      if (!data.session) {
-        setSuccess("Signup created. Verify your email from inbox/spam, then login to continue.");
-      }
-
-      if (!userId || !effectiveEmail) {
-        setError("Unable to determine account user information.");
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const profileResult = await ensureUserProfile({
-          userId,
-          email: effectiveEmail,
-          fullName: effectiveName || fallbackName(effectiveEmail),
-        });
-        await ensureCompany({ userId });
-        if (!profileResult.ok) {
-          setSuccess(
-            "Workspace created. Profile sync had a warning but onboarding completed successfully.",
-          );
-        }
-        alreadyBootstrapped = true;
-      } catch (bootstrapError) {
-        setError(
-          bootstrapError instanceof Error ? bootstrapError.message : "Failed to initialize workspace profile.",
-        );
-        setLoading(false);
-        return;
-      }
-
-      if (needsEmailVerification) {
-        setLoading(false);
-        return;
-      }
+    const authValidationError = validateAuthStep();
+    if (authValidationError) {
+      setError(authValidationError);
+      setLoading(false);
+      return;
     }
+
+    const redirectNext = encodeURIComponent("/signup?auth=1");
+    const { data, error: signUpError } = await supabase.auth.signUp({
+      email: form.email.trim(),
+      password: form.password,
+      options: {
+        emailRedirectTo: `${appUrl}/auth/callback?next=${redirectNext}`,
+        data: {
+          full_name: form.fullName.trim(),
+          phone: form.phone.trim() || null,
+        },
+      },
+    });
+
+    if (signUpError) {
+      setError(signUpError.message);
+      setLoading(false);
+      return;
+    }
+
+    const userId = data.user?.id ?? null;
+    const effectiveEmail = data.user?.email ?? form.email.trim();
+    const effectiveName = form.fullName.trim() || fallbackName(effectiveEmail);
 
     if (!userId || !effectiveEmail) {
       setError("Unable to determine account user information.");
@@ -452,30 +520,116 @@ export default function SignupPage() {
       return;
     }
 
-    if (!alreadyBootstrapped) {
-      try {
-        const profileResult = await ensureUserProfile({
-          userId,
-          email: effectiveEmail,
-          fullName: effectiveName || fallbackName(effectiveEmail),
-        });
-        await ensureCompany({ userId });
-        if (!profileResult.ok) {
-          setSuccess(
-            "Workspace created. Profile sync had a warning but onboarding completed successfully.",
-          );
-        }
-      } catch (bootstrapError) {
-        setError(
-          bootstrapError instanceof Error ? bootstrapError.message : "Failed to initialize workspace profile.",
-        );
-        setLoading(false);
-        return;
+    const profileResult = await ensureUserProfile({
+      userId,
+      email: effectiveEmail,
+      fullName: effectiveName,
+    });
+
+    if (!profileResult.ok) {
+      setError(profileResult.error ?? "Failed to create user profile.");
+      setLoading(false);
+      return;
+    }
+
+    setAuthContext({
+      userId,
+      email: effectiveEmail,
+      needsEmailVerification: !data.session,
+    });
+    setAuthCompleted(true);
+    setStep(0);
+    if (!data.session) {
+      setSuccess(
+        "Account created. Verify your email from inbox/spam to activate dashboard login. You can continue onboarding now.",
+      );
+    } else {
+      setSuccess("Authentication complete. Continue with company setup.");
+    }
+    setLoading(false);
+  };
+
+  const handleDetailNext = () => {
+    const validationError = validateDetailStep(step);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    setError(null);
+    setStep((prev) => Math.min(prev + 1, detailSteps.length - 1));
+  };
+
+  const submit = async () => {
+    if (configError) {
+      setError(configError);
+      return;
+    }
+
+    const validationError = validateDetailStep(step);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccess(null);
+
+    let userId = authContext?.userId ?? null;
+    let effectiveEmail = authContext?.email ?? form.email.trim();
+    let effectiveName = form.fullName.trim() || fallbackName(effectiveEmail);
+    let needsEmailVerification = authContext?.needsEmailVerification ?? false;
+
+    if (!userId) {
+      const { data: existingUserData } = await supabase.auth.getUser();
+      const currentUser = existingUserData.user;
+      if (currentUser) {
+        userId = currentUser.id;
+        effectiveEmail = currentUser.email ?? effectiveEmail;
+        effectiveName =
+          form.fullName.trim() ||
+          (typeof currentUser.user_metadata?.full_name === "string"
+            ? currentUser.user_metadata.full_name
+            : fallbackName(currentUser.email));
+        needsEmailVerification = false;
       }
     }
 
-    router.push("/dashboard");
+    if (!userId || !effectiveEmail) {
+      setError("Authentication context is missing. Complete account authentication first.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const profileResult = await ensureUserProfile({
+        userId,
+        email: effectiveEmail,
+        fullName: effectiveName,
+      });
+
+      if (!profileResult.ok) {
+        throw new Error(profileResult.error || "Failed to create user profile.");
+      }
+
+      await ensureCompany({ userId });
+
+      if (needsEmailVerification) {
+        setSuccess("Workspace created. Verify your email before logging in to the dashboard.");
+        router.push("/login");
+        return;
+      }
+
+      router.push("/dashboard");
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Failed to complete workspace setup.");
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const currentStepLabel = authCompleted ? detailSteps[step] : "Auth";
+  const currentStepCount = authCompleted ? step + 2 : 1;
 
   return (
     <div className="min-h-screen grid-overlay">
@@ -485,182 +639,353 @@ export default function SignupPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">ONBOARDING</p>
-              <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">Create your WellStreak AI workspace</h1>
+              <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">
+                Create your WellStreak AI workspace
+              </h1>
+              <p className="mt-2 text-sm muted">Step {currentStepLabel}</p>
             </div>
-            <p className="text-xs muted sm:text-sm">Step {step + 1} / {steps.length}</p>
-          </div>
-
-          <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <button type="button" onClick={() => void handleOAuthSignup("google")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
-              <GoogleIcon className="h-4 w-4" />
-              Google
-            </button>
-            <button type="button" onClick={() => void handleOAuthSignup("github")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
-              <GithubIcon className="h-4 w-4" />
-              GitHub
-            </button>
-            <button type="button" onClick={() => void handleOAuthSignup("facebook")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
-              <FacebookIcon className="h-4 w-4" />
-              Facebook
-            </button>
+            <p className="text-xs muted sm:text-sm">
+              Step {currentStepCount} / {totalSteps}
+            </p>
           </div>
 
           <div className="mt-6 h-2 rounded-full bg-[#152544]">
-            <div className="h-2 rounded-full bg-gradient-to-r from-[#4f8cff] to-[#31d6c8] transition-all" style={{ width: `${progress}%` }} />
+            <div
+              className="h-2 rounded-full bg-gradient-to-r from-[#4f8cff] to-[#31d6c8] transition-all"
+              style={{ width: `${progress}%` }}
+            />
           </div>
 
-          <div className="mt-7 space-y-4">
-            {step === 0 ? (
-              <>
-                <input className="input" placeholder="Full Name" value={form.fullName} onChange={(e) => updateForm("fullName", e.target.value)} />
-                <input className="input" type="email" placeholder="Work Email" value={form.email} onChange={(e) => updateForm("email", e.target.value)} />
-                <input className="input" type="password" placeholder="Password" value={form.password} onChange={(e) => updateForm("password", e.target.value)} />
-                <input className="input" placeholder="Phone (optional)" value={form.phone} onChange={(e) => updateForm("phone", e.target.value)} />
-              </>
-            ) : null}
+          {!authCompleted ? (
+            <div className="mt-7 space-y-5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => void handleOAuthSignup("google")}
+                  className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold"
+                  disabled={loading}
+                >
+                  <GoogleIcon className="h-4 w-4" />
+                  Google
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOAuthSignup("github")}
+                  className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold"
+                  disabled={loading}
+                >
+                  <GithubIcon className="h-4 w-4" />
+                  GitHub
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOAuthSignup("facebook")}
+                  className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold"
+                  disabled={loading}
+                >
+                  <FacebookIcon className="h-4 w-4" />
+                  Facebook
+                </button>
+              </div>
 
-            {step === 1 ? (
-              <>
-                <input className="input" placeholder="Company Name" value={form.companyName} onChange={(e) => updateForm("companyName", e.target.value)} />
-                <select className="input" value={form.country} onChange={(e) => updateForm("country", e.target.value)}>
-                  <option value="IN">India</option>
-                  <option value="US">United States</option>
-                  <option value="AE">UAE</option>
-                  <option value="GB">United Kingdom</option>
-                </select>
-              </>
-            ) : null}
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-white/15" />
+                <span className="text-xs uppercase tracking-[0.18em] text-white/55">or</span>
+                <span className="h-px flex-1 bg-white/15" />
+              </div>
 
-            {step === 2 ? (
-              <select className="input" value={form.companySize} onChange={(e) => updateForm("companySize", e.target.value)}>
-                <option value="1-10">1-10 employees</option>
-                <option value="11-50">11-50 employees</option>
-                <option value="51-200">51-200 employees</option>
-                <option value="200+">200+ employees</option>
-              </select>
-            ) : null}
-
-            {step === 3 ? (
-              <select className="input" value={form.industry} onChange={(e) => updateForm("industry", e.target.value)}>
-                <option>Agencies</option>
-                <option>E-commerce</option>
-                <option>Coaching</option>
-                <option>Service businesses</option>
-                <option>Startups</option>
-                <option>Healthcare / Wellness</option>
-                <option>Education</option>
-              </select>
-            ) : null}
-
-            {step === 4 ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {goals.map((goal) => (
+              <div className="space-y-4">
+                <input
+                  className="input"
+                  placeholder="Full Name"
+                  value={form.fullName}
+                  onChange={(event) => updateForm("fullName", event.target.value)}
+                />
+                <input
+                  className="input"
+                  type="email"
+                  placeholder="Work Email"
+                  value={form.email}
+                  onChange={(event) => updateForm("email", event.target.value)}
+                />
+                <div className="relative">
+                  <input
+                    className="input pr-20"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Password"
+                    value={form.password}
+                    onChange={(event) => updateForm("password", event.target.value)}
+                  />
                   <button
-                    key={goal}
                     type="button"
-                    onClick={() => toggleGoal(goal)}
-                    className={`rounded-xl border px-3 py-2 text-left text-sm ${
-                      form.businessGoals.includes(goal)
-                        ? "border-blue-300/60 bg-blue-500/20 text-white"
-                        : "border-[#2c3d66] bg-[#101b33] text-slate-300"
-                    }`}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-white/20 px-2 py-1 text-xs font-semibold text-white/80"
                   >
-                    {goal}
+                    {showPassword ? "Hide" : "Show"}
                   </button>
-                ))}
+                </div>
+                <div className="relative">
+                  <input
+                    className="input pr-20"
+                    type={showConfirmPassword ? "text" : "password"}
+                    placeholder="Confirm Password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-white/20 px-2 py-1 text-xs font-semibold text-white/80"
+                  >
+                    {showConfirmPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <input
+                  className="input"
+                  placeholder="Phone (optional)"
+                  value={form.phone}
+                  onChange={(event) => updateForm("phone", event.target.value)}
+                />
               </div>
-            ) : null}
+            </div>
+          ) : (
+            <div className="mt-7 space-y-4">
+              {step === 0 ? (
+                <>
+                  <input
+                    className="input"
+                    placeholder="Full Name"
+                    value={form.fullName}
+                    onChange={(event) => updateForm("fullName", event.target.value)}
+                  />
+                  <input className="input opacity-80" type="email" value={form.email} readOnly />
+                  <input
+                    className="input"
+                    placeholder="Phone (optional)"
+                    value={form.phone}
+                    onChange={(event) => updateForm("phone", event.target.value)}
+                  />
+                </>
+              ) : null}
 
-            {step === 5 ? (
-              <div className="space-y-3">
-                <select className="input" value={form.referralSource} onChange={(e) => updateForm("referralSource", e.target.value)}>
-                  <option>Google</option>
-                  <option>Instagram</option>
-                  <option>YouTube</option>
-                  <option>Referral</option>
-                  <option>LinkedIn</option>
+              {step === 1 ? (
+                <>
+                  <input
+                    className="input"
+                    placeholder="Company Name"
+                    value={form.companyName}
+                    onChange={(event) => updateForm("companyName", event.target.value)}
+                  />
+                  <select className="input" value={form.country} onChange={(event) => updateForm("country", event.target.value)}>
+                    <option value="IN">India</option>
+                    <option value="US">United States</option>
+                    <option value="AE">UAE</option>
+                    <option value="GB">United Kingdom</option>
+                  </select>
+                </>
+              ) : null}
+
+              {step === 2 ? (
+                <select className="input" value={form.companySize} onChange={(event) => updateForm("companySize", event.target.value)}>
+                  <option value="1-10">1-10 employees</option>
+                  <option value="11-50">11-50 employees</option>
+                  <option value="51-200">51-200 employees</option>
+                  <option value="200+">200+ employees</option>
                 </select>
-                <input
-                  className="input"
-                  value={form.referralCode}
-                  onChange={(e) => updateForm("referralCode", e.target.value.toUpperCase())}
-                  placeholder="Referral Code (optional)"
-                />
-                <input
-                  className="input"
-                  value={form.couponCode}
-                  onChange={(e) => updateForm("couponCode", e.target.value.toUpperCase())}
-                  placeholder="Coupon Code (optional)"
-                />
-                <p className="text-xs muted">
-                  Use a valid referral code to unlock referral discount on first paid billing cycle.
-                </p>
-              </div>
-            ) : null}
+              ) : null}
 
-            {step === 6 ? (
-              <div className="space-y-2">
-                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
-                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "single_monthly"} onChange={() => updateForm("planType", "single_monthly")} />
-                  <span className="text-sm sm:text-base">Single AI - INR 2,999 / month</span>
-                </label>
-                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
-                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "single_yearly"} onChange={() => updateForm("planType", "single_yearly")} />
-                  <span className="text-sm sm:text-base">Single AI - INR 29,990 / year</span>
-                </label>
-                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
-                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "team_monthly"} onChange={() => updateForm("planType", "team_monthly")} />
-                  <span className="text-sm sm:text-base">Full AI Team - INR 7,499 / month</span>
-                </label>
-                <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
-                  <input className="mt-0.5 shrink-0" type="radio" name="plan" checked={form.planType === "team_yearly"} onChange={() => updateForm("planType", "team_yearly")} />
-                  <span className="text-sm sm:text-base">Full AI Team - INR 74,990 / year</span>
-                </label>
-              </div>
-            ) : null}
+              {step === 3 ? (
+                <select className="input" value={form.industry} onChange={(event) => updateForm("industry", event.target.value)}>
+                  <option>Agencies</option>
+                  <option>E-commerce</option>
+                  <option>Coaching</option>
+                  <option>Service businesses</option>
+                  <option>Startups</option>
+                  <option>Healthcare / Wellness</option>
+                  <option>Education</option>
+                </select>
+              ) : null}
 
-            {step === 7 ? (
-              <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
-                <input className="mt-0.5 shrink-0" type="checkbox" checked={form.acceptTerms} onChange={(e) => updateForm("acceptTerms", e.target.checked)} />
-                <span>
-                  I accept Terms and Privacy Policy, and agree to referral terms if a referral/coupon code is used.
-                  Referral terms: one code per new workspace, no self-referrals, and rewards apply only after successful paid conversion.
-                </span>
-              </label>
-            ) : null}
-          </div>
+              {step === 4 ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {goals.map((goal) => (
+                    <button
+                      key={goal}
+                      type="button"
+                      onClick={() => toggleGoal(goal)}
+                      className={`rounded-xl border px-3 py-2 text-left text-sm ${
+                        form.businessGoals.includes(goal)
+                          ? "border-blue-300/60 bg-blue-500/20 text-white"
+                          : "border-[#2c3d66] bg-[#101b33] text-slate-300"
+                      }`}
+                    >
+                      {goal}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
 
-          {error ? <p className="mt-4 break-words rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
-          {success ? <p className="mt-4 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{success}</p> : null}
+              {step === 5 ? (
+                <div className="space-y-3">
+                  <select className="input" value={form.referralSource} onChange={(event) => updateForm("referralSource", event.target.value)}>
+                    <option>Google</option>
+                    <option>Instagram</option>
+                    <option>YouTube</option>
+                    <option>Referral</option>
+                    <option>LinkedIn</option>
+                  </select>
+                  <input
+                    className="input"
+                    value={form.referralCode}
+                    onChange={(event) => updateForm("referralCode", event.target.value.toUpperCase())}
+                    placeholder="Referral Code (optional)"
+                  />
+                  <input
+                    className="input"
+                    value={form.couponCode}
+                    onChange={(event) => updateForm("couponCode", event.target.value.toUpperCase())}
+                    placeholder="Coupon Code (optional)"
+                  />
+                  <p className="text-xs muted">
+                    Use a valid referral code to unlock referral discount on the first paid billing cycle.
+                  </p>
+                </div>
+              ) : null}
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <button
-              type="button"
-              onClick={() => setStep((prev) => Math.max(prev - 1, 0))}
-              disabled={step === 0 || loading}
-              className="btn-ghost w-full px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:w-auto"
-            >
-              Back
-            </button>
-            {step < steps.length - 1 ? (
-              <button type="button" onClick={() => setStep((prev) => Math.min(prev + 1, steps.length - 1))} className="btn-brand w-full px-4 py-2 text-sm sm:w-auto">
-                Continue
+              {step === 6 ? (
+                <div className="space-y-2">
+                  <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                    <input
+                      className="mt-0.5 shrink-0"
+                      type="radio"
+                      name="plan"
+                      checked={form.planType === "single_monthly"}
+                      onChange={() => updateForm("planType", "single_monthly")}
+                    />
+                    <span className="text-sm sm:text-base">Single AI - INR 2,999 / month</span>
+                  </label>
+                  <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                    <input
+                      className="mt-0.5 shrink-0"
+                      type="radio"
+                      name="plan"
+                      checked={form.planType === "single_yearly"}
+                      onChange={() => updateForm("planType", "single_yearly")}
+                    />
+                    <span className="text-sm sm:text-base">Single AI - INR 29,990 / year</span>
+                  </label>
+                  <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                    <input
+                      className="mt-0.5 shrink-0"
+                      type="radio"
+                      name="plan"
+                      checked={form.planType === "team_monthly"}
+                      onChange={() => updateForm("planType", "team_monthly")}
+                    />
+                    <span className="text-sm sm:text-base">Full AI Team - INR 7,499 / month</span>
+                  </label>
+                  <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                    <input
+                      className="mt-0.5 shrink-0"
+                      type="radio"
+                      name="plan"
+                      checked={form.planType === "team_yearly"}
+                      onChange={() => updateForm("planType", "team_yearly")}
+                    />
+                    <span className="text-sm sm:text-base">Full AI Team - INR 74,990 / year</span>
+                  </label>
+                </div>
+              ) : null}
+
+              {step === 7 ? (
+                <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
+                  <input
+                    className="mt-0.5 shrink-0"
+                    type="checkbox"
+                    checked={form.acceptTerms}
+                    onChange={(event) => updateForm("acceptTerms", event.target.checked)}
+                  />
+                  <span>
+                    I accept Terms and Privacy Policy, and agree to referral terms if a referral/coupon code is used.
+                    Referral terms: one code per new workspace, no self-referrals, and rewards apply only after
+                    successful paid conversion.
+                  </span>
+                </label>
+              ) : null}
+            </div>
+          )}
+
+          {error ? (
+            <p className="mt-4 break-words rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+              {error}
+            </p>
+          ) : null}
+          {success ? (
+            <p className="mt-4 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
+              {success}
+            </p>
+          ) : null}
+
+          {!authCompleted ? (
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm muted">
+                Already have an account?{" "}
+                <Link href="/login" className="font-semibold text-white">
+                  Login
+                </Link>
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleAuthContinue()}
+                className="btn-brand w-full px-4 py-2 text-sm sm:w-auto"
+                disabled={loading}
+              >
+                {loading ? "Authenticating..." : "Continue to Company Details"}
               </button>
-            ) : (
-              <button type="button" onClick={submit} disabled={loading || !form.acceptTerms} className="btn-brand w-full px-4 py-2 text-sm disabled:opacity-50 sm:w-auto">
-                {loading ? "Creating..." : "Create Workspace"}
+            </div>
+          ) : (
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                onClick={() => setStep((prev) => Math.max(prev - 1, 0))}
+                disabled={step === 0 || loading}
+                className="btn-ghost w-full px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:w-auto"
+              >
+                Back
               </button>
-            )}
-          </div>
+              {step < detailSteps.length - 1 ? (
+                <button type="button" onClick={() => handleDetailNext()} className="btn-brand w-full px-4 py-2 text-sm sm:w-auto">
+                  Continue
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void submit()}
+                  disabled={loading || !form.acceptTerms}
+                  className="btn-brand w-full px-4 py-2 text-sm disabled:opacity-50 sm:w-auto"
+                >
+                  {loading ? "Creating..." : "Create Workspace"}
+                </button>
+              )}
+            </div>
+          )}
         </section>
       </main>
+
       {loading ? (
         <div className="fixed inset-0 z-[80] bg-[#060b18]/82 px-4 py-6 backdrop-blur-sm">
-          <BrandLoader title="Completing Signup" subtitle="Provisioning workspace, profile, and onboarding context." centered compact />
+          <BrandLoader
+            title={authCompleted ? "Completing Signup" : "Authenticating Account"}
+            subtitle={
+              authCompleted
+                ? "Provisioning workspace, profile, and onboarding context."
+                : "Creating secure account and preparing onboarding."
+            }
+            centered
+            compact
+          />
         </div>
       ) : null}
     </div>
   );
 }
-
-

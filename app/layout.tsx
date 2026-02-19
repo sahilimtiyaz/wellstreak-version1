@@ -48,8 +48,12 @@ export default function RootLayout({
             </div>
           </div>
 
-          <div className="ai-eye-beam ai-eye-beam-left" />
-          <div className="ai-eye-beam ai-eye-beam-right" />
+          <div className="ai-eye-beam ai-eye-beam-left ai-eye-beam-left-1" />
+          <div className="ai-eye-beam ai-eye-beam-right ai-eye-beam-right-1" />
+          <div className="ai-eye-beam ai-eye-beam-left ai-eye-beam-left-2" />
+          <div className="ai-eye-beam ai-eye-beam-right ai-eye-beam-right-2" />
+          <div className="ai-eye-beam ai-eye-beam-left ai-eye-beam-left-3" />
+          <div className="ai-eye-beam ai-eye-beam-right ai-eye-beam-right-3" />
           <div className="laser-beam laser-beam-a" />
           <div className="laser-beam laser-beam-b" />
           <div className="laser-beam laser-beam-c" />

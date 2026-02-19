@@ -23,11 +23,11 @@ const environmentUrls: Record<RuntimeEnv, string> = {
   staging:
     process.env.NEXT_PUBLIC_STAGING_APP_URL ??
     process.env.NEXT_PUBLIC_APP_URL ??
-    "https://wellstreak-version1.vercel.app",
+    "https://wellstreakai.com",
   production:
     process.env.NEXT_PUBLIC_PROD_APP_URL ??
     process.env.NEXT_PUBLIC_APP_URL ??
-    "https://wellstreak-version1.vercel.app",
+    "https://wellstreakai.com",
 };
 
 export const appConfig = {
@@ -38,7 +38,7 @@ export const appConfig = {
   publicBaseUrl: environmentUrls[runtimeEnv],
   canonicalHost:
     process.env.CANONICAL_HOST ??
-    (runtimeEnv === "production" ? "wellstreak-version1.vercel.app" : ""),
+    (runtimeEnv === "production" ? "wellstreakai.com" : ""),
   enforceCanonicalHost:
     (process.env.ENFORCE_CANONICAL_HOST ?? "false").toLowerCase() === "true",
   enforceHttps:
