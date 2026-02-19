@@ -46,15 +46,46 @@ export function isSameOriginRequest(request: Request) {
     return true;
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-  if (!appUrl) {
-    return true;
-  }
-
   try {
-    const originHost = new URL(origin).host;
-    const appHost = new URL(appUrl).host;
-    return originHost === appHost;
+    const normalizeHost = (input: string) => {
+      const trimmed = input.trim();
+      if (!trimmed) {
+        return null;
+      }
+
+      let hostname = "";
+      try {
+        hostname = new URL(trimmed).hostname;
+      } catch {
+        try {
+          hostname = new URL(`https://${trimmed}`).hostname;
+        } catch {
+          return null;
+        }
+      }
+
+      const normalized = hostname.toLowerCase().replace(/\.$/, "");
+      return normalized.startsWith("www.") ? normalized.slice(4) : normalized;
+    };
+
+    const originHost = normalizeHost(origin);
+    if (!originHost) {
+      return false;
+    }
+
+    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0] ?? "";
+    const requestHost = request.headers.get("host") ?? "";
+    const requestUrlHost = new URL(request.url).host;
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+    const canonicalHost = process.env.CANONICAL_HOST ?? "";
+
+    const allowedHosts = new Set(
+      [forwardedHost, requestHost, requestUrlHost, appUrl, canonicalHost]
+        .map((value) => normalizeHost(value))
+        .filter((value): value is string => Boolean(value)),
+    );
+
+    return allowedHosts.has(originHost);
   } catch {
     return false;
   }
@@ -137,4 +168,3 @@ export function buildCsrfToken(input: string) {
   const secret = process.env.CSRF_SECRET || "wellstreak-default-csrf";
   return crypto.createHmac("sha256", secret).update(input).digest("hex");
 }
-
