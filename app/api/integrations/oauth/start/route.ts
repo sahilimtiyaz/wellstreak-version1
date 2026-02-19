@@ -1,5 +1,6 @@
 import { fail } from "@/lib/api";
 import { supabaseServer } from "@/lib/supabase-server";
+import { enforceTrialIntegrationActivation } from "@/lib/trial-limits";
 
 type Platform = "facebook" | "instagram";
 
@@ -27,6 +28,15 @@ export async function GET(request: Request) {
   }
   if (userLookup.data.company_id !== companyId && userLookup.data.role !== "super_admin") {
     return fail("User is not authorized for this workspace.", 403);
+  }
+
+  const trialLimit = await enforceTrialIntegrationActivation({
+    companyId,
+    platform,
+    shouldActivate: true,
+  });
+  if (!trialLimit.ok) {
+    return fail(trialLimit.message ?? "Trial integration limit reached.", trialLimit.status ?? 403);
   }
 
   const appId = process.env.FACEBOOK_APP_ID;

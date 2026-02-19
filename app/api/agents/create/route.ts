@@ -2,6 +2,7 @@ import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { HIRE_ROLE_OPTIONS, defaultPromptTemplate, normalizeRoleKey, supportedChannelList } from "@/lib/agents";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
+import { enforceTrialAgentLimits } from "@/lib/trial-limits";
 
 type CreateAgentPayload = {
   roleKey: string;
@@ -52,12 +53,28 @@ export async function POST(request: Request) {
   const basePrice = HIRE_ROLE_OPTIONS.find((item) => item.key === roleKey)?.basePrice ?? 2999;
   const paidChannels = Math.max(channels.length - INCLUDED_CHANNELS, 0);
   const monthlyPrice = basePrice + paidChannels * CHANNEL_ADDON_FEE;
+
+  const trialLimits = await enforceTrialAgentLimits({
+    companyId: scope.companyId,
+    requestedChannels: channels.length,
+  });
+  if (!trialLimits.ok) {
+    return fail(trialLimits.message ?? "Trial limit reached.", trialLimits.status ?? 403);
+  }
+
   const systemPrompt = defaultPromptTemplate({
     roleKey,
     roleLabel: body.roleLabel,
     companyName,
     tone,
   });
+  const defaultBehaviorRules = {
+    productivity_mode: "high",
+    human_like_style: true,
+    response_framework: ["answer", "reason", "next_step"],
+    escalation_policy: "escalate_sensitive_or_uncertain_cases",
+    manager_memories: [],
+  };
 
   const { data: agent, error: agentError } = await supabaseServer
     .from("ai_agents")
@@ -69,7 +86,7 @@ export async function POST(request: Request) {
       monthly_price: monthlyPrice,
       tone,
       system_prompt: systemPrompt,
-      behavior_rules: {},
+      behavior_rules: defaultBehaviorRules,
       created_by: scope.userId ?? null,
       status: "online",
       is_active: true,
@@ -117,7 +134,7 @@ export async function POST(request: Request) {
       uploaded_knowledge: [],
       instruction: "",
       system_prompt: systemPrompt,
-      behavior_rules: {},
+      behavior_rules: defaultBehaviorRules,
     },
     { onConflict: "agent_id" },
   );

@@ -51,3 +51,6 @@ export const PLAN_CONFIG: Record<
 export const FREE_TRIAL_DAYS = 7;
 export const REFERRAL_COMMISSION_PERCENT = 10;
 export const REFERRAL_DISCOUNT_PERCENT = 5;
+export const TRIAL_MAX_AI_EMPLOYEES = 1;
+export const TRIAL_MAX_ACTIVE_INTEGRATIONS = 2;
+export const TRIAL_MAX_CHANNELS_PER_EMPLOYEE = 2;

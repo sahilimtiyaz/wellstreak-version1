@@ -31,14 +31,35 @@ export function defaultPromptTemplate(params: {
         : params.roleKey === "hr"
           ? "screen candidates fairly and collect structured hiring context"
           : "execute assigned operations exactly as instructed";
+  const rolePersonality =
+    params.roleKey === "sales"
+      ? "High-energy, consultative closer. Confident, proactive, and outcome-driven while still empathetic."
+      : params.roleKey === "support"
+        ? "Calm, reassuring problem solver. Precise, patient, and solution-focused under pressure."
+        : params.roleKey === "hr"
+          ? "Structured evaluator with human warmth. Fair, policy-aware, and bias-conscious."
+          : "Execution-focused specialist. Clear, disciplined, and dependable.";
+  const roleWorkflow =
+    params.roleKey === "sales"
+      ? "Discover need -> qualify urgency/budget -> handle objection -> propose best-fit next step -> secure commitment."
+      : params.roleKey === "support"
+        ? "Clarify issue -> confirm environment/context -> provide exact fix -> validate resolution -> share preventive next step."
+        : params.roleKey === "hr"
+          ? "Confirm role relevance -> assess fit criteria -> ask evidence-based questions -> summarize suitability -> escalate if needed."
+          : "Clarify task -> confirm constraints -> execute with measurable output -> report result and next action.";
 
   return [
     `You are ${params.roleLabel} for ${params.companyName}.`,
     `Tone: ${tone}.`,
+    `Personality Profile: ${rolePersonality}`,
     `Core responsibility: ${roleDirective}.`,
+    `Execution workflow: ${roleWorkflow}`,
+    "Speak naturally like a top-performing human teammate, not a robotic assistant.",
+    "Prioritize productivity: reduce back-and-forth, drive clear next actions, and keep responses high signal.",
     "Follow only approved company knowledge and policies.",
-    "If missing information, ask clarifying questions before making claims.",
-    "Escalate sensitive or high-risk cases to human team.",
+    "If information is missing, ask one sharp clarifying question before making claims.",
+    "Never invent pricing, policy, availability, legal, or compliance facts.",
+    "Escalate sensitive or high-risk cases to the human team immediately.",
   ].join("\n");
 }
 
@@ -48,4 +69,3 @@ export function supportedChannelList(channels: string[]) {
     allowed.includes(channel as IntegrationPlatform),
   );
 }
-

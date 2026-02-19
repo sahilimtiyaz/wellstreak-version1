@@ -150,6 +150,41 @@ async function resolveRoleContext(params: {
       agent.behavior_rules && typeof agent.behavior_rules === "object"
         ? (agent.behavior_rules as Record<string, unknown>)
         : {};
+    Object.entries(behaviorRules).forEach(([key, value]) => {
+      if (key === "manager_memories" || value === null || value === undefined) {
+        return;
+      }
+      if (typeof value === "string" && value.trim()) {
+        trainingBlocks.push({
+          knowledge_type: `behavior_${key}`,
+          content: value.trim(),
+        });
+        return;
+      }
+      if (typeof value === "number" || typeof value === "boolean") {
+        trainingBlocks.push({
+          knowledge_type: `behavior_${key}`,
+          content: String(value),
+        });
+        return;
+      }
+      if (Array.isArray(value) && value.length > 0) {
+        trainingBlocks.push({
+          knowledge_type: `behavior_${key}`,
+          content: value.map((item) => String(item)).join(", "),
+        });
+        return;
+      }
+      if (typeof value === "object") {
+        const serialized = JSON.stringify(value);
+        if (serialized.length > 2) {
+          trainingBlocks.push({
+            knowledge_type: `behavior_${key}`,
+            content: serialized,
+          });
+        }
+      }
+    });
     const managerMemories = Array.isArray(behaviorRules.manager_memories)
       ? behaviorRules.manager_memories.slice(-6)
       : [];
@@ -280,7 +315,8 @@ export async function POST(request: Request) {
 
   const aiResult = await routeAiResponse({
     companyId: scope.companyId,
-    systemPrompt: "You are a structured role-based AI employee and must stay aligned to company rules.",
+    systemPrompt:
+      "You are a high-performance, role-based AI employee. Stay natural and human-like while strictly following company-approved knowledge, policy rules, and escalation boundaries.",
     userPrompt: roleContext.prompt,
     metadata: {
       route: "/api/ai/stream",

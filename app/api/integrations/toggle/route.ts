@@ -1,6 +1,7 @@
 import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import type { IntegrationPlatform } from "@/lib/types";
 import { supabaseServer } from "@/lib/supabase-server";
+import { enforceTrialIntegrationActivation } from "@/lib/trial-limits";
 
 type TogglePayload = {
   platform: IntegrationPlatform;
@@ -20,6 +21,15 @@ export async function PUT(request: Request) {
   const body = (await request.json()) as TogglePayload;
   if (!body.platform || typeof body.isActive !== "boolean") {
     return fail("platform and isActive are required.", 400);
+  }
+
+  const trialLimit = await enforceTrialIntegrationActivation({
+    companyId: scope.companyId,
+    platform: body.platform,
+    shouldActivate: body.isActive,
+  });
+  if (!trialLimit.ok) {
+    return fail(trialLimit.message ?? "Trial integration limit reached.", trialLimit.status ?? 403);
   }
 
   const { data, error } = await supabaseServer

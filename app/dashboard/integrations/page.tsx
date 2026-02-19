@@ -28,9 +28,11 @@ export default function IntegrationsPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [isTrialPlan, setIsTrialPlan] = useState(false);
 
   const [waToken, setWaToken] = useState("");
   const [waPhoneId, setWaPhoneId] = useState("");
+  const [telegramToken, setTelegramToken] = useState("");
 
   const widgetSnippet = useMemo(
     () =>
@@ -74,6 +76,18 @@ export default function IntegrationsPage() {
       return;
     }
     void loadIntegrations(headers);
+
+    const loadCountdown = async () => {
+      const response = await fetch("/api/subscriptions/countdown", { headers });
+      if (!response.ok) {
+        return;
+      }
+      const payload = (await response.json().catch(() => null)) as
+        | { data?: { mode?: string } }
+        | null;
+      setIsTrialPlan(payload?.data?.mode === "trial");
+    };
+    void loadCountdown();
   }, [headers]);
 
   const connectOAuth = (platform: "facebook" | "instagram") => {
@@ -118,6 +132,38 @@ export default function IntegrationsPage() {
     setWorking(false);
   };
 
+  const testTelegram = async () => {
+    if (!headers) {
+      return;
+    }
+    setWorking(true);
+    setError(null);
+    setStatus(null);
+
+    const response = await fetch("/api/integrations/test", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        platform: "telegram",
+        token: telegramToken,
+      }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? "Telegram connection test failed.");
+      setWorking(false);
+      return;
+    }
+
+    setStatus("Telegram integration connected and verified.");
+    await loadIntegrations(headers);
+    setWorking(false);
+  };
+
   const copySnippet = async () => {
     try {
       await navigator.clipboard.writeText(widgetSnippet);
@@ -135,6 +181,12 @@ export default function IntegrationsPage() {
       title="Integrations"
       description="Connect communication channels once and route conversations to the right AI employee in real time."
     >
+      {isTrialPlan ? (
+        <p className="mb-4 rounded-lg border border-amber-300/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          Trial limit active: up to 2 connected integrations. Upgrade to unlock unlimited channel activation.
+        </p>
+      ) : null}
+
       <section className="grid gap-4 xl:grid-cols-2">
         <article className="glass-card p-4 sm:p-6">
           <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
@@ -187,6 +239,29 @@ export default function IntegrationsPage() {
           </div>
         </article>
 
+        <article className="glass-card p-4 sm:p-6">
+          <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
+            <TelegramIcon className="h-5 w-5" />
+            Telegram Bot API
+          </h2>
+          <div className="mt-3 space-y-2">
+            <input
+              className="input"
+              value={telegramToken}
+              onChange={(event) => setTelegramToken(event.target.value)}
+              placeholder="Telegram bot token"
+            />
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void testTelegram()} disabled={working}>
+              {working ? "Testing..." : "Test Connection"}
+            </button>
+            <p className={`text-xs ${connectedPlatforms.has("telegram") ? "text-emerald-300" : "text-white/60"}`}>
+              {connectedPlatforms.has("telegram") ? "Connected" : "Not connected"}
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <section className="mt-4 grid gap-4 xl:grid-cols-2">
         <article className="glass-card p-4 sm:p-6">
           <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
             <WebchatIcon className="h-5 w-5" />

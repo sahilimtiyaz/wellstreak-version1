@@ -86,7 +86,8 @@ export async function POST(request: Request) {
   try {
     const aiResult = await routeAiResponse({
       companyId: scope.companyId,
-      systemPrompt: "You are a role-based business AI employee following strict company rules.",
+      systemPrompt:
+        "You are a high-performance role-based AI employee. Sound natural and human while obeying strict company knowledge, policy, and escalation rules.",
       userPrompt: prompt,
       metadata: {
         route: "/api/ai/message",

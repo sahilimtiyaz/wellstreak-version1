@@ -1,6 +1,7 @@
 import { fail } from "@/lib/api";
 import { encryptSecret } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
+import { enforceTrialIntegrationActivation } from "@/lib/trial-limits";
 
 type State = {
   companyId: string;
@@ -59,6 +60,15 @@ export async function GET(request: Request) {
   const tokenPayload = (await tokenResponse.json()) as { access_token?: string };
   if (!tokenPayload.access_token) {
     return fail("OAuth token exchange returned no access_token.", 400);
+  }
+
+  const trialLimit = await enforceTrialIntegrationActivation({
+    companyId: state.companyId,
+    platform: state.platform,
+    shouldActivate: true,
+  });
+  if (!trialLimit.ok) {
+    return fail(trialLimit.message ?? "Trial integration limit reached.", trialLimit.status ?? 403);
   }
 
   let finalToken = tokenPayload.access_token;

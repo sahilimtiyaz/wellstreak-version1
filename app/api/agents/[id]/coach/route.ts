@@ -226,6 +226,41 @@ export async function POST(request: Request, context: RouteContext) {
     agent.behavior_rules && typeof agent.behavior_rules === "object"
       ? (agent.behavior_rules as Record<string, unknown>)
       : {};
+  Object.entries(behaviorRules).forEach(([key, value]) => {
+    if (key === "manager_memories" || value === null || value === undefined) {
+      return;
+    }
+    if (typeof value === "string" && value.trim()) {
+      knowledgeBlocks.push({
+        knowledge_type: `behavior_${key}`,
+        content: value.trim(),
+      });
+      return;
+    }
+    if (typeof value === "number" || typeof value === "boolean") {
+      knowledgeBlocks.push({
+        knowledge_type: `behavior_${key}`,
+        content: String(value),
+      });
+      return;
+    }
+    if (Array.isArray(value) && value.length > 0) {
+      knowledgeBlocks.push({
+        knowledge_type: `behavior_${key}`,
+        content: value.map((item) => String(item)).join(", "),
+      });
+      return;
+    }
+    if (typeof value === "object") {
+      const serialized = JSON.stringify(value);
+      if (serialized.length > 2) {
+        knowledgeBlocks.push({
+          knowledge_type: `behavior_${key}`,
+          content: serialized,
+        });
+      }
+    }
+  });
   const managerMemories = Array.isArray(behaviorRules.manager_memories)
     ? behaviorRules.manager_memories.slice(-10)
     : [];

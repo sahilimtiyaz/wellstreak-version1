@@ -2,11 +2,12 @@
 
 export const dynamic = "force-dynamic";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { HIRE_ROLE_OPTIONS, type AgentRoleKey } from "@/lib/agents";
 import { loadClientCompanyContext } from "@/lib/client-context";
+import { TRIAL_MAX_AI_EMPLOYEES, TRIAL_MAX_CHANNELS_PER_EMPLOYEE } from "@/lib/constants";
 
 const channels = [
   { key: "whatsapp", label: "WhatsApp" },
@@ -28,6 +29,9 @@ export default function NewAgentPage() {
   const [selectedChannels, setSelectedChannels] = useState<string[]>(["webchat"]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isTrialPlan, setIsTrialPlan] = useState(false);
+  const [agentCount, setAgentCount] = useState(0);
+  const [contextLoading, setContextLoading] = useState(true);
 
   const role = HIRE_ROLE_OPTIONS.find((item) => item.key === roleKey) ?? HIRE_ROLE_OPTIONS[0];
   const roleLabel = roleKey === "custom" ? customRoleName.trim() || "Custom AI Employee" : role.label;
@@ -38,13 +42,82 @@ export default function NewAgentPage() {
     return role.basePrice + channelCost;
   }, [paidChannels, role.basePrice]);
 
+  const trialEmployeeLimitReached = isTrialPlan && agentCount >= TRIAL_MAX_AI_EMPLOYEES;
+
+  useEffect(() => {
+    let active = true;
+    const bootstrap = async () => {
+      const context = await loadClientCompanyContext();
+      if (!active || !context?.companyId) {
+        setContextLoading(false);
+        return;
+      }
+
+      const headers = {
+        "x-company-id": context.companyId,
+        "x-user-id": context.userId,
+      };
+
+      const [countdownResponse, agentsResponse] = await Promise.all([
+        fetch("/api/subscriptions/countdown", { headers }),
+        fetch("/api/agents/list", { headers }),
+      ]);
+
+      if (!active) {
+        return;
+      }
+
+      if (countdownResponse.ok) {
+        const countdownPayload = (await countdownResponse.json().catch(() => null)) as
+          | { data?: { mode?: string } }
+          | null;
+        setIsTrialPlan(countdownPayload?.data?.mode === "trial");
+      }
+
+      if (agentsResponse.ok) {
+        const agentsPayload = (await agentsResponse.json().catch(() => null)) as
+          | { data?: Array<{ id: string }> }
+          | null;
+        setAgentCount(Array.isArray(agentsPayload?.data) ? agentsPayload.data.length : 0);
+      }
+
+      setContextLoading(false);
+    };
+
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const toggleChannel = (key: string) => {
-    setSelectedChannels((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
+    setSelectedChannels((prev) => {
+      if (prev.includes(key)) {
+        return prev.filter((item) => item !== key);
+      }
+      if (isTrialPlan && prev.length >= TRIAL_MAX_CHANNELS_PER_EMPLOYEE) {
+        setError(`Trial plan supports up to ${TRIAL_MAX_CHANNELS_PER_EMPLOYEE} channels per employee.`);
+        return prev;
+      }
+      return [...prev, key];
+    });
   };
 
   const handleHire = async () => {
     setLoading(true);
     setError(null);
+
+    if (trialEmployeeLimitReached) {
+      setError(`Trial plan allows only ${TRIAL_MAX_AI_EMPLOYEES} AI employee. Upgrade to hire more.`);
+      setLoading(false);
+      return;
+    }
+
+    if (isTrialPlan && selectedChannels.length > TRIAL_MAX_CHANNELS_PER_EMPLOYEE) {
+      setError(`Trial plan supports up to ${TRIAL_MAX_CHANNELS_PER_EMPLOYEE} channels per employee.`);
+      setLoading(false);
+      return;
+    }
 
     const context = await loadClientCompanyContext();
     if (!context?.companyId) {
@@ -78,6 +151,7 @@ export default function NewAgentPage() {
     }
 
     const payload = (await response.json()) as { data: { id: string; displayName: string } };
+    setAgentCount((prev) => prev + 1);
     const params = new URLSearchParams({
       id: payload.data.id,
       name: payload.data.displayName,
@@ -136,15 +210,22 @@ export default function NewAgentPage() {
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {channels.map((channel) => {
                 const selected = selectedChannels.includes(channel.key);
+                const isDisabled =
+                  !selected &&
+                  isTrialPlan &&
+                  selectedChannels.length >= TRIAL_MAX_CHANNELS_PER_EMPLOYEE;
                 return (
                   <button
                     key={channel.key}
                     type="button"
                     onClick={() => toggleChannel(channel.key)}
+                    disabled={isDisabled}
                     className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
                       selected
                         ? "border-cyan-300/55 bg-cyan-500/15 text-white"
-                        : "border-white/15 bg-white/5 text-white/75 hover:border-white/30 hover:text-white"
+                        : isDisabled
+                          ? "cursor-not-allowed border-white/10 bg-white/5 text-white/35"
+                          : "border-white/15 bg-white/5 text-white/75 hover:border-white/30 hover:text-white"
                     }`}
                   >
                     {channel.label}
@@ -152,13 +233,28 @@ export default function NewAgentPage() {
                 );
               })}
             </div>
+            {isTrialPlan ? (
+              <p className="mt-2 text-xs muted">
+                Trial limit: max {TRIAL_MAX_CHANNELS_PER_EMPLOYEE} channels per employee.
+              </p>
+            ) : null}
           </div>
 
           {error ? <p className="mt-4 rounded-lg border border-red-400/35 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
 
-          <button type="button" onClick={() => void handleHire()} disabled={loading} className="btn-brand mt-5 px-5 py-3 text-sm">
-            {loading ? "Hiring..." : "Hire Employee"}
+          <button
+            type="button"
+            onClick={() => void handleHire()}
+            disabled={loading || contextLoading || trialEmployeeLimitReached}
+            className="btn-brand mt-5 px-5 py-3 text-sm"
+          >
+            {loading ? "Hiring..." : trialEmployeeLimitReached ? "Trial Limit Reached" : "Hire Employee"}
           </button>
+          {trialEmployeeLimitReached ? (
+            <p className="mt-2 text-xs text-amber-300">
+              Trial workspace allows one employee only. Upgrade plan to hire additional AI staff.
+            </p>
+          ) : null}
         </article>
 
         <article className="glass-card p-4 sm:p-6">
@@ -183,6 +279,11 @@ export default function NewAgentPage() {
           </div>
           <p className="mt-4 text-xs muted">Includes default prompt assignment and live channel routing setup.</p>
           <p className="mt-1 text-xs text-cyan-200/85">From 3rd integration onward, each channel adds INR {channelFee}/month.</p>
+          {isTrialPlan ? (
+            <p className="mt-1 text-xs text-amber-300">
+              Trial mode active: one employee maximum and up to {TRIAL_MAX_CHANNELS_PER_EMPLOYEE} channels.
+            </p>
+          ) : null}
         </article>
       </section>
     </DashboardShell>
