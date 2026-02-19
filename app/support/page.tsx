@@ -7,7 +7,7 @@ import { loadClientCompanyContext } from "@/lib/client-context";
 const faqs = [
   {
     q: "How are AI responses controlled?",
-    a: "WellStreak AI uses structured prompts built from your stored company knowledge and role rules.",
+    a: "Well Streak AI uses structured prompts built from your stored company knowledge and role rules.",
   },
   {
     q: "Can we use WhatsApp and Instagram?",
@@ -100,7 +100,7 @@ export default function SupportPage() {
         <section className="mt-6 grid gap-4 md:grid-cols-2">
           <article className="glass-card p-5">
             <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Email Support</h2>
-            <p className="mt-2 text-sm muted">support@wellstreak.io</p>
+            <p className="mt-2 text-sm muted">support@wellstreakai.com</p>
             <p className="mt-2 text-sm muted">Response SLA: within 24 business hours.</p>
           </article>
           <article className="glass-card p-5">
@@ -149,3 +149,4 @@ export default function SupportPage() {
     </div>
   );
 }
+

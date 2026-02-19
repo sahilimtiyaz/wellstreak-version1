@@ -4,7 +4,7 @@ const sections = [
   {
     title: "1. Trial Access",
     paragraphs: [
-      "WellStreak offers a limited trial period for eligible new workspaces to evaluate product fit before paid commitment.",
+      "Well Streak offers a limited trial period for eligible new workspaces to evaluate product fit before paid commitment.",
       "Trial availability, duration, and feature scope may vary by plan and may be modified for risk, compliance, or operational reasons.",
     ],
   },
@@ -18,7 +18,7 @@ const sections = [
   {
     title: "3. Refund Eligibility",
     paragraphs: [
-      "Refund requests may be considered for duplicate charges, confirmed unauthorized transactions, payment gateway errors, or material service delivery failures directly attributable to WellStreak.",
+      "Refund requests may be considered for duplicate charges, confirmed unauthorized transactions, payment gateway errors, or material service delivery failures directly attributable to Well Streak.",
       "Each request is reviewed based on account history, invoice data, platform logs, and applicable payment provider records.",
     ],
   },
@@ -32,14 +32,14 @@ const sections = [
   {
     title: "5. Request Process",
     paragraphs: [
-      "To request a refund, contact support@wellstreak.io with invoice number, workspace email, payment date, and detailed reason for request.",
+      "To request a refund, contact support@wellstreakai.com with invoice number, workspace email, payment date, and detailed reason for request.",
       "Submit refund requests promptly after charge confirmation. Delayed requests may be denied if supporting logs are unavailable or risk obligations require retention enforcement.",
     ],
   },
   {
     title: "6. Decision and Processing Timeline",
     paragraphs: [
-      "WellStreak aims to review valid refund requests within a reasonable operational window. If approved, processing timelines depend on payment provider settlement and bank handling cycles.",
+      "Well Streak aims to review valid refund requests within a reasonable operational window. If approved, processing timelines depend on payment provider settlement and bank handling cycles.",
       "Partial refunds, credits, or alternative remedies may be offered where appropriate based on case-specific circumstances.",
     ],
   },
@@ -54,7 +54,7 @@ export default function RefundPolicyPage() {
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">LEGAL</p>
           <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-5xl">Refund Policy</h1>
           <p className="mt-3 text-sm muted">
-            This policy explains how WellStreak handles refund requests for subscription payments and billing disputes.
+            This policy explains how Well Streak handles refund requests for subscription payments and billing disputes.
           </p>
           <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
         </section>
@@ -77,4 +77,5 @@ export default function RefundPolicyPage() {
     </div>
   );
 }
+
 

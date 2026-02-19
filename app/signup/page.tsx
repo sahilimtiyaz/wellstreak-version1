@@ -491,7 +491,7 @@ export default function SignupPage() {
             <div>
               <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">ONBOARDING</p>
               <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">
-                Create your WellStreak AI workspace
+                Create your Well Streak AI workspace
               </h1>
               <p className="mt-2 text-sm muted">Step {currentStepLabel}</p>
             </div>
@@ -840,3 +840,4 @@ export default function SignupPage() {
     </div>
   );
 }
+

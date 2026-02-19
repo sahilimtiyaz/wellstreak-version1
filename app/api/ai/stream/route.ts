@@ -224,7 +224,7 @@ async function resolveRoleContext(params: {
     return {
       agentId: agent.id as string,
       role: resolvedRole,
-      prompt: `${agent.system_prompt || "You are a structured WellStreak AI employee."}\n\n${prompt}`,
+      prompt: `${agent.system_prompt || "You are a structured Well Streak AI employee."}\n\n${prompt}`,
     };
   }
 
@@ -376,3 +376,4 @@ export async function POST(request: Request) {
     },
   });
 }
+

@@ -25,8 +25,9 @@ export function buildUserProfilePayload(params: {
 }) {
   return {
     id: params.id,
-    ...(params.includeEmail ? { email: params.email ?? `${params.id}@wellstreak.local` } : {}),
+    ...(params.includeEmail ? { email: params.email ?? `${params.id}@wellstreakai.local` } : {}),
     full_name: params.fullName,
     role: params.role ?? "owner",
   };
 }
+

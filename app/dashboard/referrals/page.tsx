@@ -112,7 +112,7 @@ export default function ReferralPage() {
   return (
     <DashboardShell
       title="Referral Program"
-      description="Share your unique WellStreak referral link, track paid conversions, and monitor commission payouts."
+      description="Share your unique Well Streak referral link, track paid conversions, and monitor commission payouts."
     >
       <section className="grid gap-4 md:grid-cols-3">
         <article className="glass-card p-5">
@@ -165,7 +165,7 @@ export default function ReferralPage() {
             <li>Referred user gets up to 5% discount on the first paid cycle.</li>
             <li>One referral/coupon code per new workspace only.</li>
             <li>Self-referrals and abuse are rejected automatically.</li>
-            <li>WellStreak may reject suspicious/fraudulent referrals.</li>
+            <li>Well Streak may reject suspicious/fraudulent referrals.</li>
           </ul>
         </article>
       </section>
@@ -199,4 +199,5 @@ export default function ReferralPage() {
     </DashboardShell>
   );
 }
+
 

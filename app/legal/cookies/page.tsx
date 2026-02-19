@@ -4,7 +4,7 @@ const sections = [
   {
     title: "1. What This Policy Covers",
     paragraphs: [
-      "This Cookie Policy explains how WellStreak uses cookies and similar storage technologies across marketing pages, authentication flows, and dashboard operations.",
+      "This Cookie Policy explains how Well Streak uses cookies and similar storage technologies across marketing pages, authentication flows, and dashboard operations.",
       "Some technologies are essential for secure access and cannot be disabled without affecting core service functionality.",
     ],
   },
@@ -18,7 +18,7 @@ const sections = [
   {
     title: "3. Functional Preferences",
     paragraphs: [
-      "WellStreak stores limited preference data to improve product usability, such as theme mode, tour progress, and selected UI state.",
+      "Well Streak stores limited preference data to improve product usability, such as theme mode, tour progress, and selected UI state.",
       "These preference settings are designed to improve user experience and do not replace account-level security controls.",
     ],
   },
@@ -32,7 +32,7 @@ const sections = [
   {
     title: "5. Analytics and Product Improvement",
     paragraphs: [
-      "Operational analytics in WellStreak focus on platform events and service health metrics rather than ad-tracking behavior. We use this information to improve reliability, usability, and performance.",
+      "Operational analytics in Well Streak focus on platform events and service health metrics rather than ad-tracking behavior. We use this information to improve reliability, usability, and performance.",
       "Analytics data is handled according to the Privacy Policy and scoped to service improvement and operational insight use cases.",
     ],
   },
@@ -40,7 +40,7 @@ const sections = [
     title: "6. Managing Cookies",
     paragraphs: [
       "Users can manage cookies through browser settings. Blocking essential cookies may prevent access to authenticated workflows or degrade core platform behavior.",
-      "For policy and privacy requests related to storage technologies, contact support@wellstreak.io.",
+      "For policy and privacy requests related to storage technologies, contact support@wellstreakai.com.",
     ],
   },
 ];
@@ -54,7 +54,7 @@ export default function CookiePolicyPage() {
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">LEGAL</p>
           <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-5xl">Cookie Policy</h1>
           <p className="mt-3 text-sm muted">
-            This page explains how cookies and related storage technologies are used to secure and operate WellStreak
+            This page explains how cookies and related storage technologies are used to secure and operate Well Streak
             services.
           </p>
           <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
@@ -78,4 +78,5 @@ export default function CookiePolicyPage() {
     </div>
   );
 }
+
 

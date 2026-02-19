@@ -31,19 +31,19 @@ const environmentUrls: Record<RuntimeEnv, string> = {
 };
 
 export const appConfig = {
-  appName: "WellStreak-io",
-  supportEmail: process.env.SUPPORT_EMAIL ?? "support@wellstreak.io",
+  appName: "Well Streak AI",
+  supportEmail: process.env.SUPPORT_EMAIL ?? "support@wellstreakai.com",
   env: runtimeEnv,
   isProd: runtimeEnv === "production",
   publicBaseUrl: environmentUrls[runtimeEnv],
   canonicalHost:
     process.env.CANONICAL_HOST ??
-    (runtimeEnv === "production" ? "wellstreakai.com" : ""),
+    (runtimeEnv === "development" ? "" : "wellstreakai.com"),
   enforceCanonicalHost:
-    (process.env.ENFORCE_CANONICAL_HOST ?? (runtimeEnv === "production" ? "true" : "false")).toLowerCase() ===
+    (process.env.ENFORCE_CANONICAL_HOST ?? (runtimeEnv === "development" ? "false" : "true")).toLowerCase() ===
     "true",
   enforceHttps:
-    (process.env.ENFORCE_HTTPS ?? (runtimeEnv === "production" ? "true" : "false")).toLowerCase() ===
+    (process.env.ENFORCE_HTTPS ?? (runtimeEnv === "development" ? "false" : "true")).toLowerCase() ===
     "true",
 };
 
@@ -54,3 +54,4 @@ export function assertEnv(name: string): string {
   }
   return value;
 }
+

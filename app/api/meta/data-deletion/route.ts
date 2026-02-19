@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   await supabaseServer.from("support_tickets").insert({
     company_id: companyId,
     name: "Data Deletion Request",
-    email: email || "privacy@wellstreak.local",
+    email: email || "privacy@wellstreakai.local",
     subject: `Data deletion request (${reference})`,
     message: note,
     category: "general",
@@ -68,3 +68,4 @@ export async function POST(request: Request) {
     202,
   );
 }
+

@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const companyName =
     (typeof company?.company_name === "string" ? company.company_name : null) ??
     (typeof company?.name === "string" ? company.name : null) ??
-    "WellStreak Workspace";
+    "Well Streak Workspace";
 
   const roleKey = normalizeRoleKey(body.roleKey);
   const channels = supportedChannelList(body.channels ?? []);
@@ -165,3 +165,4 @@ export async function POST(request: Request) {
     201,
   );
 }
+

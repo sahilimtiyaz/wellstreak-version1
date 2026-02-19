@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       return fail("x-user-id header mismatch.", 401);
     }
 
-    const resolvedEmail = body.email?.trim() || `${body.id}@wellstreak.local`;
+    const resolvedEmail = body.email?.trim() || `${body.id}@wellstreakai.local`;
     const resolvedFullName = body.fullName?.trim() || resolvedEmail.split("@")[0] || "Workspace Owner";
     const resolvedRole = body.role ?? "owner";
 
@@ -77,3 +77,4 @@ export async function POST(request: Request) {
     return fail("Failed to create user profile.", 500, String(error));
   }
 }
+

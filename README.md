@@ -1,4 +1,4 @@
-# WellStreak-io
+# Well Streak AI
 
 B2B SaaS AI workforce automation platform built with Next.js App Router, Supabase, OpenAI, Razorpay, and deployed on Vercel.
 
@@ -105,3 +105,4 @@ npm run dev
 
 - Vercel deployment assumptions are preserved.
 - Replace demo company header logic (`x-company-id`) with real session-derived tenancy middleware before production launch.
+

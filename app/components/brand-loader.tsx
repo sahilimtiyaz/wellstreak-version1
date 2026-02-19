@@ -6,7 +6,7 @@ type BrandLoaderProps = {
 };
 
 export function BrandLoader({
-  title = "Loading WellStreak AI",
+  title = "Loading Well Streak AI",
   subtitle = "Synchronizing secure workspace context.",
   centered = false,
   compact = false,
@@ -27,4 +27,5 @@ export function BrandLoader({
     </div>
   );
 }
+
 

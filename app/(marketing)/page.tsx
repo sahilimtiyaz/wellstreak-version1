@@ -37,7 +37,7 @@ const results = [
 const testimonials = [
   {
     quote:
-      "WellStreak AI moved our lead response from 20+ minutes to under 90 seconds. Conversion rate jumped in two weeks.",
+      "Well Streak AI moved our lead response from 20+ minutes to under 90 seconds. Conversion rate jumped in two weeks.",
     by: "A. Rao, Founder, ScalePilot",
   },
   {
@@ -135,13 +135,13 @@ export default function HomePage() {
         <section className="relative grid items-center gap-8 lg:grid-cols-2">
           <div className="animate-rise">
             <p className="inline-flex rounded-full border border-cyan-300/40 bg-cyan-500/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-cyan-200 sm:text-xs sm:tracking-[0.2em]">
-              WELLSTREAK AI WORKFORCE
+              WELL STREAK AI WORKFORCE
             </p>
             <h1 className="mt-5 font-[var(--font-space-grotesk)] text-3xl font-bold leading-[1.04] sm:text-5xl md:text-6xl">
               Build a 24/7 AI Team for Sales, Support, and HR
             </h1>
             <p className="mt-6 max-w-xl text-base muted sm:text-lg">
-              WellStreak-io is a structured AI Employee platform for SMBs. Hire, train, and deploy role-based AI across
+              Well Streak AI is a structured AI Employee platform for SMBs. Hire, train, and deploy role-based AI across
               channels with business-defined rules and subscription-ready operations.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -226,7 +226,7 @@ export default function HomePage() {
           <div className="section-glow right-[10%] top-[10%]" />
           <p className="text-xs font-semibold tracking-[0.16em] text-blue-300">SOLUTION</p>
           <h2 className="mt-3 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">
-            WellStreak AI delivers a structured AI employee architecture, not a random chatbot layer
+            Well Streak AI delivers a structured AI employee architecture, not a random chatbot layer
           </h2>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {solutionBlocks.map((item) => (
@@ -269,7 +269,7 @@ export default function HomePage() {
 
         <section className="mt-24">
           <p className="text-xs font-semibold tracking-[0.16em] text-blue-300">TESTIMONIALS</p>
-          <h2 className="mt-3 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">Teams use WellStreak AI to scale with fewer operational bottlenecks</h2>
+          <h2 className="mt-3 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">Teams use Well Streak AI to scale with fewer operational bottlenecks</h2>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {testimonials.map((item) => (
               <article key={item.by} className="tilt-card glass-card p-5">
@@ -323,3 +323,5 @@ export default function HomePage() {
     </div>
   );
 }
+
+

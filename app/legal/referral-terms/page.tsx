@@ -4,9 +4,9 @@ const sections = [
   {
     title: "1. Program Eligibility",
     points: [
-      "Referral participation is available to registered WellStreak users with valid accounts.",
+      "Referral participation is available to registered Well Streak users with valid accounts.",
       "Each eligible user receives a unique referral code and link tied to their account.",
-      "Referred organizations must be new customer entities not previously billed by WellStreak.",
+      "Referred organizations must be new customer entities not previously billed by Well Streak.",
     ],
   },
   {
@@ -36,7 +36,7 @@ const sections = [
   {
     title: "5. Validation and Disputes",
     points: [
-      "WellStreak retains sole authority to validate referral attribution and payout eligibility.",
+      "Well Streak retains sole authority to validate referral attribution and payout eligibility.",
       "Customers must report referral disputes within 30 days of conversion event date.",
       "Incomplete evidence or delayed claims may prevent successful dispute resolution.",
     ],
@@ -44,7 +44,7 @@ const sections = [
   {
     title: "6. Program Changes",
     points: [
-      "WellStreak may modify referral rates, discount structure, qualification logic, or program availability at any time.",
+      "Well Streak may modify referral rates, discount structure, qualification logic, or program availability at any time.",
       "Program updates apply prospectively unless otherwise required by law or explicit contractual commitments.",
       "Continuing participation after updates indicates acceptance of revised referral terms.",
     ],
@@ -85,4 +85,5 @@ export default function ReferralTermsPage() {
     </div>
   );
 }
+
 

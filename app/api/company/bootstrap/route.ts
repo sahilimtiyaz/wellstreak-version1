@@ -79,7 +79,7 @@ async function findRecoverableCompanyId(params: { userId: string; email?: string
 }
 
 async function ensureUser(params: { userId: string; email?: string; fullName?: string }) {
-  const email = params.email?.trim() || `${params.userId}@wellstreak.local`;
+  const email = params.email?.trim() || `${params.userId}@wellstreakai.local`;
   const fullName = params.fullName?.trim() || email.split("@")[0] || "Workspace Owner";
 
   const upsertWithEmail = await supabaseServer
@@ -339,3 +339,4 @@ export async function POST(request: Request) {
     return fail("Unexpected error during workspace bootstrap.", 500, String(error));
   }
 }
+

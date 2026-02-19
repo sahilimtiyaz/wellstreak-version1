@@ -182,7 +182,7 @@ async function upsertMissingUser(userId: string) {
   const withEmail = await supabaseServer.from("users").upsert(
     buildUserProfilePayload({
       id: userId,
-      email: `${userId}@wellstreak.local`,
+      email: `${userId}@wellstreakai.local`,
       fullName: "Workspace Owner",
       role: "owner",
       includeEmail: true,
@@ -508,3 +508,4 @@ export async function POST(request: Request) {
     return fail("Unexpected error while creating company.", 500, String(error));
   }
 }
+

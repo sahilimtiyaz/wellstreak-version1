@@ -348,11 +348,11 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
 
         if (typeof window !== "undefined" && "Notification" in window) {
           if (Notification.permission === "granted") {
-            new Notification("WellStreak Trial Reminder", { body: message });
+            new Notification("Well Streak Trial Reminder", { body: message });
           } else if (Notification.permission === "default") {
             void Notification.requestPermission().then((permission) => {
               if (permission === "granted") {
-                new Notification("WellStreak Trial Reminder", { body: message });
+                new Notification("Well Streak Trial Reminder", { body: message });
               }
             });
           }
@@ -518,7 +518,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
       {showWelcome ? (
         <aside className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-[#060b18]/72 px-4 backdrop-blur-sm">
           <div className="glass-card w-[min(620px,95vw)] p-5 sm:p-7">
-            <p className="text-[11px] font-semibold tracking-[0.2em] text-cyan-200">WELCOME TO WELLSTREAK AI</p>
+            <p className="text-[11px] font-semibold tracking-[0.2em] text-cyan-200">WELCOME TO WELL STREAK AI</p>
             <h3 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">
               {`Welcome${context?.fullName ? `, ${context.fullName.split(" ")[0]}` : ""}. Your AI workforce is ready.`}
             </h3>
@@ -583,3 +583,5 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     </div>
   );
 }
+
+

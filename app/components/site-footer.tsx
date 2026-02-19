@@ -25,10 +25,10 @@ export function SiteFooter() {
         <div>
           <div className="flex items-start gap-3">
             <div className="shine-line footer-logo-shell flex h-12 w-12 items-center justify-center rounded-2xl">
-              <Image src="/wellstreak-logo-mark.svg" alt="WellStreak AI logo" width={48} height={48} className="logo-mark" />
+              <Image src="/wellstreak-logo-mark.svg" alt="Well Streak AI logo" width={48} height={48} className="logo-mark" />
             </div>
             <div>
-              <p className="font-[var(--font-space-grotesk)] text-xl font-bold text-white">WellStreak AI</p>
+              <p className="font-[var(--font-space-grotesk)] text-xl font-bold text-white">Well Streak AI</p>
               <p className="mt-2 text-sm muted">
                 Structured AI workforce platform built for premium automation across sales, support, and HR.
               </p>
@@ -54,13 +54,14 @@ export function SiteFooter() {
               </Link>
             ))}
           </div>
-          <p className="mt-3 text-sm text-white/70">support@wellstreak.io</p>
+          <p className="mt-3 text-sm text-white/70">support@wellstreakai.com</p>
         </div>
       </div>
       <div className="border-t border-white/10 px-4 py-3 text-center text-xs text-white/50">
-        (c) 2026 WellStreak AI. All rights reserved.
+        (c) 2026 Well Streak AI. All rights reserved.
       </div>
     </footer>
   );
 }
+
 

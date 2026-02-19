@@ -158,7 +158,7 @@ export function SiteHeader() {
           <div className="shine-line logo-shell flex h-10 w-10 items-center justify-center rounded-2xl sm:h-11 sm:w-11">
             <Image
               src="/wellstreak-logo-mark.svg"
-              alt="WellStreak AI logo"
+              alt="Well Streak AI logo"
               width={44}
               height={44}
               className="logo-mark"
@@ -166,7 +166,7 @@ export function SiteHeader() {
             />
           </div>
           <div className="min-w-0">
-            <p className="truncate font-[var(--font-space-grotesk)] text-base font-bold sm:text-lg">WellStreak AI</p>
+            <p className="truncate font-[var(--font-space-grotesk)] text-base font-bold sm:text-lg">Well Streak AI</p>
             <p className="hidden text-xs text-white/70 sm:block">AI Workforce Platform</p>
           </div>
         </Link>
@@ -316,3 +316,4 @@ export function SiteHeader() {
     </header>
   );
 }
+

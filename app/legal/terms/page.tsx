@@ -4,14 +4,14 @@ const sections = [
   {
     title: "1. Agreement to Terms",
     paragraphs: [
-      "These Terms of Service govern your use of WellStreak AI websites, applications, APIs, integrations, and related services. By creating an account or using the platform, you agree to these terms on behalf of yourself and, where applicable, your organization.",
+      "These Terms of Service govern your use of Well Streak AI websites, applications, APIs, integrations, and related services. By creating an account or using the platform, you agree to these terms on behalf of yourself and, where applicable, your organization.",
       "If you do not agree to these terms, do not access or use the services.",
     ],
   },
   {
     title: "2. Service Description",
     paragraphs: [
-      "WellStreak provides a structured AI workforce platform that allows customers to hire role-based AI employees, configure training data, route conversations across channels, monitor analytics, and manage subscriptions.",
+      "Well Streak provides a structured AI workforce platform that allows customers to hire role-based AI employees, configure training data, route conversations across channels, monitor analytics, and manage subscriptions.",
       "Features may evolve over time. We may add, modify, or retire specific capabilities in order to improve reliability, security, legal compliance, or product quality.",
     ],
   },
@@ -32,14 +32,14 @@ const sections = [
   {
     title: "5. Customer Data and AI Inputs",
     paragraphs: [
-      "You retain ownership of your content and data. You grant WellStreak a limited license to host, process, and transmit such data only as required to operate and support the service.",
+      "You retain ownership of your content and data. You grant Well Streak a limited license to host, process, and transmit such data only as required to operate and support the service.",
       "You are responsible for ensuring that uploaded data and integration activity are authorized, lawful, and consistent with your privacy obligations.",
     ],
   },
   {
     title: "6. Billing, Trials, and Subscription Enforcement",
     paragraphs: [
-      "WellStreak may provide trial access for a limited period. Trial and paid feature access are controlled by subscription status and billing events.",
+      "Well Streak may provide trial access for a limited period. Trial and paid feature access are controlled by subscription status and billing events.",
       "Paid plans are billed in advance per selected billing cycle. Failed or expired payment status may restrict access to subscription-gated capabilities until account status is restored.",
     ],
   },
@@ -47,13 +47,13 @@ const sections = [
     title: "7. Referral Program Terms",
     paragraphs: [
       "Referral rewards are governed by the Referral Terms page and may require successful paid conversion, eligibility checks, and anti-fraud validation.",
-      "WellStreak may withhold or reverse referral rewards for self-referrals, policy abuse, duplicate account structures, or payment disputes.",
+      "Well Streak may withhold or reverse referral rewards for self-referrals, policy abuse, duplicate account structures, or payment disputes.",
     ],
   },
   {
     title: "8. Intellectual Property",
     paragraphs: [
-      "The WellStreak platform, branding, software, and documentation are protected by intellectual property laws. Except for rights expressly granted, no license or ownership transfer is provided to customers.",
+      "The Well Streak platform, branding, software, and documentation are protected by intellectual property laws. Except for rights expressly granted, no license or ownership transfer is provided to customers.",
       "You may not reverse engineer, duplicate, resell, or exploit the service in ways that violate these terms or applicable law.",
     ],
   },
@@ -67,8 +67,8 @@ const sections = [
   {
     title: "10. Limitation of Liability",
     paragraphs: [
-      "To the fullest extent permitted by law, WellStreak and its affiliates are not liable for indirect, incidental, special, consequential, or punitive damages arising from service use.",
-      "Total liability for direct damages is limited to the amount paid by the customer to WellStreak for the service in the period specified by applicable law or agreement.",
+      "To the fullest extent permitted by law, Well Streak and its affiliates are not liable for indirect, incidental, special, consequential, or punitive damages arising from service use.",
+      "Total liability for direct damages is limited to the amount paid by the customer to Well Streak for the service in the period specified by applicable law or agreement.",
     ],
   },
   {
@@ -81,8 +81,8 @@ const sections = [
   {
     title: "12. Governing Terms and Contact",
     paragraphs: [
-      "These terms are interpreted and enforced according to applicable laws and contractual commitments between WellStreak and customer organizations.",
-      "For contractual questions, legal notices, or policy requests, contact support@wellstreak.io.",
+      "These terms are interpreted and enforced according to applicable laws and contractual commitments between Well Streak and customer organizations.",
+      "For contractual questions, legal notices, or policy requests, contact support@wellstreakai.com.",
     ],
   },
 ];
@@ -96,7 +96,7 @@ export default function TermsPage() {
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">LEGAL</p>
           <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-5xl">Terms of Service</h1>
           <p className="mt-3 text-sm muted">
-            These terms define your rights and obligations when using WellStreak AI for workforce automation and channel
+            These terms define your rights and obligations when using Well Streak AI for workforce automation and channel
             operations.
           </p>
           <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
@@ -120,4 +120,5 @@ export default function TermsPage() {
     </div>
   );
 }
+
 

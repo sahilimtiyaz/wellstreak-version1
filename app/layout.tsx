@@ -1,12 +1,65 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { SiteFooter } from "@/app/components/site-footer";
 import Providers from "@/app/providers";
 import "./globals.css";
 
+const canonicalUrl = "https://wellstreakai.com";
+const gaMeasurementId =
+  process.env.NEXT_PUBLIC_GA_ID ??
+  process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ??
+  null;
+
 export const metadata: Metadata = {
-  title: "WellStreak-io | AI Workforce Automation Platform",
+  metadataBase: new URL(canonicalUrl),
+  title: {
+    default: "Well Streak AI | AI Workforce Automation Platform",
+    template: "%s | Well Streak AI",
+  },
   description:
     "Hire, train, and deploy Sales, Support, and HR AI employees across web and messaging platforms.",
+  applicationName: "Well Streak AI",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    nocache: false,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    url: canonicalUrl,
+    siteName: "Well Streak AI",
+    title: "Well Streak AI — Hire Your AI Team",
+    description:
+      "Build your AI workforce with role-based Sales, Support, and HR employees across WhatsApp, Instagram, website chat, and more.",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Well Streak AI — Hire Your AI Team",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Well Streak AI — Hire Your AI Team",
+    description:
+      "Hire, train, and deploy AI employees with structured control and enterprise-grade automation.",
+    images: ["/twitter-image"],
+  },
+  verification: {
+    google: process.env.NEXT_PUBLIC_GSC_VERIFICATION ?? process.env.GSC_VERIFICATION ?? undefined,
+  },
 };
 
 export default function RootLayout({
@@ -68,7 +121,26 @@ export default function RootLayout({
             <SiteFooter />
           </div>
         </Providers>
+
+        {gaMeasurementId ? (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${gaMeasurementId}`}
+              strategy="afterInteractive"
+            />
+            <Script id="google-analytics" strategy="afterInteractive">
+              {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', '${gaMeasurementId}', {
+  page_path: window.location.pathname,
+  anonymize_ip: true
+});`}
+            </Script>
+          </>
+        ) : null}
       </body>
     </html>
   );
 }
+

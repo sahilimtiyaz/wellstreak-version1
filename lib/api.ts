@@ -210,7 +210,7 @@ async function upsertUserForRepair(userId: string, companyId: string) {
     .upsert(
       buildUserProfilePayload({
         id: userId,
-        email: `${userId}@wellstreak.local`,
+        email: `${userId}@wellstreakai.local`,
         fullName: "Workspace Owner",
         role: "owner",
         includeEmail: true,
@@ -376,3 +376,4 @@ async function attemptMissingCompanyRepair(scope: CompanyScopedHeaders) {
 
   return true;
 }
+

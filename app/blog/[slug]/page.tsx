@@ -17,12 +17,12 @@ export async function generateMetadata(props: BlogPostPageProps): Promise<Metada
   const post = getBlogPost(slug);
   if (!post) {
     return {
-      title: "Blog Post Not Found | WellStreak",
+      title: "Blog Post Not Found | Well Streak",
     };
   }
 
   return {
-    title: `${post.title} | WellStreak Blog`,
+    title: `${post.title} | Well Streak Blog`,
     description: post.description,
     keywords: post.keywords,
     openGraph: {
@@ -66,7 +66,7 @@ function articleSchema(post: NonNullable<ReturnType<typeof getBlogPost>>) {
     },
     publisher: {
       "@type": "Organization",
-      name: "WellStreak AI",
+      name: "Well Streak AI",
     },
     keywords: post.keywords.join(", "),
     description: post.description,
@@ -105,7 +105,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
           <section className="mt-8 rounded-xl border border-cyan-300/25 bg-cyan-500/8 p-4 sm:p-5">
             <p className="text-xs font-semibold tracking-[0.12em] text-cyan-200">CTA</p>
             <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold">
-              Build Your AI Workforce with WellStreak
+              Build Your AI Workforce with Well Streak
             </h2>
             <p className="mt-2 muted">
               Deploy role-based AI employees with structured training and live channel routing.
@@ -139,3 +139,4 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
     </div>
   );
 }
+

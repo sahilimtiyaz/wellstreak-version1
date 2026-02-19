@@ -54,10 +54,10 @@ export default function ContactPage() {
         <section className="glass-card p-5 sm:p-7">
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">CONTACT</p>
           <h1 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">
-            Contact WellStreak
+            Contact Well Streak
           </h1>
           <p className="mt-2 text-sm muted">
-            For enterprise sales, compliance requests, or product support: support@wellstreak.io
+            For enterprise sales, compliance requests, or product support: support@wellstreakai.com
           </p>
         </section>
 
@@ -78,3 +78,4 @@ export default function ContactPage() {
     </div>
   );
 }
+

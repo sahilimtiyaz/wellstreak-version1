@@ -1,7 +1,7 @@
 import { SiteHeader } from "@/app/components/site-header";
 
 const rules = [
-  "You must not use WellStreak for fraud, phishing, deception, impersonation, or other illegal activity.",
+  "You must not use Well Streak for fraud, phishing, deception, impersonation, or other illegal activity.",
   "You must not process personal data without lawful basis, authorization, or required notices to end users.",
   "You must not use AI employees for harassment, hate speech, violent threats, discrimination, or harmful coercion.",
   "You must not attempt to bypass security controls, rate limits, subscription enforcement, or access boundaries.",
@@ -38,7 +38,7 @@ export default function AcceptableUsePolicyPage() {
         <section className="mt-6 glass-card p-5 sm:p-7">
           <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Prohibited Use</h2>
           <p className="mt-2 text-sm muted">
-            WellStreak is intended for lawful, ethical business automation. The following behaviors are strictly prohibited:
+            Well Streak is intended for lawful, ethical business automation. The following behaviors are strictly prohibited:
           </p>
           <ul className="mt-4 space-y-2">
             {rules.map((rule) => (
@@ -52,7 +52,7 @@ export default function AcceptableUsePolicyPage() {
         <section className="mt-4 glass-card p-5 sm:p-7">
           <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Enforcement Framework</h2>
           <p className="mt-2 text-sm muted">
-            Depending on severity and recurrence, WellStreak may apply one or more of the following actions:
+            Depending on severity and recurrence, Well Streak may apply one or more of the following actions:
           </p>
           <ul className="mt-4 space-y-2">
             {enforcement.map((item) => (
@@ -62,11 +62,12 @@ export default function AcceptableUsePolicyPage() {
             ))}
           </ul>
           <p className="mt-4 text-sm muted">
-            If you identify misuse on the platform, report details to support@wellstreak.io.
+            If you identify misuse on the platform, report details to support@wellstreakai.com.
           </p>
         </section>
       </main>
     </div>
   );
 }
+
 

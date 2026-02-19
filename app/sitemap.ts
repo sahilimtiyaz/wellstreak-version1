@@ -1,0 +1,45 @@
+import type { MetadataRoute } from "next";
+import { getBlogSlugs } from "@/lib/blog";
+
+const baseUrl = "https://wellstreakai.com";
+
+const publicRoutes = [
+  "/",
+  "/about",
+  "/blog",
+  "/pricing",
+  "/contact",
+  "/support",
+  "/security",
+  "/login",
+  "/signup",
+  "/legal/privacy",
+  "/legal/terms",
+  "/legal/terms-of-service",
+  "/legal/dpa",
+  "/legal/cookies",
+  "/legal/acceptable-use",
+  "/legal/referral-terms",
+  "/legal/refund",
+  "/meta-demo",
+];
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  const now = new Date();
+
+  const staticEntries: MetadataRoute.Sitemap = publicRoutes.map((route) => ({
+    url: `${baseUrl}${route}`,
+    lastModified: now,
+    changeFrequency: route === "/" ? "daily" : "weekly",
+    priority: route === "/" ? 1 : route === "/pricing" || route === "/blog" ? 0.9 : 0.7,
+  }));
+
+  const blogEntries: MetadataRoute.Sitemap = getBlogSlugs().map((slug) => ({
+    url: `${baseUrl}/blog/${slug}`,
+    lastModified: now,
+    changeFrequency: "weekly",
+    priority: 0.8,
+  }));
+
+  return [...staticEntries, ...blogEntries];
+}

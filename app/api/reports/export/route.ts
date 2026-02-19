@@ -145,7 +145,7 @@ export async function GET(request: Request) {
 
     if (format === "pdf") {
       const pdfBuffer = buildSimplePdf({
-        title: "WellStreak Enterprise Report",
+        title: "Well Streak Enterprise Report",
         lines: rows.map((row) => `${row.metric}: ${row.value}`),
       });
 
@@ -168,3 +168,4 @@ export async function GET(request: Request) {
     return fail("Failed to export report.", 500, String(error));
   }
 }
+

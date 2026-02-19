@@ -359,7 +359,7 @@ export default function ChatPage() {
                 className="input h-24 sm:flex-1"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask WellStreak AI..."
+                placeholder="Ask Well Streak AI..."
               />
               <button onClick={() => void sendMessage()} disabled={loading} className="btn-brand h-12 w-full px-4 py-2 text-sm sm:h-24 sm:w-28">
                 {loading ? "..." : "Send"}
@@ -371,5 +371,6 @@ export default function ChatPage() {
     </div>
   );
 }
+
 
 

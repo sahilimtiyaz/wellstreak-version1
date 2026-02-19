@@ -4,11 +4,11 @@ import { SiteHeader } from "@/app/components/site-header";
 import { getAllBlogPosts } from "@/lib/blog";
 
 export const metadata: Metadata = {
-  title: "WellStreak Blog | AI Workforce and Business Automation",
+  title: "Well Streak Blog | AI Workforce and Business Automation",
   description:
     "Actionable insights on AI workforce systems, SMB automation, lead conversion, and enterprise-ready AI employee deployment.",
   openGraph: {
-    title: "WellStreak Blog",
+    title: "Well Streak Blog",
     description:
       "Actionable insights on AI workforce systems, SMB automation, lead conversion, and enterprise-ready AI employee deployment.",
     type: "website",
@@ -23,7 +23,7 @@ export default function BlogIndexPage() {
       <SiteHeader />
       <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
         <section className="glass-card p-6 sm:p-10">
-          <p className="text-xs font-semibold tracking-[0.18em] text-cyan-200">WELLSTREAK BLOG</p>
+          <p className="text-xs font-semibold tracking-[0.18em] text-cyan-200">WELL STREAK BLOG</p>
           <h1 className="mt-3 font-[var(--font-space-grotesk)] text-4xl font-bold sm:text-6xl">
             AI Workforce Knowledge Engine
           </h1>
@@ -57,3 +57,5 @@ export default function BlogIndexPage() {
     </div>
   );
 }
+
+

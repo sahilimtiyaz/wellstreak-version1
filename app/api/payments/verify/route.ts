@@ -75,7 +75,7 @@ export async function POST(request: Request) {
   }
 
   const invoicePdf = buildSimplePdf({
-    title: "WellStreak Payment Invoice",
+    title: "Well Streak Payment Invoice",
     lines: [
       `Invoice No: ${invoiceNo}`,
       `Company ID: ${scope.companyId}`,
@@ -139,3 +139,4 @@ export async function POST(request: Request) {
 
   return ok({ verified: true, subscriptionId: existingSubscription.id, invoiceNo });
 }
+

@@ -4,7 +4,7 @@ const sections = [
   {
     title: "Security Architecture",
     paragraphs: [
-      "WellStreak applies a tenant-isolated architecture so customer records are scoped to workspace boundaries. Application routes, subscription checks, and company-scoped data resolution are enforced before business operations execute.",
+      "Well Streak applies a tenant-isolated architecture so customer records are scoped to workspace boundaries. Application routes, subscription checks, and company-scoped data resolution are enforced before business operations execute.",
       "The platform is designed with least-privilege principles in mind. Access paths are validated through authenticated context, role checks, and workspace ownership controls across sensitive workflows.",
     ],
   },
@@ -12,7 +12,7 @@ const sections = [
     title: "Identity and Access Controls",
     paragraphs: [
       "Authentication supports secure account access with provider-based login, session handling, and email verification controls. Internal authorization logic distinguishes owner, admin, member, and super admin capabilities.",
-      "For team operations, WellStreak supports controlled access management so workspace administrators can govern who can configure integrations, billing, and AI behavior settings.",
+      "For team operations, Well Streak supports controlled access management so workspace administrators can govern who can configure integrations, billing, and AI behavior settings.",
     ],
   },
   {
@@ -26,14 +26,14 @@ const sections = [
     title: "Application Protection and Abuse Controls",
     paragraphs: [
       "API routes use rate limiting and origin validation to reduce abuse, scripted misuse, and cross-origin request risk. Security-sensitive actions are recorded into audit logs for traceability and operational review.",
-      "WellStreak continuously prioritizes secure defaults in production paths, including billing operations, admin workflows, and externally reachable integration endpoints.",
+      "Well Streak continuously prioritizes secure defaults in production paths, including billing operations, admin workflows, and externally reachable integration endpoints.",
     ],
   },
   {
     title: "Monitoring, Reporting, and Response",
     paragraphs: [
       "The platform maintains operational observability through analytics, audit trails, and workflow status telemetry. This enables faster investigation when unusual behavior or integration anomalies are detected.",
-      "If you discover a security concern, report it to support@wellstreak.io with reproduction details, affected route, and impact scope. Responsible disclosure is encouraged and reviewed with priority.",
+      "If you discover a security concern, report it to support@wellstreakai.com with reproduction details, affected route, and impact scope. Responsible disclosure is encouraged and reviewed with priority.",
     ],
   },
 ];
@@ -49,7 +49,7 @@ export default function SecurityPage() {
             Security and Platform Trust
           </h1>
           <p className="mt-3 max-w-4xl text-sm muted sm:text-base">
-            WellStreak is engineered for production-grade AI workforce operations, combining secure defaults, auditable actions,
+            Well Streak is engineered for production-grade AI workforce operations, combining secure defaults, auditable actions,
             and controlled access patterns designed for modern SaaS teams.
           </p>
           <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
@@ -73,4 +73,5 @@ export default function SecurityPage() {
     </div>
   );
 }
+
 

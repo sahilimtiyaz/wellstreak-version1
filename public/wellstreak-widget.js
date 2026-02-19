@@ -20,7 +20,7 @@
 
   var companyId = scriptEl.getAttribute("data-company");
   var role = scriptEl.getAttribute("data-role") || "sales";
-  var title = scriptEl.getAttribute("data-title") || "WellStreak AI";
+  var title = scriptEl.getAttribute("data-title") || "Well Streak AI";
 
   if (!companyId) {
     return;
@@ -113,7 +113,7 @@
     return msg;
   }
 
-  appendMessage("Hi, I am your WellStreak AI employee. How can I help today?", "ai");
+  appendMessage("Hi, I am your Well Streak AI employee. How can I help today?", "ai");
 
   function setTyping(visible) {
     typing.style.display = visible ? "block" : "none";
@@ -189,3 +189,4 @@
     }
   });
 })();
+

@@ -250,7 +250,7 @@ function slugify(value: string) {
 function buildSyntheticMarkdown(topic: SyntheticTopic, index: number, batch: number) {
   return [
     "## Executive Summary",
-    `This WellStreak blueprint focuses on ${topic.focus} for ${topic.audience}. The strategy is designed for teams that need production-level automation rather than one-off chatbot flows. The target result is ${topic.outcome} with a governance model that remains simple for operators to maintain.`,
+    `This Well Streak blueprint focuses on ${topic.focus} for ${topic.audience}. The strategy is designed for teams that need production-level automation rather than one-off chatbot flows. The target result is ${topic.outcome} with a governance model that remains simple for operators to maintain.`,
     "",
     "## The Core Operating Problem",
     `Most teams fail when automation is deployed as a single assistant for every use case. In this blueprint, we split responsibilities by role, standardize training inputs, and route traffic by intent. This creates a stronger quality floor in ${topic.channel} where conversation consistency matters most.`,
@@ -278,9 +278,9 @@ function buildSyntheticMarkdown(topic: SyntheticTopic, index: number, batch: num
     "## Internal Expansion Paths",
     "After baseline performance stabilizes, expand into additional roles, add deeper training content, and formalize monthly quality reviews. This is how teams move from tactical automation to durable AI workforce infrastructure.",
     "",
-    "## Related WellStreak Resources",
-    "- [WellStreak Pricing](/pricing)",
-    "- [About WellStreak](/about)",
+    "## Related Well Streak Resources",
+    "- [Well Streak Pricing](/pricing)",
+    "- [About Well Streak](/about)",
     "- [AI Workforce Guide for SMBs](/blog/ai-workforce-guide-for-smbs)",
     "- [AI Workforce ROI Calculator](/blog/ai-workforce-roi-calculator)",
     "",
@@ -297,13 +297,13 @@ function buildSyntheticPost(index: number): BlogPost {
   const date = new Date(Date.UTC(2026, 1, 18));
   date.setUTCDate(date.getUTCDate() - (index - 1));
 
-  const description = `A production-oriented WellStreak playbook for ${topic.focus}, designed for ${topic.audience} seeking ${topic.outcome}.`;
+  const description = `A production-oriented Well Streak playbook for ${topic.focus}, designed for ${topic.audience} seeking ${topic.outcome}.`;
   const keywords = [
     "AI workforce",
     "business automation",
     "AI employees",
     "SaaS automation",
-    "WellStreak",
+    "Well Streak",
     topic.focus,
     topic.channel,
   ];
@@ -332,7 +332,7 @@ function buildSyntheticPost(index: number): BlogPost {
     title,
     description,
     date: date.toISOString(),
-    author: "WellStreak Editorial",
+    author: "Well Streak Editorial",
     keywords,
     content,
     html: markdownToHtml(content),
@@ -381,9 +381,9 @@ export function getBlogPost(slug: string): BlogPost | null {
   return {
     slug,
     title: frontmatter.title || slug.replaceAll("-", " "),
-    description: frontmatter.description || "WellStreak AI workforce article.",
+    description: frontmatter.description || "Well Streak AI workforce article.",
     date: frontmatter.date || new Date().toISOString(),
-    author: frontmatter.author || "WellStreak Editorial",
+    author: frontmatter.author || "Well Streak Editorial",
     keywords: (frontmatter.keywords || "")
       .split(",")
       .map((item) => item.trim())
@@ -401,4 +401,5 @@ export function getAllBlogPosts() {
     .filter((post): post is BlogPost => Boolean(post))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 }
+
 

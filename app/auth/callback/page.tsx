@@ -20,7 +20,7 @@ function fallbackEmail(id: string, email?: string | null) {
   if (email && email.length > 0) {
     return email;
   }
-  return `${id}@wellstreak.local`;
+  return `${id}@wellstreakai.local`;
 }
 
 export default function AuthCallbackPage() {
@@ -137,5 +137,6 @@ export default function AuthCallbackPage() {
     </div>
   );
 }
+
 
 
