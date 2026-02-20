@@ -22,6 +22,8 @@ const publicRoutes = [
   "/legal/referral-terms",
   "/legal/refund",
   "/meta-demo",
+  "/meta-review",
+  "/meta-review/deletion-status",
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

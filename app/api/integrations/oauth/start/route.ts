@@ -48,8 +48,21 @@ export async function GET(request: Request) {
   const state = buildState(companyId, platform);
   const scopes =
     platform === "instagram"
-      ? ["instagram_basic", "pages_show_list", "instagram_manage_messages"].join(",")
-      : ["pages_show_list", "pages_messaging", "pages_manage_metadata"].join(",");
+      ? [
+          "instagram_basic",
+          "instagram_manage_messages",
+          "pages_show_list",
+          "pages_read_engagement",
+          "business_management",
+        ].join(",")
+      : [
+          "pages_show_list",
+          "pages_read_engagement",
+          "pages_messaging",
+          "pages_manage_metadata",
+          "pages_utility_messaging",
+          "business_management",
+        ].join(",");
 
   const redirect = new URL("https://www.facebook.com/v20.0/dialog/oauth");
   redirect.searchParams.set("client_id", appId);

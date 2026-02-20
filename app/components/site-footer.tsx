@@ -15,6 +15,7 @@ const footerLinks = [
   { href: "/contact", label: "Contact" },
   { href: "/support", label: "Support Center" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/meta-review", label: "Meta Review Guide" },
 ];
 
 export function SiteFooter() {

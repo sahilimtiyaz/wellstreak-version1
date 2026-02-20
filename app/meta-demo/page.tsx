@@ -14,6 +14,11 @@ export default function MetaDemoPage() {
           <p className="mt-2 text-sm muted">
             This route is dedicated to compliance reviewers testing OAuth flow, integration setup, and data deletion process.
           </p>
+          <div className="mt-4">
+            <Link href="/meta-review" className="btn-ghost inline-flex px-4 py-2 text-sm font-semibold">
+              Open Full Meta Review Guide
+            </Link>
+          </div>
         </section>
 
         <section className="mt-6 grid gap-4 md:grid-cols-2">
@@ -41,6 +46,18 @@ export default function MetaDemoPage() {
               <p>
                 OAuth callback:{" "}
                 <code className="rounded bg-white/10 px-1 py-0.5">/api/integrations/oauth/callback</code>
+              </p>
+              <p>
+                Webhook callback:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">/api/integrations/webhook</code>
+              </p>
+              <p>
+                Deauthorize callback:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">/api/meta/deauthorize</code>
+              </p>
+              <p>
+                Manifest JSON:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">/api/meta/review-manifest</code>
               </p>
             </div>
             <div className="mt-4">
