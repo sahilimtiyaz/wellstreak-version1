@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { CookieConsentPopup } from "@/app/components/cookie-consent-popup";
 import { SiteFooter } from "@/app/components/site-footer";
 import { SupportAssistant } from "@/app/components/support-assistant";
 import Providers from "@/app/providers";
@@ -121,6 +122,7 @@ export default function RootLayout({
             {children}
             <SiteFooter />
           </div>
+          <CookieConsentPopup />
           <SupportAssistant />
         </Providers>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, Send, X } from "lucide-react";
+import { Send, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 type ChatMessage = {
@@ -168,8 +168,17 @@ export function SupportAssistant() {
         onClick={() => setOpen((value) => !value)}
         aria-label="Open support assistant"
       >
-        <MessageCircle size={18} />
-        <span>Support AI</span>
+        <span className="support-bot-3d" aria-hidden>
+          <span className="support-bot-shell" />
+          <span className="support-bot-eye support-bot-eye-left" />
+          <span className="support-bot-eye support-bot-eye-right" />
+          <span className="support-bot-laser-ring" />
+          <span className="support-bot-laser-ring support-bot-laser-ring-b" />
+        </span>
+        <span className="support-assistant-fab-text">
+          <strong>AI Guide</strong>
+          <small>Live Support</small>
+        </span>
       </button>
     </div>
   );
