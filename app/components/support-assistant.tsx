@@ -14,10 +14,10 @@ function makeId() {
 }
 
 const starterPrompts = [
-  "Fix Facebook/Instagram integration",
-  "Why login/signup is failing?",
-  "How to resolve company not found error?",
-  "How to pass Meta app review?",
+  "Train me to launch my first AI employee",
+  "Give onboarding checklist for new users",
+  "How to train support agent with FAQs and tone?",
+  "Help me connect WhatsApp, Instagram, and Facebook",
 ];
 
 export function SupportAssistant() {
@@ -28,7 +28,7 @@ export function SupportAssistant() {
     {
       id: makeId(),
       role: "assistant",
-      text: "Hi, I am Well Streak Support Employee. Share your issue and I will give direct steps to fix it.",
+      text: "Hi, I am Well Streak AI Guide. I can train you to use this platform end-to-end and solve setup issues with exact step-by-step actions.",
     },
   ]);
 
@@ -95,7 +95,7 @@ export function SupportAssistant() {
           <header className="support-assistant-header">
             <div>
               <p className="support-assistant-kicker">Support AI Employee</p>
-              <p className="support-assistant-title">Well Streak Help Desk</p>
+              <p className="support-assistant-title">Well Streak AI Guide</p>
             </div>
             <button
               type="button"
@@ -150,7 +150,7 @@ export function SupportAssistant() {
           >
             <input
               className="support-assistant-input"
-              placeholder="Ask any issue..."
+              placeholder="Ask how to use any Well Streak feature..."
               value={input}
               onChange={(event) => setInput(event.target.value)}
               maxLength={1200}
@@ -174,4 +174,3 @@ export function SupportAssistant() {
     </div>
   );
 }
-
