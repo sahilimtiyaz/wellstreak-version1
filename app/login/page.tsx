@@ -200,9 +200,6 @@ function LoginPageContent() {
                 Create workspace
               </Link>
             </p>
-            <Link href="/auth/health" className="mt-3 inline-block text-sm font-semibold text-blue-300 hover:text-blue-200">
-              Run Auth Diagnostics
-            </Link>
           </section>
         </div>
       </main>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import { SiteFooter } from "@/app/components/site-footer";
+import { SupportAssistant } from "@/app/components/support-assistant";
 import Providers from "@/app/providers";
 import "./globals.css";
 
@@ -120,6 +121,7 @@ export default function RootLayout({
             {children}
             <SiteFooter />
           </div>
+          <SupportAssistant />
         </Providers>
 
         {gaMeasurementId ? (

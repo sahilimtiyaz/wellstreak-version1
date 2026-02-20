@@ -1,0 +1,177 @@
+"use client";
+
+import { MessageCircle, Send, X } from "lucide-react";
+import { useMemo, useState } from "react";
+
+type ChatMessage = {
+  id: string;
+  role: "assistant" | "user";
+  text: string;
+};
+
+function makeId() {
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+const starterPrompts = [
+  "Fix Facebook/Instagram integration",
+  "Why login/signup is failing?",
+  "How to resolve company not found error?",
+  "How to pass Meta app review?",
+];
+
+export function SupportAssistant() {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: makeId(),
+      role: "assistant",
+      text: "Hi, I am Well Streak Support Employee. Share your issue and I will give direct steps to fix it.",
+    },
+  ]);
+
+  const disabled = useMemo(() => sending || input.trim().length === 0, [sending, input]);
+
+  const askSupport = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    const userMessage: ChatMessage = {
+      id: makeId(),
+      role: "user",
+      text: trimmed,
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInput("");
+    setSending(true);
+
+    try {
+      const response = await fetch("/api/support/assistant", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: trimmed,
+          path: typeof window !== "undefined" ? window.location.pathname : "",
+        }),
+      });
+
+      if (!response.ok) {
+        const fallback: ChatMessage = {
+          id: makeId(),
+          role: "assistant",
+          text: "I could not process that right now. Please retry, or open /support to create a support ticket.",
+        };
+        setMessages((prev) => [...prev, fallback]);
+        return;
+      }
+
+      const payload = (await response.json().catch(() => null)) as
+        | { data?: { reply?: string } }
+        | null;
+      const answer = payload?.data?.reply?.trim() || "Please share exact error text and current page URL for a precise fix.";
+
+      const assistantMessage: ChatMessage = {
+        id: makeId(),
+        role: "assistant",
+        text: answer,
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="support-assistant-shell">
+      {open ? (
+        <section className="support-assistant-panel" aria-live="polite">
+          <header className="support-assistant-header">
+            <div>
+              <p className="support-assistant-kicker">Support AI Employee</p>
+              <p className="support-assistant-title">Well Streak Help Desk</p>
+            </div>
+            <button
+              type="button"
+              className="support-assistant-close"
+              onClick={() => setOpen(false)}
+              aria-label="Close support chat"
+            >
+              <X size={16} />
+            </button>
+          </header>
+
+          <div className="support-assistant-messages">
+            {messages.map((message) => (
+              <article
+                key={message.id}
+                className={`support-assistant-bubble ${
+                  message.role === "user" ? "support-assistant-bubble-user" : "support-assistant-bubble-assistant"
+                }`}
+              >
+                {message.text}
+              </article>
+            ))}
+            {sending ? (
+              <div className="support-assistant-typing">
+                <span />
+                <span />
+                <span />
+              </div>
+            ) : null}
+          </div>
+
+          <div className="support-assistant-prompts">
+            {starterPrompts.map((prompt) => (
+              <button
+                type="button"
+                key={prompt}
+                className="support-assistant-chip"
+                onClick={() => void askSupport(prompt)}
+                disabled={sending}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="support-assistant-input-wrap"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void askSupport(input);
+            }}
+          >
+            <input
+              className="support-assistant-input"
+              placeholder="Ask any issue..."
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              maxLength={1200}
+            />
+            <button type="submit" className="support-assistant-send" disabled={disabled} aria-label="Send">
+              <Send size={14} />
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      <button
+        type="button"
+        className="support-assistant-fab"
+        onClick={() => setOpen((value) => !value)}
+        aria-label="Open support assistant"
+      >
+        <MessageCircle size={18} />
+        <span>Support AI</span>
+      </button>
+    </div>
+  );
+}
+
