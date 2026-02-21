@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getBlogSlugs } from "@/lib/blog";
+import { getAllBlogPosts } from "@/lib/blog";
 
 const baseUrl = "https://wellstreakai.com";
 
@@ -36,9 +36,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: route === "/" ? 1 : route === "/pricing" || route === "/blog" ? 0.9 : 0.7,
   }));
 
-  const blogEntries: MetadataRoute.Sitemap = getBlogSlugs().map((slug) => ({
-    url: `${baseUrl}/blog/${slug}`,
-    lastModified: now,
+  const blogEntries: MetadataRoute.Sitemap = getAllBlogPosts().map((post) => ({
+    url: `${baseUrl}/blog/${post.slug}`,
+    lastModified: new Date(post.date),
     changeFrequency: "weekly",
     priority: 0.8,
   }));
