@@ -1,13 +1,23 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
+import {
+  BLOG_CLUSTER_GROUPS,
+  type BlogClusterGroup,
+  type BlogKeywordLevel,
+  getProgrammaticTopicQueue,
+} from "@/lib/blog";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
 type BlogGeneratePayload = {
-  title: string;
+  mode?: "single" | "programmatic";
+  title?: string;
   targetWordCount?: number;
   keywords?: string[];
   audience?: string;
+  count?: number;
+  clusterGroup?: BlogClusterGroup;
+  keywordLevel?: BlogKeywordLevel;
 };
 
 function slugify(input: string) {
@@ -49,38 +59,118 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json()) as BlogGeneratePayload;
-  const title = (body.title ?? "").trim();
-  if (!title) {
-    return fail("title is required.", 400);
+  const mode = body.mode === "programmatic" ? "programmatic" : "single";
+
+  if (mode === "programmatic") {
+    const count = Math.min(Math.max(body.count ?? 100, 1), 1200);
+    const clusterGroup = BLOG_CLUSTER_GROUPS.includes((body.clusterGroup ?? "") as BlogClusterGroup)
+      ? (body.clusterGroup as BlogClusterGroup)
+      : undefined;
+    const keywordLevel =
+      body.keywordLevel === "core" || body.keywordLevel === "mid_tail" || body.keywordLevel === "long_tail"
+        ? body.keywordLevel
+        : undefined;
+
+    const queue = getProgrammaticTopicQueue({
+      count,
+      clusterGroup,
+      keywordLevel,
+    });
+
+    let persisted = 0;
+    let persistenceError: string | null = null;
+    try {
+      const { error } = await supabaseServer.from("blog_posts").upsert(
+        queue.map((item) => ({
+          title: item.title,
+          slug: item.slug,
+          category: item.category,
+          primary_keyword: item.primaryKeyword,
+          secondary_keywords: item.secondaryKeywords,
+          word_count: item.wordCount,
+          seo_score: item.seoScore,
+          publish_status: item.publishStatus,
+          cluster_group: item.clusterGroup,
+        })),
+        { onConflict: "slug" },
+      );
+      if (error) {
+        persistenceError = error.message;
+      } else {
+        persisted = queue.length;
+      }
+    } catch (error) {
+      persistenceError = String(error);
+    }
+
+    await logAuditEvent({
+      companyId: scope.companyId,
+      userId: scope.userId,
+      action: "blog_programmatic_queue_generated",
+      resource: "blog_posts",
+      details: {
+        count: queue.length,
+        clusterGroup: clusterGroup ?? null,
+        keywordLevel: keywordLevel ?? null,
+        persisted,
+        persistenceError,
+      },
+    });
+
+    return ok({
+      mode,
+      totalTopics: queue.length,
+      persisted,
+      persistenceError,
+      topics: queue,
+    });
   }
 
-  const targetWordCount = Math.min(Math.max(body.targetWordCount ?? 1200, 500), 5000);
-  const keywords = (body.keywords ?? ["AI workforce", "business automation", "AI employees", "SaaS automation"])
+  const title = (body.title ?? "").trim();
+  if (!title) {
+    return fail("title is required for single mode.", 400);
+  }
+
+  const targetWordCount = Math.min(Math.max(body.targetWordCount ?? 1800, 1200), 5200);
+  const keywords = (
+    body.keywords ?? [
+      "AI employee",
+      "AI workforce platform",
+      "AI automation software",
+      "digital workforce",
+      "business automation",
+    ]
+  )
     .map((keyword) => keyword.trim())
     .filter(Boolean)
-    .slice(0, 12);
+    .slice(0, 14);
 
   const prompt = [
     `Write a ${targetWordCount}-word SEO blog article.`,
     `Title: ${title}`,
     `Audience: ${body.audience ?? "SMB founders and operations leaders"}`,
-    `Target keywords: ${keywords.join(", ")}`,
+    `Primary keyword: ${keywords[0] ?? "AI workforce"}`,
+    `Secondary keywords: ${keywords.slice(1).join(", ")}`,
     "Output markdown only.",
     "Rules:",
-    "1) Include exactly one H1 title.",
-    "2) Include at least three H2 sections and four H3 subsections.",
-    "3) Include internal links placeholders like /pricing, /blog, /about.",
-    "4) Include a CTA section near the end.",
-    "5) Include an FAQ section with at least four Q&A.",
-    "6) Include valid JSON-LD FAQ schema inside a fenced ```json block.",
+    "1) Exactly one H1 heading.",
+    "2) Minimum four H2 sections and six H3 subsections.",
+    "3) Include one markdown comparison table.",
+    "4) Include one ROI section with formulas and numeric example.",
+    "5) Include FAQ section with at least four Q&A.",
+    "6) Include internal links to /hire-ai-employee, /ai-sales-employee, /ai-hr-automation, /ai-support-automation, /pricing, /demo.",
+    "7) End with conversion CTA: Hire Your AI Employee Today and Start 7-Day Free Trial.",
+    "8) Keep tone professional, data-backed, and conversion-oriented.",
   ].join("\n");
 
   const result = await routeAiResponse({
     companyId: scope.companyId,
-    systemPrompt: "You are a senior SEO content strategist and technical writer for enterprise SaaS.",
+    systemPrompt:
+      "You are a senior SEO strategist writing long-form, high-authority SaaS content focused on AI workforce and business automation outcomes.",
     userPrompt: prompt,
     metadata: {
       route: "/api/blog/generate",
+      mode,
       title,
       targetWordCount,
       keywords,
@@ -88,6 +178,8 @@ export async function POST(request: Request) {
   });
 
   const slug = slugify(title);
+  const metaTitle = title.length > 60 ? `${title.slice(0, 57)}...` : title;
+  const metaDescription = `Strategic guide on ${keywords[0] ?? "AI workforce"} with ROI models, implementation steps, and conversion playbooks for modern businesses.`;
 
   await supabaseServer.from("generated_reports").insert({
     company_id: scope.companyId,
@@ -96,10 +188,13 @@ export async function POST(request: Request) {
     payload: {
       slug,
       title,
+      metaTitle,
+      metaDescription,
       markdown: result.text,
       keywords,
       provider: result.provider,
       model: result.model,
+      internalLinks: ["/hire-ai-employee", "/ai-sales-employee", "/ai-hr-automation", "/ai-support-automation", "/pricing", "/demo"],
     },
     created_by: scope.userId,
   });
@@ -112,14 +207,18 @@ export async function POST(request: Request) {
     details: {
       slug,
       title,
+      mode,
       provider: result.provider,
       model: result.model,
     },
   });
 
   return ok({
+    mode,
     slug,
     title,
+    metaTitle,
+    metaDescription,
     markdown: result.text,
     keywords,
     provider: result.provider,

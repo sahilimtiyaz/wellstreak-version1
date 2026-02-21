@@ -22,15 +22,15 @@ export async function generateMetadata(props: BlogPostPageProps): Promise<Metada
   }
 
   return {
-    title: `${post.title} | Well Streak Blog`,
-    description: post.description,
-    keywords: post.keywords,
+    title: post.seoTitle,
+    description: post.seoDescription,
+    keywords: [post.primaryKeyword, ...post.secondaryKeywords, ...post.keywords].slice(0, 20),
     alternates: {
-      canonical: `/blog/${post.slug}`,
+      canonical: post.canonicalUrl,
     },
     openGraph: {
-      title: post.title,
-      description: post.description,
+      title: post.seoTitle,
+      description: post.seoDescription,
       url: `https://wellstreakai.com/blog/${post.slug}`,
       type: "article",
       publishedTime: post.date,
@@ -44,44 +44,6 @@ export async function generateMetadata(props: BlogPostPageProps): Promise<Metada
   };
 }
 
-function faqSchema(post: NonNullable<ReturnType<typeof getBlogPost>>) {
-  if (!post.faq || post.faq.length === 0) {
-    return null;
-  }
-
-  return {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: post.faq.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: item.answer,
-      },
-    })),
-  };
-}
-
-function articleSchema(post: NonNullable<ReturnType<typeof getBlogPost>>) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: post.title,
-    datePublished: post.date,
-    author: {
-      "@type": "Organization",
-      name: post.author,
-    },
-    publisher: {
-      "@type": "Organization",
-      name: "Well Streak AI",
-    },
-    keywords: post.keywords.join(", "),
-    description: post.description,
-  };
-}
-
 export default async function BlogPostPage(props: BlogPostPageProps) {
   const { slug } = await props.params;
   const post = getBlogPost(slug);
@@ -89,8 +51,9 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
     notFound();
   }
 
-  const faq = faqSchema(post);
-  const article = articleSchema(post);
+  const faq = post.schemas.faq;
+  const article = post.schemas.article;
+  const breadcrumb = post.schemas.breadcrumb;
 
   return (
     <div className="min-h-screen grid-overlay">
@@ -101,15 +64,53 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
             Back to Blog
           </Link>
           <p className="mt-3 text-xs text-cyan-200">
-            {new Date(post.date).toLocaleDateString()} | {post.readingMinutes} min read | {post.author}
+            {new Date(post.date).toLocaleDateString()} | {post.readingMinutes} min read | {post.author} | SEO {post.seoScore}
           </p>
           <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-5xl">{post.title}</h1>
           <p className="mt-4 text-base muted">{post.description}</p>
+          <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+            <span className="rounded-full border border-white/20 bg-white/5 px-2 py-1 text-white/80">
+              {post.clusterGroup.replace("cluster_", "").replace(/_/g, " ")}
+            </span>
+            <span className="rounded-full border border-white/20 bg-white/5 px-2 py-1 text-white/80">
+              {post.keywordLevel.replace("_", " ")}
+            </span>
+            <span className="rounded-full border border-white/20 bg-white/5 px-2 py-1 text-white/80">
+              {post.wordCount.toLocaleString()} words
+            </span>
+          </div>
 
           <div
             className="blog-content prose-invert mt-8 max-w-none space-y-4 text-white/90"
             dangerouslySetInnerHTML={{ __html: post.html }}
           />
+
+          <section className="mt-8 rounded-xl border border-white/15 bg-white/5 p-4 sm:p-5">
+            <h2 className="font-[var(--font-space-grotesk)] text-xl font-semibold">Implementation Links</h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {post.internalLinks.map((href) => (
+                <Link key={href} href={href} className="btn-ghost px-3 py-1 text-xs">
+                  {href}
+                </Link>
+              ))}
+            </div>
+            <h3 className="mt-4 text-sm font-semibold text-cyan-100">Related Articles</h3>
+            <div className="mt-2 flex flex-col gap-1 text-sm">
+              {post.relatedArticles.map((item) => (
+                <Link key={item.slug} href={`/blog/${item.slug}`} className="text-cyan-200 hover:text-cyan-100">
+                  {item.title}
+                </Link>
+              ))}
+            </div>
+            <h3 className="mt-4 text-sm font-semibold text-cyan-100">Authority References</h3>
+            <div className="mt-2 flex flex-col gap-1 text-sm">
+              {post.externalReferences.map((reference) => (
+                <a key={reference.url} href={reference.url} target="_blank" rel="noreferrer" className="text-cyan-200 hover:text-cyan-100">
+                  {reference.label}
+                </a>
+              ))}
+            </div>
+          </section>
 
           <section className="mt-8 rounded-xl border border-cyan-300/25 bg-cyan-500/8 p-4 sm:p-5">
             <p className="text-xs font-semibold tracking-[0.12em] text-cyan-200">CTA</p>
@@ -135,6 +136,12 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(article),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumb),
         }}
       />
       {faq ? (

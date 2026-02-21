@@ -315,3 +315,30 @@ alter table ai_usage_logs enable row level security;
 
 create policy if not exists "allow_all_ai_model_preferences" on ai_model_preferences for all using (true) with check (true);
 create policy if not exists "allow_all_ai_usage_logs" on ai_usage_logs for all using (true) with check (true);
+
+create table if not exists blog_posts (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  slug text not null unique,
+  category text not null,
+  primary_keyword text not null,
+  secondary_keywords text[] not null default '{}',
+  word_count integer not null default 0,
+  seo_score integer not null default 70,
+  publish_status text not null default 'draft' check (publish_status in ('draft', 'published', 'archived')),
+  cluster_group text not null,
+  seo_title text,
+  seo_description text,
+  canonical_url text,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_blog_posts_cluster on blog_posts(cluster_group);
+create index if not exists idx_blog_posts_publish_status on blog_posts(publish_status);
+create index if not exists idx_blog_posts_seo_score on blog_posts(seo_score desc);
+create index if not exists idx_blog_posts_keyword on blog_posts(primary_keyword);
+
+alter table blog_posts enable row level security;
+create policy if not exists "allow_all_blog_posts" on blog_posts for all using (true) with check (true);

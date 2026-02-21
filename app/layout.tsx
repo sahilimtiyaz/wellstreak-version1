@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { Analytics } from "@vercel/analytics/next";
 import { CookieConsentPopup } from "@/app/components/cookie-consent-popup";
 import { SiteFooter } from "@/app/components/site-footer";
 import { SupportAssistant } from "@/app/components/support-assistant";
@@ -143,6 +144,7 @@ gtag('config', '${gaMeasurementId}', {
             </Script>
           </>
         ) : null}
+        <Analytics />
       </body>
     </html>
   );
