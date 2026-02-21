@@ -1,10 +1,14 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
-import { buildStructuredPrompt } from "@/lib/ai";
 import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
+import {
+  applyWorkforceFeedback,
+  createWorkforceExecutionPlan,
+  type WorkforceHistoryMessage,
+} from "@/lib/workforce-os";
 
 type CoachPayload = {
   message?: string;
@@ -165,6 +169,10 @@ export async function POST(request: Request, context: RouteContext) {
   if (!normalizedCompany) {
     return fail("Invalid company profile.", 404);
   }
+  const companyIndustry =
+    typeof (companyResult.data as Record<string, unknown>).industry === "string"
+      ? ((companyResult.data as Record<string, unknown>).industry as string)
+      : null;
 
   if (agentResult.error || !agentResult.data) {
     return fail("Agent not found.", 404, agentResult.error?.message);
@@ -284,43 +292,51 @@ export async function POST(request: Request, context: RouteContext) {
     }
   });
 
-  const transcript = (historyResult.data ?? [])
+  const role = toRole(agent.role_key);
+  const history = (historyResult.data ?? [])
     .slice()
     .reverse()
-    .map((row) => `${row.sender === "user" ? "Manager" : "Agent"}: ${row.message}`)
-    .join("\n");
+    .map((row) => ({
+      sender: row.sender === "ai" ? "ai" : "user",
+      message: row.message ?? "",
+    })) as WorkforceHistoryMessage[];
 
-  const role = toRole(agent.role_key);
-  const structuredPrompt = buildStructuredPrompt({
+  const executionPlan = createWorkforceExecutionPlan({
     role,
-    platform,
     companyName: normalizedCompany.companyName,
+    industry: companyIndustry,
+    platform,
     tone: agent.tone ?? "professional",
-    training: knowledgeBlocks,
     userMessage: message,
-  });
-  const coachingPrefix =
-    mode === "coach"
-      ? "Manager coaching mode: learn from manager instructions and keep responses aligned with future execution."
-      : "Testing mode: respond like a real employee using training data, without changing permanent behavior rules.";
-  const prompt = [
-    coachingPrefix,
-    transcript ? `Recent Thread:\n${transcript}` : "Recent Thread:\n- No previous messages.",
-    structuredPrompt,
-  ].join("\n\n");
-
-  const aiResult = await routeAiResponse({
-    companyId: scope.companyId,
+    customerIdentifier,
     systemPrompt:
       agent.system_prompt ||
       `You are ${agent.role_label || "AI Employee"} for ${normalizedCompany.companyName}.`,
-    userPrompt: prompt,
+    training: knowledgeBlocks,
+    history,
+    existingBehaviorRules: behaviorRules,
+    mode,
+  });
+
+  const modePrefix =
+    mode === "coach"
+      ? "Manager coaching mode: learn and optimize execution quality from manager guidance."
+      : "Testing mode: simulate live execution quality without mutating persistent manager memory.";
+
+  const aiResult = await routeAiResponse({
+    companyId: scope.companyId,
+    systemPrompt: `${executionPlan.systemPrompt}\n${modePrefix}`,
+    userPrompt: executionPlan.userPrompt,
+    modeOverride: executionPlan.modeOverride,
     metadata: {
       route: "/api/agents/[id]/coach",
       agentId: id,
       role: agent.role_key,
       mode,
       platform,
+      complexity: executionPlan.analysis.complexity,
+      riskLevel: executionPlan.analysis.riskLevel,
+      shouldEscalate: executionPlan.analysis.shouldEscalate,
     },
   });
   const responseText = aiResult.text || "I need more context to answer accurately.";
@@ -345,6 +361,15 @@ export async function POST(request: Request, context: RouteContext) {
   ]);
 
   if (mode === "coach") {
+    const workforceBehaviorRules = applyWorkforceFeedback({
+      role,
+      customerIdentifier,
+      userMessage: message,
+      aiResponse: responseText,
+      analysis: executionPlan.analysis,
+      existingBehaviorRules: behaviorRules,
+    });
+
     const nextMemories = [
       ...managerMemories,
       {
@@ -355,30 +380,32 @@ export async function POST(request: Request, context: RouteContext) {
     ].slice(-80);
 
     const nextBehaviorRules = {
-      ...behaviorRules,
+      ...workforceBehaviorRules,
       manager_memories: nextMemories,
     };
 
-    await supabaseServer
-      .from("ai_agents")
-      .update({
-        behavior_rules: nextBehaviorRules,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("company_id", scope.companyId)
-      .eq("id", id);
-
-    await supabaseServer
-      .from("agent_training_profiles")
-      .upsert(
-        {
-          company_id: scope.companyId,
-          agent_id: id,
+    const nowIso = new Date().toISOString();
+    await Promise.allSettled([
+      supabaseServer
+        .from("ai_agents")
+        .update({
           behavior_rules: nextBehaviorRules,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "agent_id" },
-      );
+          updated_at: nowIso,
+        })
+        .eq("company_id", scope.companyId)
+        .eq("id", id),
+      supabaseServer
+        .from("agent_training_profiles")
+        .upsert(
+          {
+            company_id: scope.companyId,
+            agent_id: id,
+            behavior_rules: nextBehaviorRules,
+            updated_at: nowIso,
+          },
+          { onConflict: "agent_id" },
+        ),
+    ]);
   }
 
   await logAuditEvent({

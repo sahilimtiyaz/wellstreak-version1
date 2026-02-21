@@ -1,0 +1,1055 @@
+import type { AiOptimizationMode } from "@/lib/ai-router";
+import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
+
+export type WorkforceRole = EmployeeRole | "custom";
+
+export type WorkforceTrainingBlock = {
+  knowledge_type: string;
+  content: string;
+};
+
+export type WorkforceHistoryMessage = {
+  sender: "user" | "ai";
+  message: string;
+  createdAt?: string;
+};
+
+type RiskLevel = "low" | "medium" | "high";
+type ComplexityLevel = "low" | "medium" | "high";
+
+type ObjectiveProfile = {
+  role: WorkforceRole;
+  objectiveTitle: string;
+  primaryObjective: string;
+  secondaryObjective: string;
+  kpis: string[];
+  workflow: string[];
+};
+
+type SalesScoreBreakdown = {
+  budgetClarity: number;
+  urgency: number;
+  authority: number;
+  engagementDepth: number;
+  industryFit: number;
+};
+
+type HrScoreBreakdown = {
+  experienceRelevance: number;
+  skillMatch: number;
+  locationFit: number;
+  salaryAlignment: number;
+  availability: number;
+};
+
+type SupportCategory = "billing" | "technical" | "delivery" | "refund" | "general";
+type SupportPriority = "low" | "medium" | "high";
+
+type SalesAnalysis = {
+  totalScore: number;
+  status: "hot" | "warm" | "cold";
+  closeProbability: number;
+  detectedDealValue: number;
+  expectedRevenue: number;
+  objectionTypes: string[];
+  breakdown: SalesScoreBreakdown;
+};
+
+type HrAnalysis = {
+  totalScore: number;
+  status: "shortlisted" | "review" | "rejected";
+  breakdown: HrScoreBreakdown;
+  calendarSlotSuggestions: string[];
+  onboardingChecklist: string[];
+  candidateProfile: Record<string, unknown>;
+};
+
+type SupportAnalysis = {
+  category: SupportCategory;
+  priority: SupportPriority;
+  sentimentScore: number;
+  satisfactionRisk: RiskLevel;
+  issueSummary: string;
+};
+
+export type SupportTicketDraft = {
+  shouldCreate: boolean;
+  category: "general" | "billing" | "technical" | "onboarding" | "integration";
+  subject: string;
+  message: string;
+  priority: SupportPriority;
+  sentimentScore: number;
+};
+
+type FollowUpStep = {
+  afterHours: number;
+  goal: string;
+  messageFrame: string;
+};
+
+type CollaborationHandoff = {
+  fromRole: WorkforceRole;
+  toRole: WorkforceRole | "operations";
+  reason: string;
+  priority: "normal" | "high";
+};
+
+export type WorkforceAnalysis = {
+  objective: ObjectiveProfile;
+  complexity: ComplexityLevel;
+  riskLevel: RiskLevel;
+  riskReasons: string[];
+  shouldEscalate: boolean;
+  policyIntent: boolean;
+  sentimentScore: number;
+  industryTone: string;
+  modelMode: AiOptimizationMode;
+  sales: SalesAnalysis | null;
+  hr: HrAnalysis | null;
+  support: SupportAnalysis | null;
+  followUpPlan: FollowUpStep[];
+  collaboration: CollaborationHandoff | null;
+  productivityImpact: {
+    timeSavedMinutes: number;
+    workloadReducedPercent: number;
+    revenueInfluenced: number;
+    estimatedCostSaved: number;
+  };
+  supportTicket: SupportTicketDraft | null;
+};
+
+export type WorkforceExecutionPlan = {
+  systemPrompt: string;
+  userPrompt: string;
+  modeOverride: AiOptimizationMode;
+  analysis: WorkforceAnalysis;
+  extractedLeadProfile: Record<string, unknown> | null;
+  extractedCandidateProfile: Record<string, unknown> | null;
+};
+
+type ExecutionInput = {
+  role: WorkforceRole;
+  companyName: string;
+  industry?: string | null;
+  platform: IntegrationPlatform;
+  tone: string;
+  userMessage: string;
+  customerIdentifier: string;
+  systemPrompt?: string | null;
+  training: WorkforceTrainingBlock[];
+  history: WorkforceHistoryMessage[];
+  existingBehaviorRules?: Record<string, unknown> | null;
+  mode?: "live" | "coach" | "test";
+};
+
+type FeedbackInput = {
+  role: WorkforceRole;
+  customerIdentifier: string;
+  userMessage: string;
+  aiResponse: string;
+  analysis: WorkforceAnalysis;
+  existingBehaviorRules?: Record<string, unknown> | null;
+};
+
+const NEGATIVE_WORDS = [
+  "angry",
+  "worst",
+  "bad",
+  "frustrated",
+  "useless",
+  "refund",
+  "scam",
+  "fraud",
+  "complaint",
+  "disappointed",
+  "terrible",
+];
+
+const POSITIVE_WORDS = [
+  "great",
+  "good",
+  "thanks",
+  "perfect",
+  "awesome",
+  "helpful",
+  "resolved",
+  "booked",
+  "confirmed",
+  "excellent",
+];
+
+const HIGH_RISK_WORDS = [
+  "legal",
+  "court",
+  "fraud",
+  "scam",
+  "police",
+  "abuse",
+  "threat",
+  "chargeback",
+  "lawsuit",
+  "consumer court",
+];
+
+const INDUSTRY_TONE_MAP: Record<string, string> = {
+  "real estate": "Aggressive qualification with concise financial readiness checks.",
+  healthcare: "Compliance-aware tone with careful medical and privacy boundaries.",
+  education: "Advisory and supportive tone focused on clarity and trust.",
+  luxury: "Premium consultative tone with high-touch trust framing.",
+};
+
+const HR_ONBOARDING_CHECKLIST = [
+  "Aadhaar",
+  "PAN",
+  "Bank details",
+  "Signed agreement",
+];
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function safeObject(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {} as Record<string, unknown>;
+  }
+  return value as Record<string, unknown>;
+}
+
+function messageContainsAny(message: string, terms: string[]) {
+  const normalized = message.toLowerCase();
+  return terms.some((term) => normalized.includes(term));
+}
+
+function computeSentimentScore(message: string) {
+  const normalized = message.toLowerCase();
+  let score = 0;
+
+  NEGATIVE_WORDS.forEach((term) => {
+    if (normalized.includes(term)) {
+      score -= 0.2;
+    }
+  });
+
+  POSITIVE_WORDS.forEach((term) => {
+    if (normalized.includes(term)) {
+      score += 0.15;
+    }
+  });
+
+  return clamp(score, -1, 1);
+}
+
+function detectIndustryTone(industry?: string | null, training?: WorkforceTrainingBlock[]) {
+  const normalizedIndustry = (industry ?? "").toLowerCase();
+  for (const [key, tone] of Object.entries(INDUSTRY_TONE_MAP)) {
+    if (normalizedIndustry.includes(key)) {
+      return tone;
+    }
+  }
+
+  const trainingText = (training ?? []).map((item) => item.content.toLowerCase()).join(" ");
+  for (const [key, tone] of Object.entries(INDUSTRY_TONE_MAP)) {
+    if (trainingText.includes(key)) {
+      return tone;
+    }
+  }
+
+  return "Professional, strategic, efficient, and outcome-oriented tone.";
+}
+
+function inferPolicyIntent(message: string) {
+  return messageContainsAny(message, [
+    "policy",
+    "terms",
+    "condition",
+    "clause",
+    "compliance",
+    "legal",
+    "guideline",
+    "rule",
+    "refund policy",
+  ]);
+}
+
+function inferRisk(message: string, sentimentScore: number) {
+  const reasons: string[] = [];
+  if (messageContainsAny(message, HIGH_RISK_WORDS)) {
+    reasons.push("High-risk legal/compliance vocabulary detected.");
+  }
+  if (messageContainsAny(message, ["refund", "chargeback", "cancel now"])) {
+    reasons.push("Refund or cancellation pressure detected.");
+  }
+  if (sentimentScore <= -0.45) {
+    reasons.push("Strong negative sentiment detected.");
+  }
+
+  if (reasons.length >= 2) {
+    return { level: "high" as RiskLevel, reasons, escalate: true };
+  }
+  if (reasons.length === 1) {
+    return { level: "medium" as RiskLevel, reasons, escalate: true };
+  }
+  return { level: "low" as RiskLevel, reasons, escalate: false };
+}
+
+function parseDealValue(message: string, fallback = 50000) {
+  const moneyMatches = Array.from(message.matchAll(/(?:₹|rs|inr|\$|usd)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?)/gi));
+  if (moneyMatches.length > 0) {
+    const numeric = moneyMatches
+      .map((match) => Number.parseFloat((match[1] ?? "0").replace(/,/g, "")))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    if (numeric.length > 0) {
+      return Math.max(...numeric);
+    }
+  }
+
+  const plainNumberMatch = message.match(/\b([1-9][0-9]{3,})\b/);
+  if (plainNumberMatch?.[1]) {
+    const plain = Number.parseInt(plainNumberMatch[1], 10);
+    if (Number.isFinite(plain) && plain > 0) {
+      return plain;
+    }
+  }
+
+  return fallback;
+}
+
+function scoreSales(message: string, history: WorkforceHistoryMessage[], training: WorkforceTrainingBlock[]) {
+  const normalized = message.toLowerCase();
+  const budgetClarity =
+    messageContainsAny(normalized, ["budget", "price", "cost", "₹", "inr", "$", "usd", "month", "year"]) ? 90 : 45;
+  const urgency =
+    messageContainsAny(normalized, ["today", "asap", "urgent", "immediately", "this week", "now"]) ? 88 : 52;
+  const authority =
+    messageContainsAny(normalized, ["i decide", "decision maker", "founder", "owner", "head", "final call"]) ? 84 : 48;
+  const engagementDepth = clamp(35 + Math.min(message.length / 3, 55) + Math.min(history.length * 3, 10), 30, 98);
+
+  const knownIndustries = training
+    .filter((block) => /industry|segment|icp|audience/i.test(block.knowledge_type))
+    .map((block) => block.content.toLowerCase())
+    .join(" ");
+  const industryFit = knownIndustries && normalized && knownIndustries.includes(normalized) ? 82 : 60;
+
+  const weighted =
+    budgetClarity * 0.25 +
+    urgency * 0.25 +
+    authority * 0.2 +
+    engagementDepth * 0.15 +
+    industryFit * 0.15;
+  const totalScore = Math.round(clamp(weighted, 0, 100));
+
+  const status: SalesAnalysis["status"] =
+    totalScore >= 70 ? "hot" : totalScore >= 40 ? "warm" : "cold";
+
+  const objectionTypes = [
+    messageContainsAny(normalized, ["expensive", "too costly", "high price"]) ? "too_expensive" : null,
+    messageContainsAny(normalized, ["need time", "later", "not now"]) ? "need_time" : null,
+    messageContainsAny(normalized, ["competitor", "other option", "comparison"]) ? "competitor_comparison" : null,
+    messageContainsAny(normalized, ["trust", "proof", "case study", "guarantee"]) ? "trust_concern" : null,
+  ].filter((item): item is string => Boolean(item));
+
+  const closeProbability = clamp(
+    (totalScore / 100) * (status === "hot" ? 0.75 : status === "warm" ? 0.45 : 0.18),
+    0.05,
+    0.92,
+  );
+  const detectedDealValue = parseDealValue(message);
+  const expectedRevenue = Math.round(detectedDealValue * closeProbability);
+
+  return {
+    totalScore,
+    status,
+    closeProbability,
+    detectedDealValue,
+    expectedRevenue,
+    objectionTypes,
+    breakdown: {
+      budgetClarity,
+      urgency,
+      authority,
+      engagementDepth,
+      industryFit,
+    },
+  };
+}
+
+function scoreHr(message: string, training: WorkforceTrainingBlock[]) {
+  const normalized = message.toLowerCase();
+  const yearsMatch = normalized.match(/(\d+)\s*\+?\s*(?:year|years|yr|yrs)/);
+  const years = yearsMatch?.[1] ? Number.parseInt(yearsMatch[1], 10) : 0;
+
+  const experienceRelevance = years >= 6 ? 90 : years >= 4 ? 80 : years >= 2 ? 65 : years > 0 ? 52 : 35;
+
+  const requiredSkills = training
+    .filter((block) => /skill|screen|criteria|requirement/i.test(block.knowledge_type))
+    .flatMap((block) =>
+      block.content
+        .toLowerCase()
+        .split(/[,\n|]/)
+        .map((item) => item.trim())
+        .filter((item) => item.length >= 3),
+    )
+    .slice(0, 30);
+  const skillHits = requiredSkills.filter((skill) => normalized.includes(skill)).length;
+  const skillMatch =
+    requiredSkills.length === 0 ? 60 : clamp(Math.round((skillHits / requiredSkills.length) * 100), 20, 96);
+
+  const locationFit =
+    messageContainsAny(normalized, ["remote", "hybrid", "onsite", "on-site", "location", "relocate"]) ? 78 : 52;
+  const salaryAlignment =
+    messageContainsAny(normalized, ["salary", "ctc", "compensation", "notice", "expectation"]) ? 76 : 56;
+  const availability =
+    messageContainsAny(normalized, ["immediate", "join now"]) ? 92 :
+    messageContainsAny(normalized, ["15 days", "2 weeks"]) ? 82 :
+    messageContainsAny(normalized, ["30 days", "1 month"]) ? 66 : 54;
+
+  const weighted =
+    experienceRelevance * 0.3 +
+    skillMatch * 0.25 +
+    locationFit * 0.1 +
+    salaryAlignment * 0.2 +
+    availability * 0.15;
+  const totalScore = Math.round(clamp(weighted, 0, 100));
+  const status: HrAnalysis["status"] =
+    totalScore >= 75 ? "shortlisted" : totalScore >= 50 ? "review" : "rejected";
+
+  const now = Date.now();
+  const calendarSlotSuggestions = [1, 2, 3].map((dayOffset) => {
+    const start = new Date(now + dayOffset * 24 * 60 * 60 * 1000);
+    start.setHours(11 + dayOffset, 0, 0, 0);
+    return start.toISOString();
+  });
+
+  const candidateProfile = {
+    score: totalScore,
+    status,
+    yearsExperience: years,
+    salaryMentioned: messageContainsAny(normalized, ["salary", "ctc", "compensation"]),
+    availability,
+    locationSignals: locationFit,
+    skillMatch,
+  };
+
+  return {
+    totalScore,
+    status,
+    breakdown: {
+      experienceRelevance,
+      skillMatch,
+      locationFit,
+      salaryAlignment,
+      availability,
+    },
+    calendarSlotSuggestions,
+    onboardingChecklist: HR_ONBOARDING_CHECKLIST,
+    candidateProfile,
+  };
+}
+
+function classifySupport(message: string) {
+  const normalized = message.toLowerCase();
+  const sentimentScore = computeSentimentScore(message);
+
+  let category: SupportCategory = "general";
+  if (messageContainsAny(normalized, ["refund", "money back", "cancel"])) {
+    category = "refund";
+  } else if (messageContainsAny(normalized, ["invoice", "billing", "payment", "charge"])) {
+    category = "billing";
+  } else if (messageContainsAny(normalized, ["delivery", "shipment", "tracking", "order late"])) {
+    category = "delivery";
+  } else if (messageContainsAny(normalized, ["error", "bug", "not working", "failed", "login issue", "technical"])) {
+    category = "technical";
+  }
+
+  let priority: SupportPriority = "medium";
+  if (category === "refund" || sentimentScore <= -0.45 || messageContainsAny(normalized, ["urgent", "angry", "escalate"])) {
+    priority = "high";
+  } else if (category === "general" && sentimentScore > -0.2) {
+    priority = "low";
+  }
+
+  const satisfactionRisk: RiskLevel =
+    priority === "high" ? "high" : sentimentScore <= -0.2 ? "medium" : "low";
+
+  return {
+    category,
+    priority,
+    sentimentScore,
+    satisfactionRisk,
+    issueSummary: message.slice(0, 240),
+  };
+}
+
+function inferComplexity(params: {
+  message: string;
+  role: WorkforceRole;
+  policyIntent: boolean;
+  riskLevel: RiskLevel;
+  sales: SalesAnalysis | null;
+  support: SupportAnalysis | null;
+}) {
+  const messageLength = params.message.length;
+  const questionCount = (params.message.match(/\?/g) ?? []).length;
+  const highReasoning = params.policyIntent || params.riskLevel === "high" || messageLength > 340 || questionCount >= 3;
+  if (highReasoning) {
+    return "high" as ComplexityLevel;
+  }
+
+  if (params.role === "support" && params.support?.priority === "high") {
+    return "medium" as ComplexityLevel;
+  }
+  if (params.role === "sales" && params.sales && (params.sales.status === "hot" || params.sales.objectionTypes.length > 0)) {
+    return "medium" as ComplexityLevel;
+  }
+
+  if (messageLength < 90 && questionCount <= 1) {
+    return "low" as ComplexityLevel;
+  }
+
+  return "medium" as ComplexityLevel;
+}
+
+function chooseMode(params: {
+  role: WorkforceRole;
+  complexity: ComplexityLevel;
+  sales: SalesAnalysis | null;
+  support: SupportAnalysis | null;
+}) {
+  if (params.role === "support" && params.support?.priority === "high") {
+    return "speed_optimized" as AiOptimizationMode;
+  }
+  if (params.role === "sales" && params.sales && (params.sales.status === "hot" || params.sales.objectionTypes.length > 0)) {
+    return "accuracy_optimized" as AiOptimizationMode;
+  }
+  if (params.role === "hr" && params.complexity !== "low") {
+    return "accuracy_optimized" as AiOptimizationMode;
+  }
+  if (params.complexity === "high") {
+    return "accuracy_optimized" as AiOptimizationMode;
+  }
+  if (params.complexity === "low") {
+    return "cost_optimized" as AiOptimizationMode;
+  }
+  return "speed_optimized" as AiOptimizationMode;
+}
+
+function getObjectiveProfile(role: WorkforceRole): ObjectiveProfile {
+  if (role === "sales") {
+    return {
+      role,
+      objectiveTitle: "Revenue Acceleration Manager",
+      primaryObjective: "Maximize qualified conversion and close velocity.",
+      secondaryObjective: "Increase expected pipeline revenue with disciplined follow-up.",
+      kpis: [
+        "Lead score quality distribution (hot/warm/cold)",
+        "Expected revenue and close probability",
+        "Follow-up completion velocity",
+        "Objection-to-conversion recovery rate",
+      ],
+      workflow: [
+        "Qualify lead with budget, urgency, authority, intent, industry fit",
+        "Score and prioritize hot leads for human closer notification",
+        "Handle objections with acknowledge -> reframe -> proof -> re-close",
+        "Maintain follow-up sequence until response or closure",
+      ],
+    };
+  }
+
+  if (role === "hr") {
+    return {
+      role,
+      objectiveTitle: "Digital HR Operations Manager",
+      primaryObjective: "Optimize hiring speed and candidate filter quality.",
+      secondaryObjective: "Reduce administrative load through structured automation.",
+      kpis: [
+        "Time-to-shortlist",
+        "Candidate quality score",
+        "Interview booking time",
+        "Onboarding completion rate",
+      ],
+      workflow: [
+        "Run structured screening with weighted scoring",
+        "Classify candidate: shortlisted, review, or rejected",
+        "Propose interview slots and maintain scheduling flow",
+        "Collect onboarding documents with checklist validation",
+      ],
+    };
+  }
+
+  if (role === "support") {
+    return {
+      role,
+      objectiveTitle: "Customer Retention Guardian",
+      primaryObjective: "Resolve customer issues with speed and precision.",
+      secondaryObjective: "Protect trust and reduce churn risk through intelligent escalation.",
+      kpis: [
+        "Resolution speed",
+        "Escalation quality",
+        "Customer sentiment recovery",
+        "Satisfaction confirmation rate",
+      ],
+      workflow: [
+        "Classify issue and assign priority",
+        "Create ticket summary and route action plan",
+        "Resolve or escalate based on risk signals",
+        "Confirm resolution and collect satisfaction feedback",
+      ],
+    };
+  }
+
+  return {
+    role: "custom",
+    objectiveTitle: "Digital Operations Specialist",
+    primaryObjective: "Execute defined workflows with measurable business outcomes.",
+    secondaryObjective: "Minimize manual effort and maximize clarity of next actions.",
+    kpis: [
+      "Action completion speed",
+      "Outcome consistency",
+      "Escalation correctness",
+    ],
+    workflow: [
+      "Clarify objective and constraints",
+      "Execute structured decision flow",
+      "Deliver concise action recommendation with next step",
+    ],
+  };
+}
+
+function buildFollowUpPlan(role: WorkforceRole, sales: SalesAnalysis | null) {
+  if (role !== "sales" || !sales || sales.status === "cold") {
+    return [] as FollowUpStep[];
+  }
+
+  return [
+    { afterHours: 1, goal: "Reminder", messageFrame: "Short reminder with immediate next step." },
+    { afterHours: 24, goal: "Value reinforcement", messageFrame: "Outcome-focused proof point and relevance summary." },
+    { afterHours: 48, goal: "Scarcity or case study", messageFrame: "Social proof or deadline framing with clear CTA." },
+    { afterHours: 72, goal: "Final CTA", messageFrame: "Polite close-loop message with one-click next action." },
+  ];
+}
+
+function mapSupportCategory(category: SupportCategory): SupportTicketDraft["category"] {
+  if (category === "billing" || category === "refund") {
+    return "billing";
+  }
+  if (category === "technical" || category === "delivery") {
+    return "technical";
+  }
+  return "general";
+}
+
+function makeSupportTicketDraft(support: SupportAnalysis | null, riskLevel: RiskLevel): SupportTicketDraft | null {
+  if (!support) {
+    return null;
+  }
+  const shouldCreate = support.category !== "general" || support.priority === "high" || riskLevel !== "low";
+  return {
+    shouldCreate,
+    category: mapSupportCategory(support.category),
+    subject: `${support.category.toUpperCase()} issue - ${support.priority.toUpperCase()} priority`,
+    message: `Issue summary: ${support.issueSummary}\nCategory: ${support.category}\nPriority: ${support.priority}\nSentiment score: ${support.sentimentScore.toFixed(2)}`,
+    priority: support.priority,
+    sentimentScore: support.sentimentScore,
+  };
+}
+
+function inferCollaboration(role: WorkforceRole, message: string, sales: SalesAnalysis | null, _support: SupportAnalysis | null) {
+  const normalized = message.toLowerCase();
+  if (role === "sales" && (messageContainsAny(normalized, ["paid", "payment done", "purchased", "subscription active"]) || sales?.status === "hot")) {
+    return {
+      fromRole: "sales" as WorkforceRole,
+      toRole: "support" as WorkforceRole,
+      reason: "Purchase intent detected. Hand off to support for onboarding and retention continuity.",
+      priority: "high" as const,
+    };
+  }
+
+  if (role === "support" && messageContainsAny(normalized, ["upgrade", "premium", "additional feature", "enterprise plan"])) {
+    return {
+      fromRole: "support" as WorkforceRole,
+      toRole: "sales" as WorkforceRole,
+      reason: "Upsell opportunity detected in support conversation.",
+      priority: "normal" as const,
+    };
+  }
+
+  if (role === "hr" && messageContainsAny(normalized, ["shortlisted", "offer accepted", "joined"])) {
+    return {
+      fromRole: "hr" as WorkforceRole,
+      toRole: "operations" as const,
+      reason: "Candidate progression detected. Sync onboarding details with internal operations.",
+      priority: "normal" as const,
+    };
+  }
+
+  return null;
+}
+
+function summarizeHistory(history: WorkforceHistoryMessage[]) {
+  if (!history.length) {
+    return "No previous conversation history.";
+  }
+  return history
+    .slice(-8)
+    .map((item) => `${item.sender === "user" ? "Customer" : "Employee"}: ${item.message}`)
+    .join("\n");
+}
+
+function readCustomerMemory(existing: Record<string, unknown>, customerIdentifier: string) {
+  const memoryRoot = safeObject(existing.workforce_memory);
+  const customers = safeObject(memoryRoot.customers);
+  return safeObject(customers[customerIdentifier]);
+}
+
+export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceExecutionPlan {
+  const objective = getObjectiveProfile(input.role);
+  const sentimentScore = computeSentimentScore(input.userMessage);
+  const risk = inferRisk(input.userMessage, sentimentScore);
+  const policyIntent = inferPolicyIntent(input.userMessage);
+  const sales = input.role === "sales" ? scoreSales(input.userMessage, input.history, input.training) : null;
+  const hr = input.role === "hr" ? scoreHr(input.userMessage, input.training) : null;
+  const support = input.role === "support" ? classifySupport(input.userMessage) : null;
+  const complexity = inferComplexity({
+    message: input.userMessage,
+    role: input.role,
+    policyIntent,
+    riskLevel: risk.level,
+    sales,
+    support,
+  });
+  const modeOverride = chooseMode({
+    role: input.role,
+    complexity,
+    sales,
+    support,
+  });
+
+  const industryTone = detectIndustryTone(input.industry, input.training);
+  const followUpPlan = buildFollowUpPlan(input.role, sales);
+  const supportTicket = makeSupportTicketDraft(support, risk.level);
+  const collaboration = inferCollaboration(input.role, input.userMessage, sales, support);
+
+  const extractedLeadProfile =
+    sales
+      ? {
+          score: sales.totalScore,
+          status: sales.status,
+          expectedRevenue: sales.expectedRevenue,
+          closeProbability: sales.closeProbability,
+          objections: sales.objectionTypes,
+          budgetSignal: sales.breakdown.budgetClarity,
+          urgencySignal: sales.breakdown.urgency,
+          authoritySignal: sales.breakdown.authority,
+        }
+      : null;
+
+  const extractedCandidateProfile = hr ? hr.candidateProfile : null;
+
+  const productivityImpact = {
+    timeSavedMinutes:
+      input.role === "support" ? 18 :
+      input.role === "sales" ? 22 :
+      input.role === "hr" ? 26 : 14,
+    workloadReducedPercent:
+      input.role === "support" ? 34 :
+      input.role === "sales" ? 29 :
+      input.role === "hr" ? 37 : 22,
+    revenueInfluenced: sales?.expectedRevenue ?? 0,
+    estimatedCostSaved:
+      input.role === "support" ? 600 :
+      input.role === "sales" ? 900 :
+      input.role === "hr" ? 700 : 450,
+  };
+
+  const analysis: WorkforceAnalysis = {
+    objective,
+    complexity,
+    riskLevel: risk.level,
+    riskReasons: risk.reasons,
+    shouldEscalate: risk.escalate || support?.priority === "high" || (input.role === "hr" && hr?.status === "review"),
+    policyIntent,
+    sentimentScore,
+    industryTone,
+    modelMode: modeOverride,
+    sales,
+    hr,
+    support,
+    followUpPlan,
+    collaboration,
+    productivityImpact,
+    supportTicket,
+  };
+
+  const behaviorRules = safeObject(input.existingBehaviorRules);
+  const customerMemory = readCustomerMemory(behaviorRules, input.customerIdentifier);
+  const priorObjections = Array.isArray(customerMemory.sales_objections)
+    ? (customerMemory.sales_objections as unknown[]).map((item) => String(item))
+    : [];
+  const priorPurchases = Array.isArray(customerMemory.purchases)
+    ? (customerMemory.purchases as unknown[]).map((item) => String(item))
+    : [];
+  const priorSupport = Array.isArray(customerMemory.support_history)
+    ? (customerMemory.support_history as unknown[]).map((item) => String(item))
+    : [];
+  const priorCandidate = Array.isArray(customerMemory.candidate_history)
+    ? (customerMemory.candidate_history as unknown[]).map((item) => String(item))
+    : [];
+
+  const trainingBrief = input.training
+    .slice(0, 80)
+    .map((item) => `- [${item.knowledge_type}] ${item.content}`)
+    .join("\n");
+
+  const systemPrompt = [
+    input.systemPrompt ?? `You are ${objective.objectiveTitle} at ${input.companyName}.`,
+    "You are an autonomous digital employee, not a generic chatbot.",
+    "Operate as a goal-driven decision unit focused on measurable outcomes.",
+    `Primary Objective: ${objective.primaryObjective}`,
+    `Secondary Objective: ${objective.secondaryObjective}`,
+    `Industry Adaptation: ${industryTone}`,
+    `Current Complexity: ${analysis.complexity}`,
+    `Risk Level: ${analysis.riskLevel}`,
+    analysis.shouldEscalate ? "Escalation required if uncertainty or risk remains after one clarification." : "Escalate only when required by policy or risk conditions.",
+    "Behavior Rules: confident, professional, strategic, efficient. No generic filler.",
+    "Never invent policy, pricing, legal, or compliance facts.",
+    "Always provide a concrete next action.",
+  ].join("\n");
+
+  const userPrompt = [
+    "WORKFORCE CONTEXT",
+    `Company: ${input.companyName}`,
+    `Role: ${input.role.toUpperCase()}`,
+    `Platform: ${input.platform}`,
+    `Tone: ${input.tone}`,
+    "",
+    "OBJECTIVE ENGINE",
+    ...objective.workflow.map((step, index) => `${index + 1}. ${step}`),
+    "",
+    "KPI TARGETS",
+    ...objective.kpis.map((kpi) => `- ${kpi}`),
+    "",
+    "RUNTIME ANALYSIS",
+    `- Complexity: ${analysis.complexity}`,
+    `- Risk: ${analysis.riskLevel}`,
+    `- Sentiment score: ${analysis.sentimentScore.toFixed(2)}`,
+    analysis.sales ? `- Lead score: ${analysis.sales.totalScore} (${analysis.sales.status.toUpperCase()})` : "- Lead score: n/a",
+    analysis.hr ? `- Candidate score: ${analysis.hr.totalScore} (${analysis.hr.status.toUpperCase()})` : "- Candidate score: n/a",
+    analysis.support ? `- Support category: ${analysis.support.category} (${analysis.support.priority.toUpperCase()})` : "- Support category: n/a",
+    "",
+    "SHORT-TERM MEMORY",
+    summarizeHistory(input.history),
+    "",
+    "LONG-TERM MEMORY SNAPSHOT",
+    `- Prior objections: ${priorObjections.join(", ") || "none"}`,
+    `- Prior purchases: ${priorPurchases.join(", ") || "none"}`,
+    `- Prior support history: ${priorSupport.join(", ") || "none"}`,
+    `- Prior candidate history: ${priorCandidate.join(", ") || "none"}`,
+    "",
+    "BUSINESS KNOWLEDGE",
+    trainingBrief || "- No training records available.",
+    "",
+    "RESPONSE CONTRACT",
+    "1) Start with the most useful decision/action.",
+    "2) Ask only essential follow-up questions.",
+    "3) End with a next-step recommendation tied to objective.",
+    "4) Keep response natural and human while retaining strategic precision.",
+    analysis.policyIntent
+      ? "5) For policy questions, structure output as: Policy summary | Clause reference | Action guidance."
+      : "5) Apply policy-safe behavior whenever legal/compliance keywords appear.",
+    "",
+    "LIVE USER MESSAGE",
+    input.userMessage,
+  ].join("\n");
+
+  return {
+    systemPrompt,
+    userPrompt,
+    modeOverride,
+    analysis,
+    extractedLeadProfile,
+    extractedCandidateProfile,
+  };
+}
+
+export function applyWorkforceFeedback(input: FeedbackInput) {
+  const existing = safeObject(input.existingBehaviorRules);
+  const next = { ...existing };
+  const now = new Date().toISOString();
+
+  const memoryRoot = safeObject(next.workforce_memory);
+  const customers = safeObject(memoryRoot.customers);
+  const customerState = safeObject(customers[input.customerIdentifier]);
+  const history = Array.isArray(customerState.interaction_history)
+    ? [...(customerState.interaction_history as unknown[])]
+    : [];
+
+  history.push({
+    at: now,
+    userMessage: input.userMessage,
+    aiResponse: input.aiResponse,
+    role: input.role,
+    riskLevel: input.analysis.riskLevel,
+    salesScore: input.analysis.sales?.totalScore ?? null,
+    candidateScore: input.analysis.hr?.totalScore ?? null,
+    supportCategory: input.analysis.support?.category ?? null,
+  });
+
+  customerState.interaction_history = history.slice(-20);
+  customerState.last_interaction_at = now;
+
+  if (input.analysis.sales) {
+    const prior = Array.isArray(customerState.sales_objections)
+      ? (customerState.sales_objections as unknown[]).map((item) => String(item))
+      : [];
+    const merged = Array.from(new Set([...prior, ...input.analysis.sales.objectionTypes]));
+    customerState.sales_objections = merged.slice(-30);
+    customerState.lead_status = input.analysis.sales.status;
+    customerState.expected_revenue = input.analysis.sales.expectedRevenue;
+    customerState.close_probability = input.analysis.sales.closeProbability;
+  }
+
+  if (input.analysis.hr) {
+    const prior = Array.isArray(customerState.candidate_history)
+      ? [...(customerState.candidate_history as unknown[])]
+      : [];
+    prior.push({
+      at: now,
+      score: input.analysis.hr.totalScore,
+      status: input.analysis.hr.status,
+      profile: input.analysis.hr.candidateProfile,
+    });
+    customerState.candidate_history = prior.slice(-12);
+  }
+
+  if (input.analysis.support) {
+    const prior = Array.isArray(customerState.support_history)
+      ? [...(customerState.support_history as unknown[])]
+      : [];
+    prior.push({
+      at: now,
+      category: input.analysis.support.category,
+      priority: input.analysis.support.priority,
+      sentiment: input.analysis.support.sentimentScore,
+    });
+    customerState.support_history = prior.slice(-20);
+  }
+
+  customers[input.customerIdentifier] = customerState;
+  memoryRoot.customers = customers;
+  next.workforce_memory = memoryRoot;
+
+  const perf = safeObject(next.workforce_performance);
+  const byRole = safeObject(perf.by_role);
+  const rolePerf = safeObject(byRole[input.role]);
+
+  const interactions = Number(perf.total_interactions ?? 0) + 1;
+  perf.total_interactions = interactions;
+
+  rolePerf.interactions = Number(rolePerf.interactions ?? 0) + 1;
+  rolePerf.last_updated_at = now;
+
+  if (input.analysis.sales) {
+    rolePerf.hot = Number(rolePerf.hot ?? 0) + (input.analysis.sales.status === "hot" ? 1 : 0);
+    rolePerf.warm = Number(rolePerf.warm ?? 0) + (input.analysis.sales.status === "warm" ? 1 : 0);
+    rolePerf.cold = Number(rolePerf.cold ?? 0) + (input.analysis.sales.status === "cold" ? 1 : 0);
+    rolePerf.expected_revenue_total =
+      Number(rolePerf.expected_revenue_total ?? 0) + input.analysis.sales.expectedRevenue;
+  }
+
+  if (input.analysis.hr) {
+    rolePerf.shortlisted = Number(rolePerf.shortlisted ?? 0) + (input.analysis.hr.status === "shortlisted" ? 1 : 0);
+    rolePerf.review = Number(rolePerf.review ?? 0) + (input.analysis.hr.status === "review" ? 1 : 0);
+    rolePerf.rejected = Number(rolePerf.rejected ?? 0) + (input.analysis.hr.status === "rejected" ? 1 : 0);
+  }
+
+  if (input.analysis.support) {
+    rolePerf.high_priority = Number(rolePerf.high_priority ?? 0) + (input.analysis.support.priority === "high" ? 1 : 0);
+    rolePerf.resolution_attempts = Number(rolePerf.resolution_attempts ?? 0) + 1;
+  }
+
+  byRole[input.role] = rolePerf;
+  perf.by_role = byRole;
+  perf.last_updated_at = now;
+  next.workforce_performance = perf;
+
+  const followUpRoot = safeObject(next.follow_up_automation);
+  let queue = Array.isArray(followUpRoot.queue) ? [...(followUpRoot.queue as unknown[])] : [];
+  queue = queue.filter((item) => {
+    if (!item || typeof item !== "object") {
+      return false;
+    }
+    const record = item as Record<string, unknown>;
+    return record.customerIdentifier !== input.customerIdentifier;
+  });
+
+  if (input.role === "sales" && input.analysis.followUpPlan.length > 0 && input.analysis.sales?.status !== "cold") {
+    const nowMs = Date.now();
+    const additions = input.analysis.followUpPlan.map((step) => ({
+      customerIdentifier: input.customerIdentifier,
+      dueAt: new Date(nowMs + step.afterHours * 60 * 60 * 1000).toISOString(),
+      step: step.goal,
+      frame: step.messageFrame,
+      status: "pending",
+    }));
+    queue = [...queue, ...additions].slice(-240);
+  }
+  followUpRoot.queue = queue;
+  followUpRoot.last_updated_at = now;
+  next.follow_up_automation = followUpRoot;
+
+  if (input.analysis.collaboration) {
+    const events = Array.isArray(next.collaboration_events)
+      ? [...(next.collaboration_events as unknown[])]
+      : [];
+    events.push({
+      at: now,
+      fromRole: input.analysis.collaboration.fromRole,
+      toRole: input.analysis.collaboration.toRole,
+      reason: input.analysis.collaboration.reason,
+      priority: input.analysis.collaboration.priority,
+      customerIdentifier: input.customerIdentifier,
+    });
+    next.collaboration_events = events.slice(-120);
+  }
+
+  next.objective_engine = {
+    role: input.analysis.objective.role,
+    primaryObjective: input.analysis.objective.primaryObjective,
+    secondaryObjective: input.analysis.objective.secondaryObjective,
+    kpis: input.analysis.objective.kpis,
+    workflow: input.analysis.objective.workflow,
+    updated_at: now,
+  };
+
+  next.last_runtime_analysis = {
+    at: now,
+    riskLevel: input.analysis.riskLevel,
+    complexity: input.analysis.complexity,
+    shouldEscalate: input.analysis.shouldEscalate,
+    modelMode: input.analysis.modelMode,
+    sales: input.analysis.sales
+      ? {
+          score: input.analysis.sales.totalScore,
+          status: input.analysis.sales.status,
+          expectedRevenue: input.analysis.sales.expectedRevenue,
+        }
+      : null,
+    hr: input.analysis.hr
+      ? {
+          score: input.analysis.hr.totalScore,
+          status: input.analysis.hr.status,
+        }
+      : null,
+    support: input.analysis.support
+      ? {
+          category: input.analysis.support.category,
+          priority: input.analysis.support.priority,
+          sentiment: input.analysis.support.sentimentScore,
+        }
+      : null,
+    productivityImpact: input.analysis.productivityImpact,
+  };
+
+  return next;
+}
