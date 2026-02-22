@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -20,7 +20,15 @@ export async function POST(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
+  const headerCompanyId = request.headers.get("x-company-id");
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: false,
+    allowWidget: true,
+  });
+  if (headerCompanyId && !scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
+  }
+  const scope = scoped.ok ? scoped.scope : null;
   const body = (await request.json()) as SupportTicketPayload;
 
   const name = normalizeText(body.name, 120);
@@ -28,7 +36,7 @@ export async function POST(request: Request) {
   const subject = normalizeText(body.subject, 220);
   const message = normalizeText(body.message, 6000);
   const category = body.category ?? "general";
-  const companyId = scope?.companyId ?? body.companyId ?? null;
+  const companyId = scope?.companyId ?? null;
 
   if (!name || !email || !subject || !message) {
     return fail("name, email, subject, and message are required.", 400);
@@ -80,10 +88,11 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, { requireUser: true });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const { data, error } = await supabaseServer
     .from("support_tickets")

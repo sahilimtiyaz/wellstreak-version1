@@ -167,10 +167,22 @@ export default function SignupPage() {
     });
   };
 
+  const buildScopedAuthHeaders = async (userId: string) => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    return {
+      "Content-Type": "application/json",
+      "x-user-id": userId,
+      ...(sessionData.session?.access_token
+        ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+        : {}),
+    };
+  };
+
   const ensureUserProfile = async (params: { userId: string; email: string; fullName: string }) => {
+    const headers = await buildScopedAuthHeaders(params.userId);
     const createUserResponse = await fetch("/api/users/create", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-id": params.userId },
+      headers,
       body: JSON.stringify({
         id: params.userId,
         email: params.email,
@@ -194,12 +206,10 @@ export default function SignupPage() {
   };
 
   const ensureCompany = async (params: { userId: string }) => {
+    const headers = await buildScopedAuthHeaders(params.userId);
     const companyResponse = await fetch("/api/company/create", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-user-id": params.userId,
-      },
+      headers,
       body: JSON.stringify({
         companyName: form.companyName,
         industry: form.industry,

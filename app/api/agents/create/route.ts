@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { HIRE_ROLE_OPTIONS, defaultPromptTemplate, normalizeRoleKey, supportedChannelList } from "@/lib/agents";
 import {
   getRoleFoundationBehaviorRules,
@@ -27,10 +27,11 @@ export async function POST(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId) {
-    return fail("Missing x-company-id header.", 401);
+  const scoped = await resolveCompanyScope(request, { requireUser: true });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const limiter = checkRateLimit(`agents:create:${scope.companyId}`, 40, 60_000);
   if (!limiter.allowed) {

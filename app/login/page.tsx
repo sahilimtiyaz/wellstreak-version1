@@ -61,10 +61,17 @@ function LoginPageContent() {
     if (userError || !data.user) {
       return;
     }
+    const { data: sessionData } = await supabase.auth.getSession();
 
     const response = await fetch("/api/users/create", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-user-id": data.user.id },
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": data.user.id,
+        ...(sessionData.session?.access_token
+          ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+          : {}),
+      },
       body: JSON.stringify({
         id: data.user.id,
         email: data.user.email,

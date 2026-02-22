@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -29,7 +29,15 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json()) as ClientLogPayload;
-  const scope = readCompanyScopedHeaders(request);
+  const headerCompanyId = request.headers.get("x-company-id");
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: false,
+    allowWidget: true,
+  });
+  if (headerCompanyId && !scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
+  }
+  const scope = scoped.ok ? scoped.scope : null;
   const level = body.level ?? "error";
   const area = safeText(body.area, "client");
   const message = safeText(body.message, "Client log");

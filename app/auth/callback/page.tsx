@@ -62,6 +62,14 @@ export default function AuthCallbackPage() {
         }
 
         const user = userResult.user;
+        const { data: sessionData } = await supabase.auth.getSession();
+        const scopedHeaders = {
+          "Content-Type": "application/json",
+          "x-user-id": user.id,
+          ...(sessionData.session?.access_token
+            ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+            : {}),
+        };
         const fullName =
           typeof user.user_metadata?.full_name === "string"
             ? user.user_metadata.full_name
@@ -69,7 +77,7 @@ export default function AuthCallbackPage() {
 
         const createUserResponse = await fetch("/api/users/create", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-user-id": user.id },
+          headers: scopedHeaders,
           body: JSON.stringify({
             id: user.id,
             email: fallbackEmail(user.id, user.email),
@@ -87,7 +95,7 @@ export default function AuthCallbackPage() {
 
         const bootstrapResponse = await fetch("/api/company/bootstrap", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-user-id": user.id },
+          headers: scopedHeaders,
           body: JSON.stringify({
             userId: user.id,
             email: user.email,

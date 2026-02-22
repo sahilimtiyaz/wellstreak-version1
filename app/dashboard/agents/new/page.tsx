@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { HIRE_ROLE_OPTIONS, type AgentRoleKey } from "@/lib/agents";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 import { TRIAL_MAX_AI_EMPLOYEES, TRIAL_MAX_CHANNELS_PER_EMPLOYEE } from "@/lib/constants";
 
 const channels = [
@@ -53,10 +53,11 @@ export default function NewAgentPage() {
         return;
       }
 
-      const headers = {
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      };
+      const headers = buildClientScopeHeaders(context);
+      if (!headers) {
+        setContextLoading(false);
+        return;
+      }
 
       const [countdownResponse, agentsResponse] = await Promise.all([
         fetch("/api/subscriptions/countdown", { headers }),
@@ -129,9 +130,8 @@ export default function NewAgentPage() {
     const response = await fetch("/api/agents/create", {
       method: "POST",
       headers: {
+        ...buildClientScopeHeaders(context),
         "Content-Type": "application/json",
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
       },
       body: JSON.stringify({
         roleKey,

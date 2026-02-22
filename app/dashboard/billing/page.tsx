@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 import { PLAN_CONFIG } from "@/lib/constants";
 import { formatPrice, inferCurrency } from "@/lib/currency";
 import type { PlanType } from "@/lib/types";
@@ -116,10 +116,13 @@ export default function BillingPage() {
         return;
       }
 
-      setHeaders({
-        "x-company-id": ctx.companyId,
-        "x-user-id": ctx.userId,
-      });
+      const nextHeaders = buildClientScopeHeaders(ctx);
+      if (!nextHeaders) {
+        setError("Session not ready. Retry login.");
+        setLoading(false);
+        return;
+      }
+      setHeaders(nextHeaders);
     };
 
     void bootstrap();
@@ -193,7 +196,120 @@ export default function BillingPage() {
       return;
     }
 
-    window.location.href = "/payment/succes";
+    const payload = (await response.json().catch(() => null)) as {
+      data?: {
+        orderId?: string;
+        amount?: number;
+        currency?: string;
+        key?: string;
+      };
+      error?: { message?: string };
+    } | null;
+
+    const orderId = payload?.data?.orderId;
+    const key = payload?.data?.key;
+    const amount = payload?.data?.amount;
+    const currencyCode = payload?.data?.currency;
+
+    if (!orderId || !key || !amount || !currencyCode) {
+      setError("Checkout initialization failed. Missing order metadata.");
+      setLoadingPlan(null);
+      return;
+    }
+
+    if (typeof window === "undefined") {
+      setError("Checkout can only run in browser context.");
+      setLoadingPlan(null);
+      return;
+    }
+
+    type RazorpayResponse = {
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    };
+
+    type RazorpayOptions = {
+      key: string;
+      amount: number;
+      currency: string;
+      name: string;
+      description: string;
+      order_id: string;
+      prefill?: {
+        name?: string;
+        email?: string;
+      };
+      notes?: Record<string, string>;
+      handler: (response: RazorpayResponse) => void;
+      modal?: {
+        ondismiss?: () => void;
+      };
+      theme?: {
+        color?: string;
+      };
+    };
+
+    const verifyPayment = async (response: RazorpayResponse) => {
+      const verifyResponse = await fetch("/api/payments/verify", {
+        method: "POST",
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature,
+        }),
+      });
+
+      if (!verifyResponse.ok) {
+        const verifyPayload = (await verifyResponse.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        setError(verifyPayload.error?.message ?? "Payment verification failed.");
+        setLoadingPlan(null);
+        return;
+      }
+
+      window.location.href = "/payment/succes";
+    };
+
+    const razorpayWindow = window as Window & {
+      Razorpay?: new (options: RazorpayOptions) => { open: () => void };
+    };
+
+    if (!razorpayWindow.Razorpay) {
+      setError("Razorpay SDK unavailable. Refresh page and retry.");
+      setLoadingPlan(null);
+      return;
+    }
+
+    const checkout = new razorpayWindow.Razorpay({
+      key,
+      amount,
+      currency: currencyCode,
+      name: "Well Streak AI",
+      description: "Well Streak subscription",
+      order_id: orderId,
+      handler: (response) => {
+        void verifyPayment(response);
+      },
+      notes: {
+        companyId: headers["x-company-id"] ?? "",
+      },
+      modal: {
+        ondismiss: () => {
+          setLoadingPlan(null);
+        },
+      },
+      theme: {
+        color: "#1EA7FF",
+      },
+    });
+
+    checkout.open();
   };
 
   const startTrial = async () => {
@@ -371,4 +487,3 @@ export default function BillingPage() {
     </DashboardShell>
   );
 }
-

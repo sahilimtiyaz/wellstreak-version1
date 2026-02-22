@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
 import {
   BLOG_CLUSTER_GROUPS,
@@ -43,10 +43,12 @@ export async function POST(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.companyId || !scope.userId) {
-    return fail("Missing workspace headers.", 401);
+  const scoped = await resolveCompanyScope(request, { requireUser: true });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
+  const userId = scope.userId ?? null;
 
   const allowed = await assertAuthorRole(scope.userId);
   if (!allowed) {
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
 
     await logAuditEvent({
       companyId: scope.companyId,
-      userId: scope.userId,
+      userId,
       action: "blog_programmatic_queue_generated",
       resource: "blog_posts",
       details: {
@@ -196,12 +198,12 @@ export async function POST(request: Request) {
       model: result.model,
       internalLinks: ["/hire-ai-employee", "/ai-sales-employee", "/ai-hr-automation", "/ai-support-automation", "/pricing", "/demo"],
     },
-    created_by: scope.userId,
+    created_by: userId,
   });
 
   await logAuditEvent({
     companyId: scope.companyId,
-    userId: scope.userId,
+    userId,
     action: "blog_draft_generated",
     resource: "generated_reports",
     details: {

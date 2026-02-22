@@ -12,7 +12,7 @@ import {
   WhatsappIcon,
 } from "@/app/components/brand-icons";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type IntegrationRow = {
   id: string;
@@ -51,10 +51,11 @@ export default function IntegrationsPage() {
       }
       setCompanyId(context.companyId);
       setUserId(context.userId);
-      setHeaders({
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      });
+      const nextHeaders = buildClientScopeHeaders(context);
+      if (!nextHeaders) {
+        return;
+      }
+      setHeaders(nextHeaders);
     };
     void bootstrap();
     return () => {

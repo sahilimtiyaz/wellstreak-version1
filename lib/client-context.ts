@@ -9,6 +9,7 @@ export type ClientCompanyContext = {
   role: "owner" | "admin" | "member" | "super_admin" | null;
   emailVerified: boolean;
   subscriptionStatus: string | null;
+  accessToken: string | null;
 };
 
 const CONTEXT_CACHE_MS = 30_000;
@@ -23,10 +24,19 @@ function fallbackName(email?: string | null) {
   return email.split("@")[0];
 }
 
-async function bootstrapUserProfile(params: { id: string; email: string; fullName: string }) {
+async function bootstrapUserProfile(params: {
+  id: string;
+  email: string;
+  fullName: string;
+  accessToken?: string | null;
+}) {
   const apiResponse = await fetch("/api/users/create", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-user-id": params.id },
+    headers: {
+      "Content-Type": "application/json",
+      "x-user-id": params.id,
+      ...(params.accessToken ? { Authorization: `Bearer ${params.accessToken}` } : {}),
+    },
     body: JSON.stringify({
       id: params.id,
       email: params.email,
@@ -58,12 +68,14 @@ async function bootstrapWorkspace(params: {
   email: string | null;
   fullName: string;
   restoreOnly?: boolean;
+  accessToken?: string | null;
 }) {
   const response = await fetch("/api/company/bootstrap", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "x-user-id": params.userId,
+      ...(params.accessToken ? { Authorization: `Bearer ${params.accessToken}` } : {}),
     },
     body: JSON.stringify({
       userId: params.userId,
@@ -106,6 +118,7 @@ async function loadClientCompanyContextUncached(): Promise<ClientCompanyContext 
       id: authUser.id,
       email: authUser.email,
       fullName: resolvedFullName,
+      accessToken: sessionData.session?.access_token ?? null,
     });
   }
 
@@ -114,6 +127,7 @@ async function loadClientCompanyContextUncached(): Promise<ClientCompanyContext 
     email: authUser.email ?? null,
     fullName: resolvedFullName,
     restoreOnly: true,
+    accessToken: sessionData.session?.access_token ?? null,
   });
   const companyId = bootstrap?.companyId ?? null;
   let subscriptionStatus: string | null = bootstrap?.subscriptionStatus ?? null;
@@ -129,7 +143,25 @@ async function loadClientCompanyContextUncached(): Promise<ClientCompanyContext 
     role: "owner",
     emailVerified,
     subscriptionStatus,
+    accessToken: sessionData.session?.access_token ?? null,
   };
+}
+
+export function buildClientScopeHeaders(context: Pick<ClientCompanyContext, "companyId" | "userId" | "accessToken">) {
+  if (!context.companyId) {
+    return null;
+  }
+
+  const headers: Record<string, string> = {
+    "x-company-id": context.companyId,
+    "x-user-id": context.userId,
+  };
+
+  if (context.accessToken) {
+    headers.Authorization = `Bearer ${context.accessToken}`;
+  }
+
+  return headers;
 }
 
 export function invalidateClientCompanyContextCache() {

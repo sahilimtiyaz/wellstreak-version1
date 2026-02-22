@@ -4,7 +4,7 @@ import { Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { loadClientCompanyContext, type ClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext, type ClientCompanyContext } from "@/lib/client-context";
 import { SiteHeader } from "@/app/components/site-header";
 
 type DashboardShellProps = {
@@ -246,10 +246,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     if (!context?.companyId) {
       return null;
     }
-    return {
-      "x-company-id": context.companyId,
-      "x-user-id": context.userId,
-    };
+    return buildClientScopeHeaders(context);
   }, [context]);
 
   useEffect(() => {

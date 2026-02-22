@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { supabaseServer } from "@/lib/supabase-server";
 
 function generateCode(userId: string, attempt: number) {
@@ -8,15 +8,20 @@ function generateCode(userId: string, attempt: number) {
 }
 
 export async function GET(request: Request) {
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.userId) {
+  const scoped = await resolveCompanyScope(request, { requireUser: true });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
+  }
+  const scope = scoped.scope;
+  const userId = scope.userId;
+  if (!userId) {
     return fail("Missing x-user-id header.", 401);
   }
 
   const { data: user } = await supabaseServer
     .from("users")
     .select("id, referral_code")
-    .eq("id", scope.userId)
+    .eq("id", userId)
     .single();
 
   if (!user) {
@@ -34,11 +39,11 @@ export async function GET(request: Request) {
   let newCode = "";
   let assignError: string | null = null;
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    newCode = generateCode(scope.userId, attempt);
+    newCode = generateCode(userId, attempt);
     const { error } = await supabaseServer
       .from("users")
       .update({ referral_code: newCode })
-      .eq("id", scope.userId);
+      .eq("id", userId);
     if (!error) {
       assignError = null;
       break;

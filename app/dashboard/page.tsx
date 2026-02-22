@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 import { supabase } from "@/lib/supabase";
 
 type EnterpriseAnalytics = {
@@ -49,10 +49,11 @@ export default function DashboardHomePage() {
       if (!active || !ctx?.companyId) {
         return;
       }
-      setHeaders({
-        "x-company-id": ctx.companyId,
-        "x-user-id": ctx.userId,
-      });
+      const nextHeaders = buildClientScopeHeaders(ctx);
+      if (!nextHeaders) {
+        return;
+      }
+      setHeaders(nextHeaders);
     };
 
     void bootstrap();

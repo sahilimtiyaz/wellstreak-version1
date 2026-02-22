@@ -10,6 +10,21 @@ type CreateUserPayload = {
   role?: "owner" | "admin" | "member";
 };
 
+function parseBearerToken(request: Request) {
+  const authorization = request.headers.get("authorization") ?? "";
+  if (!authorization) {
+    return null;
+  }
+
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return null;
+  }
+
+  const token = match[1]?.trim();
+  return token || null;
+}
+
 export async function POST(request: Request) {
   try {
     if (!isSameOriginRequest(request)) {
@@ -25,6 +40,17 @@ export async function POST(request: Request) {
     const requestUserId = request.headers.get("x-user-id");
     if (!requestUserId || requestUserId !== body.id) {
       return fail("x-user-id header mismatch.", 401);
+    }
+
+    const bearerToken = parseBearerToken(request);
+    if (bearerToken) {
+      const authResult = await supabaseServer.auth.getUser(bearerToken);
+      if (authResult.error || !authResult.data.user?.id) {
+        return fail("Invalid or expired authentication session.", 401, authResult.error?.message);
+      }
+      if (authResult.data.user.id !== body.id) {
+        return fail("User identity mismatch in request headers.", 403);
+      }
     }
 
     const resolvedEmail = body.email?.trim() || `${body.id}@wellstreakai.local`;

@@ -1,4 +1,4 @@
-import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -20,10 +20,11 @@ export async function POST(request: Request) {
     return fail("Invalid request origin.", 403);
   }
 
-  const scope = readCompanyScopedHeaders(request);
-  if (!scope?.userId) {
-    return fail("Missing x-user-id header.", 401);
+  const scoped = await resolveCompanyScope(request, { requireUser: true });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
+  const scope = scoped.scope;
 
   const isSuperAdmin = await assertSuperAdmin(scope.userId);
   if (!isSuperAdmin) {
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
 
   await logAuditEvent({
     companyId: body.companyId,
-    userId: scope.userId,
+    userId: scope.userId ?? null,
     action: body.isBanned ? "company_banned" : "company_unbanned",
     resource: "companies",
     details: {},
@@ -54,4 +55,3 @@ export async function POST(request: Request) {
 
   return ok({ companyId: body.companyId, isBanned: body.isBanned });
 }
-

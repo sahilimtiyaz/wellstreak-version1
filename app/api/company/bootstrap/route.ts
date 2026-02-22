@@ -19,6 +19,21 @@ type BootstrapPayload = {
   restoreOnly?: boolean;
 };
 
+function parseBearerToken(request: Request) {
+  const authorization = request.headers.get("authorization") ?? "";
+  if (!authorization) {
+    return null;
+  }
+
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return null;
+  }
+
+  const token = match[1]?.trim();
+  return token || null;
+}
+
 async function companyExists(companyId: string) {
   const result = await supabaseServer.from("companies").select("id").eq("id", companyId).maybeSingle();
   return Boolean(result.data?.id);
@@ -197,7 +212,18 @@ export async function POST(request: Request) {
     assertSupabaseServerConfig();
 
     const body = (await request.json().catch(() => ({}))) as BootstrapPayload;
-    const userId = body.userId ?? request.headers.get("x-user-id") ?? "";
+    let userId = body.userId ?? request.headers.get("x-user-id") ?? "";
+    const bearerToken = parseBearerToken(request);
+    if (bearerToken) {
+      const authResult = await supabaseServer.auth.getUser(bearerToken);
+      if (authResult.error || !authResult.data.user?.id) {
+        return fail("Invalid or expired authentication session.", 401, authResult.error?.message);
+      }
+      if (userId && userId !== authResult.data.user.id) {
+        return fail("User identity mismatch in request headers.", 403);
+      }
+      userId = authResult.data.user.id;
+    }
     if (!userId) {
       return fail("Missing userId.", 400);
     }

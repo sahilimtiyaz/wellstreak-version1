@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { supabase } from "@/lib/supabase";
-import { loadClientCompanyContext, type ClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext, type ClientCompanyContext } from "@/lib/client-context";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 
 type ConversationItem = {
@@ -65,13 +65,16 @@ export default function ChatPage() {
   const [agentStatus, setAgentStatus] = useState<"online" | "offline">("online");
   const [error, setError] = useState<string | null>(null);
 
-  const headers = useMemo(() => {
+  const headers = useMemo<Record<string, string> | null>(() => {
     if (!context?.companyId) {
       return null;
     }
+    const scopedHeaders = buildClientScopeHeaders(context);
+    if (!scopedHeaders) {
+      return null;
+    }
     return {
-      "x-company-id": context.companyId,
-      "x-user-id": context.userId,
+      ...scopedHeaders,
       "Content-Type": "application/json",
     };
   }, [context]);

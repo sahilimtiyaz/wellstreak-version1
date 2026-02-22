@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { Download, FileSpreadsheet, FileText, Sheet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type BillingHistoryPayload = {
   subscriptions: Array<{
@@ -39,10 +39,10 @@ export default function ReportsPage() {
       if (!active || !context?.companyId) {
         return;
       }
-      const nextHeaders = {
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      };
+      const nextHeaders = buildClientScopeHeaders(context);
+      if (!nextHeaders) {
+        return;
+      }
       setHeaders(nextHeaders);
 
       const historyRes = await fetch("/api/billing/history", { headers: nextHeaders });

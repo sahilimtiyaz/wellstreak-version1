@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type AnalyticsPayload = {
   activeAgents: number;
@@ -30,10 +30,11 @@ export default function AnalyticsPage() {
       if (!active || !context?.companyId) {
         return;
       }
-      setHeaders({
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      });
+      const nextHeaders = buildClientScopeHeaders(context);
+      if (!nextHeaders) {
+        return;
+      }
+      setHeaders(nextHeaders);
     };
     void bootstrap();
     return () => {

@@ -52,6 +52,29 @@ type ResolveScopeOptions = {
   requireActiveSubscription?: boolean;
 };
 
+function parseBearerToken(request: Request) {
+  const authorization = request.headers.get("authorization") ?? "";
+  if (!authorization) {
+    return null;
+  }
+
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return null;
+  }
+
+  const token = match[1]?.trim();
+  return token || null;
+}
+
+function shouldEnforceAccessToken() {
+  const configured = process.env.ENFORCE_ACCESS_TOKEN;
+  if (typeof configured === "string") {
+    return configured.toLowerCase() !== "false";
+  }
+  return process.env.NODE_ENV === "production";
+}
+
 type ResolvedScope =
   | {
       ok: true;
@@ -83,7 +106,41 @@ export async function resolveCompanyScope(
   const allowWidget = options?.allowWidget ?? false;
   const requireActiveSubscription = options?.requireActiveSubscription ?? false;
 
-  if (requireUser && !scope.userId) {
+  const bearerToken = parseBearerToken(request);
+  const enforceAccessToken = shouldEnforceAccessToken();
+  let resolvedUserId = scope.userId ?? null;
+
+  if (requireUser && enforceAccessToken && !bearerToken) {
+    return {
+      ok: false,
+      status: 401,
+      message: "Missing Authorization bearer token.",
+    };
+  }
+
+  if (bearerToken) {
+    const authResult = await supabaseServer.auth.getUser(bearerToken);
+    const authUser = authResult.data.user;
+    if (authResult.error || !authUser?.id) {
+      return {
+        ok: false,
+        status: 401,
+        message: "Invalid or expired authentication session.",
+        details: authResult.error?.message,
+      };
+    }
+
+    if (scope.userId && scope.userId !== authUser.id) {
+      return {
+        ok: false,
+        status: 403,
+        message: "User identity mismatch in request headers.",
+      };
+    }
+    resolvedUserId = authUser.id;
+  }
+
+  if (requireUser && !resolvedUserId) {
     return {
       ok: false,
       status: 401,
@@ -146,11 +203,11 @@ export async function resolveCompanyScope(
   }
 
   let role: string | null = null;
-  if (scope.userId) {
+  if (resolvedUserId) {
     const userResult = await supabaseServer
       .from("users")
       .select("role, company_id")
-      .eq("id", scope.userId)
+      .eq("id", resolvedUserId)
       .maybeSingle();
 
     if (userResult.error || !userResult.data) {
@@ -198,7 +255,10 @@ export async function resolveCompanyScope(
 
   return {
     ok: true,
-    scope,
+    scope: {
+      companyId: scope.companyId,
+      userId: resolvedUserId ?? undefined,
+    },
     role,
     subscriptionStatus,
   };

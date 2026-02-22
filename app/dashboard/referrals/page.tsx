@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { Copy, LinkIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type ReferralStats = {
   referralCode: string | null;
@@ -46,10 +46,13 @@ export default function ReferralPage() {
         setLoading(false);
         return;
       }
-      setHeaders({
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      });
+      const nextHeaders = buildClientScopeHeaders(context);
+      if (!nextHeaders) {
+        setError("Session not ready. Retry login.");
+        setLoading(false);
+        return;
+      }
+      setHeaders(nextHeaders);
     };
 
     void bootstrap();

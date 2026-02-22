@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 const faqs = [
   {
@@ -37,10 +37,7 @@ export default function SupportPage() {
       if (!active || !context?.companyId) {
         return;
       }
-      setHeaders({
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      });
+      setHeaders(buildClientScopeHeaders(context));
     };
     void bootstrap();
     return () => {

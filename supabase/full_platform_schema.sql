@@ -358,7 +358,36 @@ create index if not exists idx_blog_posts_keyword on public.blog_posts(primary_k
 alter table public.blog_posts enable row level security;
 
 drop policy if exists "allow_all_blog_posts" on public.blog_posts;
-create policy "allow_all_blog_posts" on public.blog_posts for all using (true) with check (true);
+drop policy if exists "public_read_published_blog_posts" on public.blog_posts;
+drop policy if exists "staff_manage_blog_posts" on public.blog_posts;
+
+create policy "public_read_published_blog_posts"
+on public.blog_posts
+for select
+using (
+  publish_status = 'published'
+  or public.is_super_admin()
+);
+
+create policy "staff_manage_blog_posts"
+on public.blog_posts
+for all
+using (
+  exists (
+    select 1
+    from public.users u
+    where u.id = auth.uid()
+      and u.role in ('owner', 'admin', 'super_admin')
+  )
+)
+with check (
+  exists (
+    select 1
+    from public.users u
+    where u.id = auth.uid()
+      and u.role in ('owner', 'admin', 'super_admin')
+  )
+);
 
 grant all privileges on public.blog_posts to anon, authenticated, service_role;
 
@@ -752,17 +781,84 @@ drop policy if exists "allow_all_team_members" on public.team_members;
 drop policy if exists "allow_all_audit_logs" on public.audit_logs;
 drop policy if exists "allow_all_integration_webhooks" on public.integration_webhooks;
 drop policy if exists "allow_all_support_tickets" on public.support_tickets;
+drop policy if exists "tenant_ai_agents" on public.ai_agents;
+drop policy if exists "tenant_agent_channels" on public.agent_channels;
+drop policy if exists "tenant_agent_training_profiles" on public.agent_training_profiles;
+drop policy if exists "tenant_knowledge_assets" on public.knowledge_assets;
+drop policy if exists "tenant_invoices" on public.invoices;
+drop policy if exists "tenant_generated_reports" on public.generated_reports;
+drop policy if exists "tenant_team_members" on public.team_members;
+drop policy if exists "tenant_audit_logs" on public.audit_logs;
+drop policy if exists "tenant_integration_webhooks" on public.integration_webhooks;
+drop policy if exists "tenant_support_tickets" on public.support_tickets;
 
-create policy "allow_all_ai_agents" on public.ai_agents for all using (true) with check (true);
-create policy "allow_all_agent_channels" on public.agent_channels for all using (true) with check (true);
-create policy "allow_all_agent_training_profiles" on public.agent_training_profiles for all using (true) with check (true);
-create policy "allow_all_knowledge_assets" on public.knowledge_assets for all using (true) with check (true);
-create policy "allow_all_invoices" on public.invoices for all using (true) with check (true);
-create policy "allow_all_generated_reports" on public.generated_reports for all using (true) with check (true);
-create policy "allow_all_team_members" on public.team_members for all using (true) with check (true);
-create policy "allow_all_audit_logs" on public.audit_logs for all using (true) with check (true);
-create policy "allow_all_integration_webhooks" on public.integration_webhooks for all using (true) with check (true);
-create policy "allow_all_support_tickets" on public.support_tickets for all using (true) with check (true);
+create policy "tenant_ai_agents"
+on public.ai_agents
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_agent_channels"
+on public.agent_channels
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_agent_training_profiles"
+on public.agent_training_profiles
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_knowledge_assets"
+on public.knowledge_assets
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_invoices"
+on public.invoices
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_generated_reports"
+on public.generated_reports
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_team_members"
+on public.team_members
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_audit_logs"
+on public.audit_logs
+for all
+using (
+  company_id = public.current_company_id()
+  or (company_id is null and public.is_super_admin())
+  or public.is_super_admin()
+)
+with check (
+  company_id = public.current_company_id()
+  or (company_id is null and public.is_super_admin())
+  or public.is_super_admin()
+);
+
+create policy "tenant_integration_webhooks"
+on public.integration_webhooks
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
+
+create policy "tenant_support_tickets"
+on public.support_tickets
+for all
+using (company_id = public.current_company_id() or public.is_super_admin())
+with check (company_id = public.current_company_id() or public.is_super_admin());
 
 grant all privileges on public.ai_agents, public.agent_channels, public.agent_training_profiles, public.knowledge_assets,
   public.invoices, public.generated_reports, public.team_members, public.audit_logs, public.integration_webhooks, public.support_tickets

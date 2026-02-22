@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type AdminOverview = {
   totals: {
@@ -51,10 +51,7 @@ export default function AdminPage() {
         setLoading(false);
         return;
       }
-      const nextHeaders = {
-        "x-user-id": context.userId,
-        "x-company-id": context.companyId ?? "",
-      };
+      const nextHeaders = buildClientScopeHeaders(context);
       setHeaders(nextHeaders);
     };
     void bootstrap();

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type AgentListItem = {
   id: string;
@@ -50,10 +50,7 @@ export default function TrainEmployeesIndexPage() {
         setLoading(false);
         return;
       }
-      setHeaders({
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      });
+      setHeaders(buildClientScopeHeaders(context));
     };
 
     void bootstrap();

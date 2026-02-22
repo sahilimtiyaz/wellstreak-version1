@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { DashboardShell } from "@/app/components/dashboard-shell";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type AgentPayload = {
   agent: {
@@ -103,10 +103,7 @@ export default function TrainAgentPage() {
       if (!active || !context?.companyId) {
         return;
       }
-      setHeaders({
-        "x-company-id": context.companyId,
-        "x-user-id": context.userId,
-      });
+      setHeaders(buildClientScopeHeaders(context));
     };
     void bootstrap();
     return () => {

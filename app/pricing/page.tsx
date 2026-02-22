@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { PLAN_CONFIG } from "@/lib/constants";
 import { formatPrice, inferCurrency } from "@/lib/currency";
-import { loadClientCompanyContext } from "@/lib/client-context";
+import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 import type { PlanType } from "@/lib/types";
 
 const monthlyPlans: PlanType[] = ["single_monthly", "team_monthly"];
@@ -43,9 +43,8 @@ export default function PricingPage() {
     const response = await fetch("/api/payments/create-order", {
       method: "POST",
       headers: {
+        ...buildClientScopeHeaders(ctx),
         "Content-Type": "application/json",
-        "x-company-id": ctx.companyId,
-        "x-user-id": ctx.userId,
       },
       body: JSON.stringify({ planType }),
     });
