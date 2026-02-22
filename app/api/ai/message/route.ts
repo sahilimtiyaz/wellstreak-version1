@@ -2,6 +2,7 @@ import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { getRoleFoundationTraining } from "@/lib/employee-foundation";
+import { resolveLocalRuleResponse } from "@/lib/local-ai-handler";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -214,27 +215,43 @@ export async function POST(request: Request) {
     existingBehaviorRules,
     mode: "live",
   });
+  const localRule = resolveLocalRuleResponse({
+    message: body.message,
+    role: body.employeeRole,
+    companyName: normalizedCompany.companyName,
+  });
 
   try {
-    const aiResult = await routeAiResponse({
-      companyId: scope.companyId,
-      systemPrompt: executionPlan.systemPrompt,
-      userPrompt: executionPlan.userPrompt,
-      modeOverride: executionPlan.modeOverride,
-      metadata: {
-        route: "/api/ai/message",
-        role: body.employeeRole,
-        platform: body.platform,
-        complexity: executionPlan.analysis.complexity,
-        riskLevel: executionPlan.analysis.riskLevel,
-        shouldEscalate: executionPlan.analysis.shouldEscalate,
-      },
-    });
+    const aiResult = localRule
+      ? {
+          text: localRule.response,
+          provider: "none" as const,
+          model: `local-${localRule.category}`,
+          mode: executionPlan.modeOverride,
+          attempts: [],
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          estimatedCostUsd: 0,
+          fallbackUsed: true,
+        }
+      : await routeAiResponse({
+          companyId: scope.companyId,
+          systemPrompt: executionPlan.systemPrompt,
+          userPrompt: executionPlan.userPrompt,
+          modeOverride: executionPlan.modeOverride,
+          metadata: {
+            route: "/api/ai/message",
+            role: body.employeeRole,
+            platform: body.platform,
+            complexity: executionPlan.analysis.complexity,
+            riskLevel: executionPlan.analysis.riskLevel,
+            shouldEscalate: executionPlan.analysis.shouldEscalate,
+          },
+        });
     const aiResponse = refineWorkforceResponse({
       role: body.employeeRole,
       analysis: executionPlan.analysis,
       userMessage: body.message,
-      rawText: aiResult.provider === "none" ? "" : aiResult.text,
+      rawText: localRule ? localRule.response : aiResult.provider === "none" ? "" : aiResult.text,
       history,
     });
 

@@ -15,6 +15,13 @@ export type WorkforceHistoryMessage = {
   createdAt?: string;
 };
 
+export type CompressedContextMemory = {
+  summary: string;
+  recentMessages: WorkforceHistoryMessage[];
+  keywords: string[];
+  openQuestions: string[];
+};
+
 type RiskLevel = "low" | "medium" | "high";
 type ComplexityLevel = "low" | "medium" | "high";
 
@@ -128,6 +135,16 @@ export type WorkforceAnalysis = {
     revenueInfluenced: number;
     estimatedCostSaved: number;
   };
+  knowledgeSignals: {
+    indexedBlocks: number;
+    retrievedBlocks: number;
+    embeddingDimensions: number;
+  };
+  knowledgeSnapshots: Array<{
+    key: string;
+    knowledgeType: string;
+    vector: number[];
+  }>;
   supportTicket: SupportTicketDraft | null;
 };
 
@@ -312,6 +329,50 @@ const HINDI_TRANSLIT_HINTS = [
   "please batao",
 ];
 
+const CONTEXT_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "this",
+  "that",
+  "from",
+  "your",
+  "have",
+  "will",
+  "what",
+  "when",
+  "where",
+  "which",
+  "about",
+  "just",
+  "into",
+  "want",
+  "need",
+  "please",
+  "would",
+  "could",
+  "should",
+  "their",
+  "there",
+  "then",
+  "than",
+  "them",
+  "they",
+  "you",
+  "are",
+  "can",
+  "our",
+  "its",
+  "was",
+  "were",
+  "has",
+  "had",
+  "not",
+]);
+
+const LITE_EMBEDDING_DIMENSIONS = 24;
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
@@ -344,6 +405,172 @@ function buildScopedMemoryKey(params: {
     sanitizeMemoryKeyPart(params.customerIdentifier),
   ].join("|");
   return crypto.createHmac("sha256", salt).update(raw).digest("hex");
+}
+
+function hashText(text: string) {
+  return crypto.createHash("sha256").update(text).digest("hex");
+}
+
+function getMemoryEncryptionKey() {
+  const keySource = process.env.INTEGRATION_ENCRYPTION_KEY || "wellstreak-memory-encryption-key";
+  return crypto.createHash("sha256").update(keySource).digest();
+}
+
+function encryptMemoryPayload(payload: unknown) {
+  try {
+    const serialized = JSON.stringify(payload);
+    if (!serialized) {
+      return "";
+    }
+    const key = getMemoryEncryptionKey();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const encrypted = Buffer.concat([cipher.update(serialized, "utf8"), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `v1:${iv.toString("base64")}:${tag.toString("base64")}:${encrypted.toString("base64")}`;
+  } catch {
+    return "";
+  }
+}
+
+function decryptMemoryPayload<T>(value: unknown, fallback: T): T {
+  if (typeof value !== "string" || !value.startsWith("v1:")) {
+    return fallback;
+  }
+  const parts = value.split(":");
+  if (parts.length !== 4) {
+    return fallback;
+  }
+  try {
+    const key = getMemoryEncryptionKey();
+    const iv = Buffer.from(parts[1], "base64");
+    const tag = Buffer.from(parts[2], "base64");
+    const ciphertext = Buffer.from(parts[3], "base64");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+    return JSON.parse(decrypted) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function toLiteEmbedding(text: string, dimensions = LITE_EMBEDDING_DIMENSIONS) {
+  const normalized = normalizeText(text.toLowerCase());
+  if (!normalized) {
+    return Array.from({ length: dimensions }, () => 0);
+  }
+  const vector = Array.from({ length: dimensions }, () => 0);
+  const terms = normalized.split(/\s+/).filter(Boolean);
+  terms.forEach((term) => {
+    const digest = crypto.createHash("sha256").update(term).digest();
+    const index = digest[0] % dimensions;
+    const sign = digest[1] % 2 === 0 ? 1 : -1;
+    vector[index] += sign * (1 + (term.length % 5) * 0.15);
+  });
+  const magnitude = Math.sqrt(vector.reduce((sum, current) => sum + current * current, 0));
+  if (magnitude === 0) {
+    return vector;
+  }
+  return vector.map((value) => Number((value / magnitude).toFixed(6)));
+}
+
+function cosineSimilarity(a: number[], b: number[]) {
+  if (a.length === 0 || b.length === 0 || a.length !== b.length) {
+    return 0;
+  }
+  let dot = 0;
+  let magA = 0;
+  let magB = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    dot += a[index] * b[index];
+    magA += a[index] * a[index];
+    magB += b[index] * b[index];
+  }
+  if (magA === 0 || magB === 0) {
+    return 0;
+  }
+  return dot / Math.sqrt(magA * magB);
+}
+
+function extractKeywordsFromText(text: string, limit = 8) {
+  const frequencies = new Map<string, number>();
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 3 && !CONTEXT_STOPWORDS.has(token))
+    .forEach((token) => {
+      frequencies.set(token, (frequencies.get(token) ?? 0) + 1);
+    });
+  return [...frequencies.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, limit)
+    .map(([token]) => token);
+}
+
+function compressContextBundle(messages: WorkforceHistoryMessage[]): CompressedContextMemory {
+  const recentMessages = messages
+    .slice(-5)
+    .map((item) => ({
+      sender: item.sender,
+      message: normalizeText(item.message).slice(0, 260),
+      createdAt: item.createdAt,
+    }))
+    .filter((item) => item.message.length > 0);
+
+  if (recentMessages.length === 0) {
+    return {
+      summary: "No prior conversation context.",
+      recentMessages: [],
+      keywords: [],
+      openQuestions: [],
+    };
+  }
+
+  const joined = recentMessages.map((item) => item.message).join(" ");
+  const keywords = extractKeywordsFromText(joined, 8);
+  const openQuestions = recentMessages
+    .map((item) => item.message)
+    .filter((item) => item.includes("?"))
+    .slice(-2)
+    .map((item) => item.replace(/\s+/g, " ").trim());
+  const latestUser = [...recentMessages].reverse().find((item) => item.sender === "user")?.message;
+
+  const summaryParts = [
+    latestUser ? `Latest user intent: ${latestUser}.` : "",
+    keywords.length > 0 ? `Key topics: ${keywords.join(", ")}.` : "",
+    openQuestions.length > 0 ? `Open clarifications: ${openQuestions.join(" | ")}.` : "",
+  ].filter(Boolean);
+
+  return {
+    summary: summaryParts.join(" "),
+    recentMessages,
+    keywords,
+    openQuestions,
+  };
+}
+
+export function compressContext(messages: WorkforceHistoryMessage[]) {
+  return compressContextBundle(messages).summary;
+}
+
+function readShortTermMemory(customerMemory: Record<string, unknown>) {
+  const encrypted = customerMemory.short_term_memory_encrypted;
+  return decryptMemoryPayload<CompressedContextMemory | null>(encrypted, null);
+}
+
+function isAggregateOptimizationAllowed(existing: Record<string, unknown>) {
+  const requireConsent = String(process.env.AI_OPTIMIZATION_REQUIRE_CONSENT ?? "false").toLowerCase() === "true";
+  if (!requireConsent) {
+    return true;
+  }
+  const consent = safeObject(existing.consent_preferences);
+  if (typeof consent.ai_optimization === "boolean") {
+    return consent.ai_optimization;
+  }
+  return existing.optimization_consent === true;
 }
 
 function inferIntentSignals(message: string, sentimentScore: number): IntentSignals {
@@ -539,6 +766,29 @@ function tokenSet(text: string) {
       .map((item) => item.trim())
       .filter((item) => item.length >= 3),
   );
+}
+
+function selectRelevantTrainingBlocks(params: {
+  training: WorkforceTrainingBlock[];
+  userMessage: string;
+  maxBlocks: number;
+}) {
+  const queryEmbedding = toLiteEmbedding(params.userMessage);
+  const scored = params.training.map((block) => {
+    const content = normalizeText(block.content).slice(0, 2000);
+    const embedding = toLiteEmbedding(`${block.knowledge_type} ${content}`);
+    const similarity = cosineSimilarity(queryEmbedding, embedding);
+    return {
+      block: { ...block, content },
+      similarity,
+      embedding,
+      embeddingKey: hashText(`${block.knowledge_type}|${content}`),
+    };
+  });
+
+  return scored
+    .sort((left, right) => right.similarity - left.similarity)
+    .slice(0, Math.max(params.maxBlocks, 1));
 }
 
 function isNearDuplicate(textA: string, textB: string) {
@@ -1335,13 +1585,13 @@ function inferCollaboration(role: WorkforceRole, message: string, sales: SalesAn
   return null;
 }
 
-function summarizeHistory(history: WorkforceHistoryMessage[]) {
-  if (!history.length) {
-    return "No previous conversation history.";
+function formatCompressedRecentTurns(messages: WorkforceHistoryMessage[]) {
+  if (messages.length === 0) {
+    return "- none";
   }
-  return history
-    .slice(-8)
-    .map((item) => `${item.sender === "user" ? "Customer" : "Employee"}: ${item.message}`)
+  return messages
+    .slice(-5)
+    .map((item) => `- ${item.sender === "user" ? "Customer" : "Employee"}: ${normalizeText(item.message).slice(0, 200)}`)
     .join("\n");
 }
 
@@ -1433,29 +1683,6 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
       input.role === "hr" ? 700 : 450,
   };
 
-  const analysis: WorkforceAnalysis = {
-    objective,
-    complexity,
-    riskLevel: risk.level,
-    riskReasons: risk.reasons,
-    shouldEscalate: risk.escalate || support?.priority === "high" || (input.role === "hr" && hr?.status === "review"),
-    policyIntent,
-    sentimentScore,
-    industryTone,
-    intentSignals,
-    strategicFocus,
-    managerDirectiveApplied: false,
-    brainScopeKey,
-    modelMode: modeOverride,
-    sales,
-    hr,
-    support,
-    followUpPlan,
-    collaboration,
-    productivityImpact,
-    supportTicket,
-  };
-
   const behaviorRules = safeObject(input.existingBehaviorRules);
   const customerMemory = readCustomerMemory(behaviorRules, brainScopeKey, input.customerIdentifier);
   const priorObjections = Array.isArray(customerMemory.sales_objections)
@@ -1473,17 +1700,58 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   const strategyNotes = Array.isArray(customerMemory.strategy_notes)
     ? (customerMemory.strategy_notes as unknown[]).map((item) => String(item)).filter(Boolean)
     : [];
-  const managerDirective = typeof customerMemory.last_manager_directive === "string"
-    ? customerMemory.last_manager_directive
-    : "";
-  if (managerDirective) {
-    analysis.managerDirectiveApplied = true;
-  }
+  const managerDirective =
+    decryptMemoryPayload<string>(customerMemory.last_manager_directive_encrypted, "") ||
+    (typeof customerMemory.last_manager_directive === "string" ? customerMemory.last_manager_directive : "");
 
-  const trainingBrief = input.training
-    .slice(0, 80)
-    .map((item) => `- [${item.knowledge_type}] ${item.content}`)
+  const storedShortTerm = readShortTermMemory(customerMemory);
+  const liveCompressedContext = compressContextBundle(input.history);
+  const shortTermContext = storedShortTerm && storedShortTerm.recentMessages.length > 0
+    ? storedShortTerm
+    : liveCompressedContext;
+
+  const knowledgeSeed = [input.userMessage, managerDirective, strategyNotes.join(" ")].filter(Boolean).join("\n");
+  const rankedKnowledge = selectRelevantTrainingBlocks({
+    training: input.training,
+    userMessage: knowledgeSeed || input.userMessage,
+    maxBlocks: 24,
+  });
+  const trainingBrief = rankedKnowledge
+    .map((item) => `- [${item.block.knowledge_type}] ${item.block.content}`)
     .join("\n");
+
+  const analysis: WorkforceAnalysis = {
+    objective,
+    complexity,
+    riskLevel: risk.level,
+    riskReasons: risk.reasons,
+    shouldEscalate: risk.escalate || support?.priority === "high" || (input.role === "hr" && hr?.status === "review"),
+    policyIntent,
+    sentimentScore,
+    industryTone,
+    intentSignals,
+    strategicFocus,
+    managerDirectiveApplied: Boolean(managerDirective),
+    brainScopeKey,
+    modelMode: modeOverride,
+    sales,
+    hr,
+    support,
+    followUpPlan,
+    collaboration,
+    productivityImpact,
+    knowledgeSignals: {
+      indexedBlocks: input.training.length,
+      retrievedBlocks: rankedKnowledge.length,
+      embeddingDimensions: LITE_EMBEDDING_DIMENSIONS,
+    },
+    knowledgeSnapshots: rankedKnowledge.slice(0, 16).map((entry) => ({
+      key: entry.embeddingKey,
+      knowledgeType: entry.block.knowledge_type,
+      vector: entry.embedding,
+    })),
+    supportTicket,
+  };
 
   const systemPrompt = [
     input.systemPrompt ?? `You are ${objective.objectiveTitle} at ${input.companyName}.`,
@@ -1535,8 +1803,10 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     "STRATEGIC FOCUS",
     ...analysis.strategicFocus.map((item) => `- ${item}`),
     "",
-    "SHORT-TERM MEMORY",
-    summarizeHistory(input.history),
+    "SHORT-TERM MEMORY (COMPRESSED)",
+    `- Summary: ${shortTermContext.summary || "No prior context."}`,
+    "- Recent turns:",
+    formatCompressedRecentTurns(shortTermContext.recentMessages),
     "",
     "LONG-TERM MEMORY SNAPSHOT",
     `- Prior objections: ${priorObjections.join(", ") || "none"}`,
@@ -1654,14 +1924,14 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
     supportCategory: input.analysis.support?.category ?? null,
   });
 
-  customerState.interaction_history = history.slice(-20);
+  customerState.interaction_history = history.slice(-5);
   customerState.last_interaction_at = now;
   customerState.memory_scope_key = memoryScopeKey;
   customerState.customer_identifier = input.customerIdentifier;
   customerState.intent_signals = input.analysis.intentSignals;
   customerState.strategic_focus = input.analysis.strategicFocus;
 
-  const managerDirective = input.mode === "coach" ? inferManagerDirective(input.userMessage) : null;
+  const managerDirective = inferManagerDirective(input.userMessage);
   if (managerDirective) {
     const strategyNotes = Array.isArray(customerState.strategy_notes)
       ? [...(customerState.strategy_notes as unknown[]).map((item) => String(item))]
@@ -1669,7 +1939,48 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
     strategyNotes.push(managerDirective);
     customerState.strategy_notes = Array.from(new Set(strategyNotes)).slice(-24);
     customerState.last_manager_directive = managerDirective;
+    customerState.last_manager_directive_encrypted = encryptMemoryPayload(managerDirective);
     customerState.last_manager_directive_at = now;
+  }
+
+  const previousShortTerm = readShortTermMemory(customerState);
+  const nextRecentMessages = [
+    ...(previousShortTerm?.recentMessages ?? []),
+    { sender: "user" as const, message: input.userMessage, createdAt: now },
+    { sender: "ai" as const, message: input.aiResponse, createdAt: now },
+  ].slice(-5);
+  const compressed = compressContextBundle(nextRecentMessages);
+  customerState.short_term_memory_encrypted = encryptMemoryPayload(compressed);
+
+  const recentEmbeddings = Array.isArray(customerState.recent_message_embeddings)
+    ? [...(customerState.recent_message_embeddings as unknown[])]
+    : [];
+  recentEmbeddings.push({
+    at: now,
+    user: toLiteEmbedding(input.userMessage),
+    ai: toLiteEmbedding(input.aiResponse),
+  });
+  customerState.recent_message_embeddings = recentEmbeddings.slice(-12);
+
+  const knowledgeIndex = safeObject(next.knowledge_embedding_index);
+  input.analysis.knowledgeSnapshots.forEach((snapshot) => {
+    knowledgeIndex[snapshot.key] = {
+      knowledgeType: snapshot.knowledgeType,
+      vector: snapshot.vector,
+      updatedAt: now,
+    };
+  });
+  const keys = Object.keys(knowledgeIndex);
+  if (keys.length > 160) {
+    const trimmedEntries = keys
+      .slice(-160)
+      .reduce<Record<string, unknown>>((accumulator, key) => {
+        accumulator[key] = knowledgeIndex[key];
+        return accumulator;
+      }, {});
+    next.knowledge_embedding_index = trimmedEntries;
+  } else {
+    next.knowledge_embedding_index = knowledgeIndex;
   }
 
   if (input.analysis.sales) {
@@ -1709,60 +2020,84 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
     customerState.support_history = prior.slice(-20);
   }
 
+  customerState.long_term_memory = {
+    objections: customerState.sales_objections ?? [],
+    purchases: customerState.purchases ?? [],
+    supportHistory: customerState.support_history ?? [],
+    candidateHistory: customerState.candidate_history ?? [],
+    strategyNotes: customerState.strategy_notes ?? [],
+    lastManagerDirectiveEncrypted: customerState.last_manager_directive_encrypted ?? "",
+    updatedAt: now,
+  };
+
   customers[memoryScopeKey] = customerState;
   customers[input.customerIdentifier] = customerState;
   memoryRoot.customers = customers;
   next.workforce_memory = memoryRoot;
 
-  const perf = safeObject(next.workforce_performance);
-  const byRole = safeObject(perf.by_role);
-  const rolePerf = safeObject(byRole[input.role]);
+  const optimizationAllowed = isAggregateOptimizationAllowed(existing);
+  if (optimizationAllowed) {
+    const perf = safeObject(next.workforce_performance);
+    const byRole = safeObject(perf.by_role);
+    const rolePerf = safeObject(byRole[input.role]);
 
-  const interactions = Number(perf.total_interactions ?? 0) + 1;
-  perf.total_interactions = interactions;
+    const interactions = Number(perf.total_interactions ?? 0) + 1;
+    perf.total_interactions = interactions;
 
-  rolePerf.interactions = Number(rolePerf.interactions ?? 0) + 1;
-  rolePerf.last_updated_at = now;
-  const responseQuality =
-    100 -
-    (input.analysis.riskLevel === "high" ? 20 : input.analysis.riskLevel === "medium" ? 10 : 0) -
-    (input.analysis.shouldEscalate ? 8 : 0) +
-    (input.analysis.sentimentScore > 0 ? 6 : 0);
-  rolePerf.response_quality_sum = Number(rolePerf.response_quality_sum ?? 0) + clamp(responseQuality, 30, 100);
+    rolePerf.interactions = Number(rolePerf.interactions ?? 0) + 1;
+    rolePerf.last_updated_at = now;
+    const responseQuality =
+      100 -
+      (input.analysis.riskLevel === "high" ? 20 : input.analysis.riskLevel === "medium" ? 10 : 0) -
+      (input.analysis.shouldEscalate ? 8 : 0) +
+      (input.analysis.sentimentScore > 0 ? 6 : 0);
+    rolePerf.response_quality_sum = Number(rolePerf.response_quality_sum ?? 0) + clamp(responseQuality, 30, 100);
 
-  if (input.analysis.sales) {
-    rolePerf.hot = Number(rolePerf.hot ?? 0) + (input.analysis.sales.status === "hot" ? 1 : 0);
-    rolePerf.warm = Number(rolePerf.warm ?? 0) + (input.analysis.sales.status === "warm" ? 1 : 0);
-    rolePerf.cold = Number(rolePerf.cold ?? 0) + (input.analysis.sales.status === "cold" ? 1 : 0);
-    rolePerf.expected_revenue_total =
-      Number(rolePerf.expected_revenue_total ?? 0) + input.analysis.sales.expectedRevenue;
-  }
+    if (input.analysis.sales) {
+      rolePerf.hot = Number(rolePerf.hot ?? 0) + (input.analysis.sales.status === "hot" ? 1 : 0);
+      rolePerf.warm = Number(rolePerf.warm ?? 0) + (input.analysis.sales.status === "warm" ? 1 : 0);
+      rolePerf.cold = Number(rolePerf.cold ?? 0) + (input.analysis.sales.status === "cold" ? 1 : 0);
+      rolePerf.expected_revenue_total =
+        Number(rolePerf.expected_revenue_total ?? 0) + input.analysis.sales.expectedRevenue;
+      const conversionSignal = messageContainsAny(
+        `${input.userMessage} ${input.aiResponse}`,
+        ["payment done", "purchased", "subscribed", "invoice paid", "deal closed", "confirmed order"],
+      );
+      rolePerf.conversions = Number(rolePerf.conversions ?? 0) + (conversionSignal ? 1 : 0);
+    }
 
-  if (input.analysis.hr) {
-    rolePerf.shortlisted = Number(rolePerf.shortlisted ?? 0) + (input.analysis.hr.status === "shortlisted" ? 1 : 0);
-    rolePerf.review = Number(rolePerf.review ?? 0) + (input.analysis.hr.status === "review" ? 1 : 0);
-    rolePerf.rejected = Number(rolePerf.rejected ?? 0) + (input.analysis.hr.status === "rejected" ? 1 : 0);
-  }
+    if (input.analysis.hr) {
+      rolePerf.shortlisted = Number(rolePerf.shortlisted ?? 0) + (input.analysis.hr.status === "shortlisted" ? 1 : 0);
+      rolePerf.review = Number(rolePerf.review ?? 0) + (input.analysis.hr.status === "review" ? 1 : 0);
+      rolePerf.rejected = Number(rolePerf.rejected ?? 0) + (input.analysis.hr.status === "rejected" ? 1 : 0);
+    }
 
-  if (input.analysis.support) {
-    rolePerf.high_priority = Number(rolePerf.high_priority ?? 0) + (input.analysis.support.priority === "high" ? 1 : 0);
-    rolePerf.resolution_attempts = Number(rolePerf.resolution_attempts ?? 0) + 1;
-  }
+    if (input.analysis.support) {
+      rolePerf.high_priority = Number(rolePerf.high_priority ?? 0) + (input.analysis.support.priority === "high" ? 1 : 0);
+      rolePerf.resolution_attempts = Number(rolePerf.resolution_attempts ?? 0) + 1;
+    }
 
-  byRole[input.role] = rolePerf;
-  perf.by_role = byRole;
-  perf.last_updated_at = now;
-  const avgQuality =
-    Number(rolePerf.response_quality_sum ?? 0) / Math.max(Number(rolePerf.interactions ?? 1), 1);
-  if (avgQuality < 62) {
-    next.strategy_adjustment = {
-      role: input.role,
-      at: now,
-      reason: "performance_drop",
-      directive: "Increase clarification precision and reduce multi-step cognitive load in next turn.",
+    byRole[input.role] = rolePerf;
+    perf.by_role = byRole;
+    perf.last_updated_at = now;
+    const avgQuality =
+      Number(rolePerf.response_quality_sum ?? 0) / Math.max(Number(rolePerf.interactions ?? 1), 1);
+    if (avgQuality < 62) {
+      next.strategy_adjustment = {
+        role: input.role,
+        at: now,
+        reason: "performance_drop",
+        directive: "Increase clarification precision and reduce multi-step cognitive load in next turn.",
+      };
+    }
+    next.workforce_performance = perf;
+  } else {
+    next.workforce_performance = {
+      optimizationSkipped: true,
+      reason: "consent_not_granted",
+      updated_at: now,
     };
   }
-  next.workforce_performance = perf;
 
   const followUpRoot = safeObject(next.follow_up_automation);
   let queue = Array.isArray(followUpRoot.queue) ? [...(followUpRoot.queue as unknown[])] : [];
@@ -1844,6 +2179,7 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
         }
       : null,
     productivityImpact: input.analysis.productivityImpact,
+    knowledgeSignals: input.analysis.knowledgeSignals,
   };
 
   return next;

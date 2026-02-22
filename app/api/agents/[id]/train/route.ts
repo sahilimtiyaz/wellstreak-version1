@@ -1,4 +1,5 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import crypto from "node:crypto";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -21,6 +22,32 @@ type RouteContext = {
     id: string;
   }>;
 };
+
+function hashText(text: string) {
+  return crypto.createHash("sha256").update(text).digest("hex");
+}
+
+function toLiteEmbedding(text: string, dimensions = 24) {
+  const normalized = text.toLowerCase().replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return Array.from({ length: dimensions }, () => 0);
+  }
+  const vector = Array.from({ length: dimensions }, () => 0);
+  normalized
+    .split(/\s+/)
+    .filter(Boolean)
+    .forEach((token) => {
+      const digest = crypto.createHash("sha256").update(token).digest();
+      const index = digest[0] % dimensions;
+      const sign = digest[1] % 2 === 0 ? 1 : -1;
+      vector[index] += sign * (1 + (token.length % 4) * 0.2);
+    });
+  const magnitude = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+  if (magnitude === 0) {
+    return vector;
+  }
+  return vector.map((value) => Number((value / magnitude).toFixed(6)));
+}
 
 export async function GET(request: Request, context: RouteContext) {
   const scope = readCompanyScopedHeaders(request);
@@ -132,6 +159,62 @@ export async function PUT(request: Request, context: RouteContext) {
     ...(body.behaviorRules ?? {}),
   };
 
+  const existingEmbeddings =
+    typeof mergedBehaviorRules.knowledge_embeddings === "object" && mergedBehaviorRules.knowledge_embeddings
+      ? (mergedBehaviorRules.knowledge_embeddings as Record<string, unknown>)
+      : {};
+
+  const embeddingEntries: Array<{ key: string; vector: number[]; label: string; updatedAt: string }> = [];
+  Object.entries(mergedCompanyKnowledge).forEach(([key, value]) => {
+    if (typeof value !== "string" || !value.trim()) {
+      return;
+    }
+    const content = value.trim().slice(0, 5000);
+    embeddingEntries.push({
+      key: hashText(`company_knowledge|${key}|${content}`),
+      vector: toLiteEmbedding(content),
+      label: key,
+      updatedAt: new Date().toISOString(),
+    });
+  });
+  normalizedFaqs.forEach((faq, index) => {
+    const content = `Q:${faq.question} A:${faq.answer}`.slice(0, 5000);
+    embeddingEntries.push({
+      key: hashText(`faq|${index}|${content}`),
+      vector: toLiteEmbedding(content),
+      label: `faq_${index + 1}`,
+      updatedAt: new Date().toISOString(),
+    });
+  });
+  if (typeof body.instruction === "string" && body.instruction.trim()) {
+    const content = body.instruction.trim().slice(0, 5000);
+    embeddingEntries.push({
+      key: hashText(`instruction|${content}`),
+      vector: toLiteEmbedding(content),
+      label: "instruction",
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  const mergedKnowledgeEmbeddings = {
+    ...existingEmbeddings,
+    ...embeddingEntries.reduce<Record<string, unknown>>((accumulator, entry) => {
+      accumulator[entry.key] = {
+        vector: entry.vector,
+        label: entry.label,
+        updatedAt: entry.updatedAt,
+      };
+      return accumulator;
+    }, {}),
+  };
+  const embeddingKeys = Object.keys(mergedKnowledgeEmbeddings);
+  const cappedKnowledgeEmbeddings = embeddingKeys
+    .slice(-240)
+    .reduce<Record<string, unknown>>((accumulator, key) => {
+      accumulator[key] = mergedKnowledgeEmbeddings[key];
+      return accumulator;
+    }, {});
+  mergedBehaviorRules.knowledge_embeddings = cappedKnowledgeEmbeddings;
+
   const { error: upsertError } = await supabaseServer.from("agent_training_profiles").upsert(
     {
       company_id: scope.companyId,
@@ -187,4 +270,3 @@ export async function PUT(request: Request, context: RouteContext) {
 
   return ok({ updated: true });
 }
-

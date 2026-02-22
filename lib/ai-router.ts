@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { supabaseServer } from "@/lib/supabase-server";
 
 export type AiProvider = "openai" | "gemini" | "groq" | "anthropic";
@@ -91,7 +92,12 @@ const MODEL_PRICING_USD_PER_1M: Record<string, { input: number; output: number }
 
 const DEFAULT_PROVIDER_TIMEOUT_MS = 20_000;
 const DEFAULT_PROVIDER_COOLDOWN_MS = 60_000;
+const DEFAULT_RESPONSE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_STANDARD_PROMPT_TOKENS = 800;
+const DEFAULT_PREMIUM_PROMPT_TOKENS = 1500;
+const DEFAULT_MAX_CACHE_ENTRIES = 3000;
 const providerCooldownUntil = new Map<AiProvider, number>();
+const responseCache = new Map<string, { expiresAt: number; output: RouteOutput; createdAt: number }>();
 
 function parseModelList(value: string | undefined, fallback: string[]) {
   if (!value) {
@@ -147,6 +153,131 @@ function resolveProviderCooldownMs() {
     return DEFAULT_PROVIDER_COOLDOWN_MS;
   }
   return Math.min(Math.max(parsed, 5_000), 10 * 60_000);
+}
+
+function resolveResponseCacheEnabled() {
+  return String(process.env.AI_RESPONSE_CACHE_ENABLED ?? "true").toLowerCase() !== "false";
+}
+
+function resolveResponseCacheTtlMs() {
+  const parsed = Number.parseInt(process.env.AI_RESPONSE_CACHE_TTL_MS ?? "", 10);
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_RESPONSE_CACHE_TTL_MS;
+  }
+  return Math.min(Math.max(parsed, 60_000), 7 * 24 * 60 * 60 * 1000);
+}
+
+function resolvePromptTokenBudget(mode: AiOptimizationMode) {
+  const standard = Number.parseInt(process.env.AI_MAX_TOKENS_STANDARD ?? "", 10);
+  const premium = Number.parseInt(process.env.AI_MAX_TOKENS_PREMIUM ?? "", 10);
+  const resolvedStandard = Number.isFinite(standard) ? Math.min(Math.max(standard, 200), 4000) : DEFAULT_STANDARD_PROMPT_TOKENS;
+  const resolvedPremium = Number.isFinite(premium) ? Math.min(Math.max(premium, 400), 8000) : DEFAULT_PREMIUM_PROMPT_TOKENS;
+  return mode === "accuracy_optimized" ? resolvedPremium : resolvedStandard;
+}
+
+function normalizeForCache(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function hashCachePayload(payload: string) {
+  return crypto.createHash("sha256").update(payload).digest("hex");
+}
+
+function estimatePromptTokens(text: string) {
+  return Math.ceil(text.length / 4);
+}
+
+function trimToTokenBudget(text: string, allowedTokens: number) {
+  const allowedChars = Math.max(allowedTokens * 4, 200);
+  if (text.length <= allowedChars) {
+    return text;
+  }
+  const head = Math.floor(allowedChars * 0.72);
+  const tail = Math.max(allowedChars - head - 28, 120);
+  return `${text.slice(0, head)}\n...[context-compressed]...\n${text.slice(-tail)}`;
+}
+
+function enforcePromptBudget(input: RouteInput, mode: AiOptimizationMode) {
+  const maxPromptTokens = resolvePromptTokenBudget(mode);
+  const systemTokens = estimatePromptTokens(input.systemPrompt);
+  const userTokens = estimatePromptTokens(input.userPrompt);
+  const estimatedPromptTokens = systemTokens + userTokens;
+  if (estimatedPromptTokens <= maxPromptTokens) {
+    return {
+      adjustedInput: input,
+      estimatedPromptTokens,
+      maxPromptTokens,
+      trimmed: false,
+    };
+  }
+  const allowedUserTokens = Math.max(maxPromptTokens - systemTokens - 40, 120);
+  const trimmedUserPrompt = trimToTokenBudget(input.userPrompt, allowedUserTokens);
+  return {
+    adjustedInput: {
+      ...input,
+      userPrompt: trimmedUserPrompt,
+    },
+    estimatedPromptTokens: systemTokens + estimatePromptTokens(trimmedUserPrompt),
+    maxPromptTokens,
+    trimmed: true,
+  };
+}
+
+function buildCacheKeys(input: RouteInput, mode: AiOptimizationMode) {
+  const exactPayload = `${input.companyId}|${mode}|${input.systemPrompt}|${input.userPrompt}`;
+  const loosePayload = `${input.companyId}|${mode}|${normalizeForCache(input.userPrompt)}`;
+  return {
+    exact: hashCachePayload(exactPayload),
+    loose: hashCachePayload(loosePayload),
+  };
+}
+
+function pruneCacheIfNeeded() {
+  if (responseCache.size <= DEFAULT_MAX_CACHE_ENTRIES) {
+    return;
+  }
+  const now = Date.now();
+  for (const [key, entry] of responseCache.entries()) {
+    if (entry.expiresAt <= now) {
+      responseCache.delete(key);
+    }
+  }
+  if (responseCache.size <= DEFAULT_MAX_CACHE_ENTRIES) {
+    return;
+  }
+  const sorted = [...responseCache.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
+  const excess = responseCache.size - DEFAULT_MAX_CACHE_ENTRIES;
+  sorted.slice(0, excess).forEach(([key]) => responseCache.delete(key));
+}
+
+function getCachedResponse(keys: { exact: string; loose: string }) {
+  const now = Date.now();
+  const exact = responseCache.get(keys.exact);
+  if (exact && exact.expiresAt > now) {
+    return exact.output;
+  }
+  const loose = responseCache.get(keys.loose);
+  if (loose && loose.expiresAt > now) {
+    return loose.output;
+  }
+  return null;
+}
+
+function storeCachedResponse(keys: { exact: string; loose: string }, output: RouteOutput) {
+  const ttl = resolveResponseCacheTtlMs();
+  const expiresAt = Date.now() + ttl;
+  const entry = {
+    expiresAt,
+    output,
+    createdAt: Date.now(),
+  };
+  responseCache.set(keys.exact, entry);
+  responseCache.set(keys.loose, entry);
+  pruneCacheIfNeeded();
 }
 
 function isProviderOnCooldown(provider: AiProvider) {
@@ -561,6 +692,18 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
   const modelKey = modeToKey(mode);
   const timeoutMs = resolveProviderTimeoutMs();
   const cooldownMs = resolveProviderCooldownMs();
+  const budget = enforcePromptBudget(input, mode);
+  const runtimeInput: RouteInput = {
+    ...budget.adjustedInput,
+    metadata: {
+      ...(input.metadata ?? {}),
+      promptTokenEstimate: budget.estimatedPromptTokens,
+      promptTokenLimit: budget.maxPromptTokens,
+      promptTrimmed: budget.trimmed,
+    },
+  };
+  const cacheEnabled = resolveResponseCacheEnabled();
+  const cacheKeys = buildCacheKeys(runtimeInput, mode);
   const providerModels = resolveProviderModels();
   const providers = buildProviderOrder(mode, {
     primaryProvider: preference.primaryProvider,
@@ -571,6 +714,42 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
     (provider) => isProviderConfigured(provider) && !isProviderOnCooldown(provider),
   );
   const attempts: ProviderAttempt[] = [];
+
+  if (cacheEnabled) {
+    const cached = getCachedResponse(cacheKeys);
+    if (cached && cached.provider !== "none") {
+      const cacheAttempt: ProviderAttempt = {
+        provider: cached.provider,
+        model: "cache-hit",
+        stage: "fallback",
+        latencyMs: 1,
+      };
+      const cacheUsage: TokenUsage = {
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+      };
+      await persistUsageLog(runtimeInput, {
+        mode,
+        provider: cached.provider,
+        model: cached.model,
+        status: "success",
+        usage: cacheUsage,
+        estimatedCostUsd: 0,
+        latencyMs: 1,
+        attempts: [cacheAttempt],
+      });
+
+      return {
+        ...cached,
+        mode,
+        attempts: [cacheAttempt],
+        usage: cacheUsage,
+        estimatedCostUsd: 0,
+        fallbackUsed: true,
+      };
+    }
+  }
 
   const selectStage = (provider: AiProvider, index: number): ProviderAttempt["stage"] => {
     if (provider === preference.primaryProvider && index === 0) {
@@ -619,7 +798,7 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
     for (let modelIndex = 0; modelIndex < candidates.length; modelIndex += 1) {
       const model = candidates[modelIndex];
       try {
-        const result = await callProvider(provider, input, model, timeoutMs);
+        const result = await callProvider(provider, runtimeInput, model, timeoutMs);
         const estimatedCostUsd = estimateCostUsd(result.model, result.usage);
         attempts.push({
           provider,
@@ -628,7 +807,18 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
           latencyMs: result.latencyMs,
         });
 
-        await persistUsageLog(input, {
+        const output: RouteOutput = {
+          text: result.text,
+          provider: result.provider,
+          model: result.model,
+          mode,
+          attempts,
+          usage: result.usage,
+          estimatedCostUsd,
+          fallbackUsed: attempts.length > 1,
+        };
+
+        await persistUsageLog(runtimeInput, {
           mode,
           provider: result.provider,
           model: result.model,
@@ -639,16 +829,10 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
           attempts,
         });
 
-        return {
-          text: result.text,
-          provider: result.provider,
-          model: result.model,
-          mode,
-          attempts,
-          usage: result.usage,
-          estimatedCostUsd,
-          fallbackUsed: attempts.length > 1,
-        };
+        if (cacheEnabled) {
+          storeCachedResponse(cacheKeys, output);
+        }
+        return output;
       } catch (error) {
         attempts.push({
           provider,
@@ -676,7 +860,7 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
     totalTokens: 0,
   };
 
-  await persistUsageLog(input, {
+  await persistUsageLog(runtimeInput, {
     mode,
     provider: "none",
     model: "none",

@@ -1,4 +1,5 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
+import crypto from "node:crypto";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -36,6 +37,32 @@ function cleanHtml(html: string) {
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function hashText(text: string) {
+  return crypto.createHash("sha256").update(text).digest("hex");
+}
+
+function toLiteEmbedding(text: string, dimensions = 24) {
+  const normalized = text.toLowerCase().replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return Array.from({ length: dimensions }, () => 0);
+  }
+  const vector = Array.from({ length: dimensions }, () => 0);
+  normalized
+    .split(/\s+/)
+    .filter((token) => token.length > 0)
+    .forEach((token) => {
+      const digest = crypto.createHash("sha256").update(token).digest();
+      const index = digest[0] % dimensions;
+      const sign = digest[1] % 2 === 0 ? 1 : -1;
+      vector[index] += sign * (1 + (token.length % 4) * 0.2);
+    });
+  const magnitude = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+  if (magnitude === 0) {
+    return vector;
+  }
+  return vector.map((value) => Number((value / magnitude).toFixed(6)));
 }
 
 export async function POST(request: Request, context: RouteContext) {
@@ -96,6 +123,10 @@ export async function POST(request: Request, context: RouteContext) {
     return fail("No extractable content found.", 400);
   }
 
+  const embeddingSource = text.slice(0, 8000);
+  const embeddingHash = hashText(`${body.sourceType}|${title}|${embeddingSource}`);
+  const embeddingVector = toLiteEmbedding(embeddingSource);
+
   const { error: insertError } = await supabaseServer.from("knowledge_assets").insert({
     company_id: scope.companyId,
     agent_id: id,
@@ -106,6 +137,9 @@ export async function POST(request: Request, context: RouteContext) {
     metadata: {
       uploadedBy: scope.userId ?? null,
       sourceType: body.sourceType,
+      embeddingHash,
+      embeddingVector,
+      embeddingDimensions: embeddingVector.length,
     },
   });
 
@@ -126,6 +160,7 @@ export async function POST(request: Request, context: RouteContext) {
       sourceType: body.sourceType,
       title,
       sourceRef,
+      embeddingHash,
       storedAt: new Date().toISOString(),
     },
     ...existingList,
@@ -161,4 +196,3 @@ export async function POST(request: Request, context: RouteContext) {
     length: text.length,
   });
 }
-

@@ -2,6 +2,7 @@ import { fail, resolveCompanyScope } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { getRoleFoundationTraining } from "@/lib/employee-foundation";
+import { resolveLocalRuleResponse } from "@/lib/local-ai-handler";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -564,28 +565,48 @@ export async function POST(request: Request) {
     existingBehaviorRules: roleContext.existingBehaviorRules,
     mode: "live",
   });
-
-  const aiResult = await routeAiResponse({
-    companyId: scope.companyId,
-    systemPrompt: executionPlan.systemPrompt,
-    userPrompt: executionPlan.userPrompt,
-    modeOverride: executionPlan.modeOverride,
-    metadata: {
-      route: "/api/ai/stream",
-      role: roleContext.role,
-      platform: body.platform,
-      agentId: roleContext.agentId,
-      complexity: executionPlan.analysis.complexity,
-      riskLevel: executionPlan.analysis.riskLevel,
-      shouldEscalate: executionPlan.analysis.shouldEscalate,
-      policyIntent: executionPlan.analysis.policyIntent,
-    },
+  const localRule = resolveLocalRuleResponse({
+    message: body.message,
+    role: roleContext.role,
+    companyName: roleContext.companyName,
   });
+
+  const aiResult = localRule
+    ? {
+        text: localRule.response,
+        provider: "none" as const,
+        model: `local-${localRule.category}`,
+        mode: executionPlan.modeOverride,
+        attempts: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        estimatedCostUsd: 0,
+        fallbackUsed: true,
+      }
+    : await routeAiResponse({
+        companyId: scope.companyId,
+        systemPrompt: executionPlan.systemPrompt,
+        userPrompt: executionPlan.userPrompt,
+        modeOverride: executionPlan.modeOverride,
+        metadata: {
+          route: "/api/ai/stream",
+          role: roleContext.role,
+          platform: body.platform,
+          agentId: roleContext.agentId,
+          complexity: executionPlan.analysis.complexity,
+          riskLevel: executionPlan.analysis.riskLevel,
+          shouldEscalate: executionPlan.analysis.shouldEscalate,
+          policyIntent: executionPlan.analysis.policyIntent,
+        },
+      });
   const finalText = refineWorkforceResponse({
     role: roleContext.role,
     analysis: executionPlan.analysis,
     userMessage: body.message,
-    rawText: aiResult.provider === "none" ? "" : aiResult.text || "I need more context to respond accurately.",
+    rawText: localRule
+      ? localRule.response
+      : aiResult.provider === "none"
+        ? ""
+        : aiResult.text || "I need more context to respond accurately.",
     history,
   });
 

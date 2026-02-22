@@ -2,6 +2,7 @@ import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { getRoleFoundationTraining } from "@/lib/employee-foundation";
+import { resolveLocalRuleResponse } from "@/lib/local-ai-handler";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -321,33 +322,53 @@ export async function POST(request: Request, context: RouteContext) {
     existingBehaviorRules: behaviorRules,
     mode,
   });
+  const localRule = resolveLocalRuleResponse({
+    message,
+    role,
+    companyName: normalizedCompany.companyName,
+  });
 
   const modePrefix =
     mode === "coach"
       ? "Manager coaching mode: learn and optimize execution quality from manager guidance."
       : "Testing mode: simulate live execution quality without mutating persistent manager memory.";
 
-  const aiResult = await routeAiResponse({
-    companyId: scope.companyId,
-    systemPrompt: `${executionPlan.systemPrompt}\n${modePrefix}`,
-    userPrompt: executionPlan.userPrompt,
-    modeOverride: executionPlan.modeOverride,
-    metadata: {
-      route: "/api/agents/[id]/coach",
-      agentId: id,
-      role: agent.role_key,
-      mode,
-      platform,
-      complexity: executionPlan.analysis.complexity,
-      riskLevel: executionPlan.analysis.riskLevel,
-      shouldEscalate: executionPlan.analysis.shouldEscalate,
-    },
-  });
+  const aiResult = localRule
+    ? {
+        text: localRule.response,
+        provider: "none" as const,
+        model: `local-${localRule.category}`,
+        mode: executionPlan.modeOverride,
+        attempts: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        estimatedCostUsd: 0,
+        fallbackUsed: true,
+      }
+    : await routeAiResponse({
+        companyId: scope.companyId,
+        systemPrompt: `${executionPlan.systemPrompt}\n${modePrefix}`,
+        userPrompt: executionPlan.userPrompt,
+        modeOverride: executionPlan.modeOverride,
+        metadata: {
+          route: "/api/agents/[id]/coach",
+          agentId: id,
+          role: agent.role_key,
+          mode,
+          platform,
+          complexity: executionPlan.analysis.complexity,
+          riskLevel: executionPlan.analysis.riskLevel,
+          shouldEscalate: executionPlan.analysis.shouldEscalate,
+        },
+      });
   const responseText = refineWorkforceResponse({
     role,
     analysis: executionPlan.analysis,
     userMessage: message,
-    rawText: aiResult.provider === "none" ? "" : aiResult.text || "I need more context to answer accurately.",
+    rawText: localRule
+      ? localRule.response
+      : aiResult.provider === "none"
+        ? ""
+        : aiResult.text || "I need more context to answer accurately.",
     history,
   });
 
