@@ -7,6 +7,7 @@ import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 import {
   applyWorkforceFeedback,
   createWorkforceExecutionPlan,
+  refineWorkforceResponse,
   type WorkforceHistoryMessage,
   type WorkforceTrainingBlock,
 } from "@/lib/workforce-os";
@@ -545,6 +546,7 @@ export async function POST(request: Request) {
   });
 
   const executionPlan = createWorkforceExecutionPlan({
+    companyId: scope.companyId,
     role: roleContext.role,
     companyName: roleContext.companyName,
     industry: roleContext.industry,
@@ -575,7 +577,12 @@ export async function POST(request: Request) {
       policyIntent: executionPlan.analysis.policyIntent,
     },
   });
-  const finalText = aiResult.text || "I need more context to respond accurately.";
+  const finalText = refineWorkforceResponse({
+    role: roleContext.role,
+    analysis: executionPlan.analysis,
+    userMessage: body.message,
+    rawText: aiResult.text || "I need more context to respond accurately.",
+  });
 
   await supabaseServer.from("conversations").insert([
     {
@@ -597,12 +604,14 @@ export async function POST(request: Request) {
   ]);
 
   const nextBehaviorRules = applyWorkforceFeedback({
+    companyId: scope.companyId,
     role: roleContext.role,
     customerIdentifier: body.customerIdentifier,
     userMessage: body.message,
     aiResponse: finalText,
     analysis: executionPlan.analysis,
     existingBehaviorRules: roleContext.existingBehaviorRules,
+    mode: "live",
   });
 
   await Promise.allSettled([

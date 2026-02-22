@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { AiOptimizationMode } from "@/lib/ai-router";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 
@@ -72,6 +73,14 @@ type SupportAnalysis = {
   issueSummary: string;
 };
 
+type IntentSignals = {
+  buyingIntent: number;
+  frustration: number;
+  urgency: number;
+  authority: number;
+  budgetSignal: number;
+};
+
 export type SupportTicketDraft = {
   shouldCreate: boolean;
   category: "general" | "billing" | "technical" | "onboarding" | "integration";
@@ -103,6 +112,10 @@ export type WorkforceAnalysis = {
   policyIntent: boolean;
   sentimentScore: number;
   industryTone: string;
+  intentSignals: IntentSignals;
+  strategicFocus: string[];
+  managerDirectiveApplied: boolean;
+  brainScopeKey: string;
   modelMode: AiOptimizationMode;
   sales: SalesAnalysis | null;
   hr: HrAnalysis | null;
@@ -128,6 +141,7 @@ export type WorkforceExecutionPlan = {
 };
 
 type ExecutionInput = {
+  companyId?: string;
   role: WorkforceRole;
   companyName: string;
   industry?: string | null;
@@ -143,12 +157,14 @@ type ExecutionInput = {
 };
 
 type FeedbackInput = {
+  companyId?: string;
   role: WorkforceRole;
   customerIdentifier: string;
   userMessage: string;
   aiResponse: string;
   analysis: WorkforceAnalysis;
   existingBehaviorRules?: Record<string, unknown> | null;
+  mode?: "live" | "coach" | "test";
 };
 
 const NEGATIVE_WORDS = [
@@ -205,6 +221,62 @@ const HR_ONBOARDING_CHECKLIST = [
   "Signed agreement",
 ];
 
+const BUYING_INTENT_WORDS = [
+  "buy",
+  "purchase",
+  "subscribe",
+  "sign up",
+  "start today",
+  "book demo",
+  "pricing",
+  "proposal",
+  "contract",
+];
+
+const URGENCY_WORDS = [
+  "asap",
+  "urgent",
+  "today",
+  "now",
+  "immediately",
+  "this week",
+  "deadline",
+];
+
+const AUTHORITY_WORDS = [
+  "founder",
+  "owner",
+  "director",
+  "decision maker",
+  "final call",
+  "head of",
+  "i approve",
+];
+
+const BUDGET_WORDS = [
+  "budget",
+  "price",
+  "cost",
+  "inr",
+  "rs",
+  "usd",
+  "monthly",
+  "yearly",
+];
+
+const MANAGER_INSTRUCTION_PATTERNS = [
+  "from now on",
+  "going forward",
+  "focus on",
+  "prioritize",
+  "avoid",
+  "always",
+  "never",
+  "do not",
+  "only",
+  "strictly",
+];
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
@@ -214,6 +286,190 @@ function safeObject(value: unknown) {
     return {} as Record<string, unknown>;
   }
   return value as Record<string, unknown>;
+}
+
+function normalizeText(value: string) {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function sanitizeMemoryKeyPart(value: string) {
+  return value.toLowerCase().trim();
+}
+
+function buildScopedMemoryKey(params: {
+  companyId?: string;
+  companyName: string;
+  role: WorkforceRole;
+  customerIdentifier: string;
+}) {
+  const salt = process.env.INTEGRATION_ENCRYPTION_KEY || "wellstreak-memory-salt";
+  const raw = [
+    params.companyId || params.companyName,
+    params.role,
+    sanitizeMemoryKeyPart(params.customerIdentifier),
+  ].join("|");
+  return crypto.createHmac("sha256", salt).update(raw).digest("hex");
+}
+
+function inferIntentSignals(message: string, sentimentScore: number): IntentSignals {
+  const normalized = message.toLowerCase();
+  const scoreByTerms = (terms: string[], base = 0.22) =>
+    clamp(terms.reduce((sum, term) => sum + (normalized.includes(term) ? base : 0), 0), 0, 1);
+
+  const buyingIntent = scoreByTerms(BUYING_INTENT_WORDS, 0.24);
+  const urgency = clamp(scoreByTerms(URGENCY_WORDS, 0.26), 0, 1);
+  const authority = clamp(scoreByTerms(AUTHORITY_WORDS, 0.24), 0, 1);
+  const budgetSignal = clamp(scoreByTerms(BUDGET_WORDS, 0.2), 0, 1);
+  const frustration = clamp(Math.abs(Math.min(sentimentScore, 0)), 0, 1);
+
+  return {
+    buyingIntent,
+    frustration,
+    urgency,
+    authority,
+    budgetSignal,
+  };
+}
+
+function inferStrategicFocus(params: {
+  role: WorkforceRole;
+  intentSignals: IntentSignals;
+  sentimentScore: number;
+  sales: SalesAnalysis | null;
+  hr: HrAnalysis | null;
+  support: SupportAnalysis | null;
+}) {
+  const focus: string[] = [];
+  if (params.role === "sales") {
+    if ((params.sales?.totalScore ?? 0) >= 70 || params.intentSignals.buyingIntent >= 0.5) {
+      focus.push("Move to high-confidence close with one concrete commitment.");
+    } else {
+      focus.push("Increase qualification depth before advancing the deal.");
+    }
+    if (params.intentSignals.budgetSignal < 0.2) {
+      focus.push("Clarify budget range to improve deal predictability.");
+    }
+  }
+
+  if (params.role === "hr") {
+    if ((params.hr?.totalScore ?? 0) >= 75) {
+      focus.push("Fast-track candidate to interview scheduling.");
+    } else if ((params.hr?.totalScore ?? 0) >= 50) {
+      focus.push("Collect one missing competency signal before final decision.");
+    } else {
+      focus.push("Politely close loop and preserve employer brand.");
+    }
+  }
+
+  if (params.role === "support") {
+    if (params.support?.priority === "high" || params.intentSignals.frustration >= 0.45) {
+      focus.push("De-escalate emotionally and move to precise resolution steps.");
+    } else {
+      focus.push("Resolve fast and offer one preventive recommendation.");
+    }
+  }
+
+  if (params.sentimentScore > 0.25) {
+    focus.push("Leverage positive momentum for forward action.");
+  }
+  if (focus.length === 0) {
+    focus.push("Drive toward measurable next action with minimal friction.");
+  }
+  return focus.slice(0, 4);
+}
+
+function inferManagerDirective(message: string) {
+  const normalized = message.toLowerCase();
+  const matched = MANAGER_INSTRUCTION_PATTERNS.some((pattern) => normalized.includes(pattern));
+  if (!matched) {
+    return null;
+  }
+  const clean = normalizeText(message);
+  if (!clean) {
+    return null;
+  }
+  return clean.slice(0, 400);
+}
+
+function normalizeQuestionSentence(sentence: string) {
+  const cleaned = sentence.replace(/[?]+/g, "?").trim();
+  if (!cleaned.endsWith("?")) {
+    return `${cleaned.replace(/[.]+$/, "")}?`;
+  }
+  return cleaned;
+}
+
+function sentenceList(text: string) {
+  return text
+    .split(/\n+/)
+    .flatMap((line) => line.split(/(?<=[.?!])\s+/))
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function fallbackQuestion(params: {
+  role: WorkforceRole;
+  analysis: WorkforceAnalysis;
+  userMessage: string;
+}) {
+  if (params.role === "sales") {
+    if ((params.analysis.sales?.breakdown.authority ?? 0) < 65) {
+      return "Are you the final decision-maker for this rollout?";
+    }
+    if ((params.analysis.sales?.breakdown.budgetClarity ?? 0) < 65) {
+      return "What monthly budget range should I optimize this plan for?";
+    }
+    return "What timeline would make this rollout successful for your team?";
+  }
+
+  if (params.role === "hr") {
+    if ((params.analysis.hr?.breakdown.skillMatch ?? 0) < 65) {
+      return "Which must-have skills should we prioritize in the next screening pass?";
+    }
+    return "Would you like me to lock interview slots for the top candidate profile now?";
+  }
+
+  if (params.role === "support") {
+    if (params.analysis.support?.category === "technical") {
+      return "Can you share the exact error text so I can give a precise fix?";
+    }
+    if (params.analysis.support?.category === "billing") {
+      return "Should I verify the charge timeline against your latest invoice now?";
+    }
+    return "Can you confirm the primary issue you want resolved first?";
+  }
+
+  return "What is the single most important outcome you want from this interaction?";
+}
+
+function ensureOneQuestionFlow(params: {
+  text: string;
+  role: WorkforceRole;
+  analysis: WorkforceAnalysis;
+  userMessage: string;
+}) {
+  const normalized = normalizeText(params.text).replace(/\s+\n/g, "\n");
+  const sentences = sentenceList(normalized);
+  const questions = sentences.filter((sentence) => sentence.includes("?"));
+
+  if (questions.length === 0) {
+    return `${normalized}\n\n${fallbackQuestion(params)}`;
+  }
+
+  const firstQuestion = normalizeQuestionSentence(questions[0]);
+  const withoutExtraQuestions = normalized
+    .replace(/[?]+/g, (match, offset) => {
+      const before = normalized.slice(0, offset + 1);
+      const priorQuestions = (before.match(/\?/g) ?? []).length;
+      return priorQuestions <= 1 ? "?" : ".";
+    })
+    .replace(/\s+\./g, ".");
+
+  if (withoutExtraQuestions.trim().endsWith("?")) {
+    return withoutExtraQuestions.trim();
+  }
+
+  return `${withoutExtraQuestions.trim()}\n\n${firstQuestion}`;
 }
 
 function messageContainsAny(message: string, terms: string[]) {
@@ -488,10 +744,16 @@ function inferComplexity(params: {
   riskLevel: RiskLevel;
   sales: SalesAnalysis | null;
   support: SupportAnalysis | null;
+  intentSignals: IntentSignals;
 }) {
   const messageLength = params.message.length;
   const questionCount = (params.message.match(/\?/g) ?? []).length;
-  const highReasoning = params.policyIntent || params.riskLevel === "high" || messageLength > 340 || questionCount >= 3;
+  const highReasoning =
+    params.policyIntent ||
+    params.riskLevel === "high" ||
+    messageLength > 340 ||
+    questionCount >= 3 ||
+    params.intentSignals.authority >= 0.5;
   if (highReasoning) {
     return "high" as ComplexityLevel;
   }
@@ -515,11 +777,16 @@ function chooseMode(params: {
   complexity: ComplexityLevel;
   sales: SalesAnalysis | null;
   support: SupportAnalysis | null;
+  intentSignals: IntentSignals;
 }) {
-  if (params.role === "support" && params.support?.priority === "high") {
+  if (params.role === "support" && (params.support?.priority === "high" || params.intentSignals.frustration >= 0.5)) {
     return "speed_optimized" as AiOptimizationMode;
   }
-  if (params.role === "sales" && params.sales && (params.sales.status === "hot" || params.sales.objectionTypes.length > 0)) {
+  if (
+    params.role === "sales" &&
+    params.sales &&
+    (params.sales.status === "hot" || params.sales.objectionTypes.length > 0 || params.intentSignals.buyingIntent >= 0.45)
+  ) {
     return "accuracy_optimized" as AiOptimizationMode;
   }
   if (params.role === "hr" && params.complexity !== "low") {
@@ -696,15 +963,20 @@ function summarizeHistory(history: WorkforceHistoryMessage[]) {
     .join("\n");
 }
 
-function readCustomerMemory(existing: Record<string, unknown>, customerIdentifier: string) {
+function readCustomerMemory(existing: Record<string, unknown>, memoryScopeKey: string, customerIdentifier: string) {
   const memoryRoot = safeObject(existing.workforce_memory);
   const customers = safeObject(memoryRoot.customers);
+  const scoped = safeObject(customers[memoryScopeKey]);
+  if (Object.keys(scoped).length > 0) {
+    return scoped;
+  }
   return safeObject(customers[customerIdentifier]);
 }
 
 export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceExecutionPlan {
   const objective = getObjectiveProfile(input.role);
   const sentimentScore = computeSentimentScore(input.userMessage);
+  const intentSignals = inferIntentSignals(input.userMessage, sentimentScore);
   const risk = inferRisk(input.userMessage, sentimentScore);
   const policyIntent = inferPolicyIntent(input.userMessage);
   const sales = input.role === "sales" ? scoreSales(input.userMessage, input.history, input.training) : null;
@@ -717,12 +989,14 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     riskLevel: risk.level,
     sales,
     support,
+    intentSignals,
   });
   const modeOverride = chooseMode({
     role: input.role,
     complexity,
     sales,
     support,
+    intentSignals,
   });
 
   const industryTone = detectIndustryTone(input.industry, input.training);
@@ -741,10 +1015,25 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
           budgetSignal: sales.breakdown.budgetClarity,
           urgencySignal: sales.breakdown.urgency,
           authoritySignal: sales.breakdown.authority,
+          buyingIntentSignal: intentSignals.buyingIntent,
         }
       : null;
 
   const extractedCandidateProfile = hr ? hr.candidateProfile : null;
+  const strategicFocus = inferStrategicFocus({
+    role: input.role,
+    intentSignals,
+    sentimentScore,
+    sales,
+    hr,
+    support,
+  });
+  const brainScopeKey = buildScopedMemoryKey({
+    companyId: input.companyId,
+    companyName: input.companyName,
+    role: input.role,
+    customerIdentifier: input.customerIdentifier,
+  });
 
   const productivityImpact = {
     timeSavedMinutes:
@@ -771,6 +1060,10 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     policyIntent,
     sentimentScore,
     industryTone,
+    intentSignals,
+    strategicFocus,
+    managerDirectiveApplied: false,
+    brainScopeKey,
     modelMode: modeOverride,
     sales,
     hr,
@@ -782,7 +1075,7 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   };
 
   const behaviorRules = safeObject(input.existingBehaviorRules);
-  const customerMemory = readCustomerMemory(behaviorRules, input.customerIdentifier);
+  const customerMemory = readCustomerMemory(behaviorRules, brainScopeKey, input.customerIdentifier);
   const priorObjections = Array.isArray(customerMemory.sales_objections)
     ? (customerMemory.sales_objections as unknown[]).map((item) => String(item))
     : [];
@@ -795,6 +1088,15 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   const priorCandidate = Array.isArray(customerMemory.candidate_history)
     ? (customerMemory.candidate_history as unknown[]).map((item) => String(item))
     : [];
+  const strategyNotes = Array.isArray(customerMemory.strategy_notes)
+    ? (customerMemory.strategy_notes as unknown[]).map((item) => String(item)).filter(Boolean)
+    : [];
+  const managerDirective = typeof customerMemory.last_manager_directive === "string"
+    ? customerMemory.last_manager_directive
+    : "";
+  if (managerDirective) {
+    analysis.managerDirectiveApplied = true;
+  }
 
   const trainingBrief = input.training
     .slice(0, 80)
@@ -805,15 +1107,20 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     input.systemPrompt ?? `You are ${objective.objectiveTitle} at ${input.companyName}.`,
     "You are an autonomous digital employee, not a generic chatbot.",
     "Operate as a goal-driven decision unit focused on measurable outcomes.",
+    "Think in strategic actions, not generic conversation turns.",
+    "Acknowledge context, deliver one decisive recommendation, and ask exactly one high-impact question.",
     `Primary Objective: ${objective.primaryObjective}`,
     `Secondary Objective: ${objective.secondaryObjective}`,
     `Industry Adaptation: ${industryTone}`,
     `Current Complexity: ${analysis.complexity}`,
     `Risk Level: ${analysis.riskLevel}`,
+    `Intent Signals: buying=${intentSignals.buyingIntent.toFixed(2)} urgency=${intentSignals.urgency.toFixed(2)} authority=${intentSignals.authority.toFixed(2)} budget=${intentSignals.budgetSignal.toFixed(2)} frustration=${intentSignals.frustration.toFixed(2)}`,
+    `Memory Scope Key: ${brainScopeKey}`,
     analysis.shouldEscalate ? "Escalation required if uncertainty or risk remains after one clarification." : "Escalate only when required by policy or risk conditions.",
     "Behavior Rules: confident, professional, strategic, efficient. No generic filler.",
     "Never invent policy, pricing, legal, or compliance facts.",
     "Always provide a concrete next action.",
+    "Keep responses compact and premium: 2-5 short paragraphs and bullets only when needed.",
   ].join("\n");
 
   const userPrompt = [
@@ -836,6 +1143,12 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     analysis.sales ? `- Lead score: ${analysis.sales.totalScore} (${analysis.sales.status.toUpperCase()})` : "- Lead score: n/a",
     analysis.hr ? `- Candidate score: ${analysis.hr.totalScore} (${analysis.hr.status.toUpperCase()})` : "- Candidate score: n/a",
     analysis.support ? `- Support category: ${analysis.support.category} (${analysis.support.priority.toUpperCase()})` : "- Support category: n/a",
+    `- Buying intent signal: ${analysis.intentSignals.buyingIntent.toFixed(2)}`,
+    `- Urgency signal: ${analysis.intentSignals.urgency.toFixed(2)}`,
+    `- Authority signal: ${analysis.intentSignals.authority.toFixed(2)}`,
+    "",
+    "STRATEGIC FOCUS",
+    ...analysis.strategicFocus.map((item) => `- ${item}`),
     "",
     "SHORT-TERM MEMORY",
     summarizeHistory(input.history),
@@ -845,18 +1158,22 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     `- Prior purchases: ${priorPurchases.join(", ") || "none"}`,
     `- Prior support history: ${priorSupport.join(", ") || "none"}`,
     `- Prior candidate history: ${priorCandidate.join(", ") || "none"}`,
+    `- Strategy notes: ${strategyNotes.join(" | ") || "none"}`,
+    managerDirective ? `- Latest manager directive: ${managerDirective}` : "- Latest manager directive: none",
     "",
     "BUSINESS KNOWLEDGE",
     trainingBrief || "- No training records available.",
     "",
     "RESPONSE CONTRACT",
-    "1) Start with the most useful decision/action.",
-    "2) Ask only essential follow-up questions.",
-    "3) End with a next-step recommendation tied to objective.",
-    "4) Keep response natural and human while retaining strategic precision.",
+    "1) Acknowledge context in one sentence.",
+    "2) Give one strategic recommendation tied to objective and KPI.",
+    "3) Provide one practical next action.",
+    "4) Ask exactly ONE relevant question and stop.",
+    "5) Never ask multiple questions in one reply.",
+    "6) Keep response natural and human while retaining strategic precision.",
     analysis.policyIntent
-      ? "5) For policy questions, structure output as: Policy summary | Clause reference | Action guidance."
-      : "5) Apply policy-safe behavior whenever legal/compliance keywords appear.",
+      ? "7) For policy questions, structure output as: Policy summary | Clause reference | Action guidance."
+      : "7) Apply policy-safe behavior whenever legal/compliance keywords appear.",
     "",
     "LIVE USER MESSAGE",
     input.userMessage,
@@ -872,14 +1189,48 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   };
 }
 
+export function refineWorkforceResponse(params: {
+  role: WorkforceRole;
+  analysis: WorkforceAnalysis;
+  userMessage: string;
+  rawText: string;
+}) {
+  const text = normalizeText(params.rawText || "");
+  if (!text) {
+    return fallbackQuestion({
+      role: params.role,
+      analysis: params.analysis,
+      userMessage: params.userMessage,
+    });
+  }
+
+  const cleaned = text
+    .replace(/\s{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return ensureOneQuestionFlow({
+    text: cleaned,
+    role: params.role,
+    analysis: params.analysis,
+    userMessage: params.userMessage,
+  });
+}
+
 export function applyWorkforceFeedback(input: FeedbackInput) {
   const existing = safeObject(input.existingBehaviorRules);
   const next = { ...existing };
   const now = new Date().toISOString();
+  const memoryScopeKey = buildScopedMemoryKey({
+    companyId: input.companyId,
+    companyName: "wellstreak",
+    role: input.role,
+    customerIdentifier: input.customerIdentifier,
+  });
 
   const memoryRoot = safeObject(next.workforce_memory);
   const customers = safeObject(memoryRoot.customers);
-  const customerState = safeObject(customers[input.customerIdentifier]);
+  const customerState = safeObject(customers[memoryScopeKey] ?? customers[input.customerIdentifier]);
   const history = Array.isArray(customerState.interaction_history)
     ? [...(customerState.interaction_history as unknown[])]
     : [];
@@ -897,6 +1248,21 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
 
   customerState.interaction_history = history.slice(-20);
   customerState.last_interaction_at = now;
+  customerState.memory_scope_key = memoryScopeKey;
+  customerState.customer_identifier = input.customerIdentifier;
+  customerState.intent_signals = input.analysis.intentSignals;
+  customerState.strategic_focus = input.analysis.strategicFocus;
+
+  const managerDirective = input.mode === "coach" ? inferManagerDirective(input.userMessage) : null;
+  if (managerDirective) {
+    const strategyNotes = Array.isArray(customerState.strategy_notes)
+      ? [...(customerState.strategy_notes as unknown[]).map((item) => String(item))]
+      : [];
+    strategyNotes.push(managerDirective);
+    customerState.strategy_notes = Array.from(new Set(strategyNotes)).slice(-24);
+    customerState.last_manager_directive = managerDirective;
+    customerState.last_manager_directive_at = now;
+  }
 
   if (input.analysis.sales) {
     const prior = Array.isArray(customerState.sales_objections)
@@ -935,6 +1301,7 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
     customerState.support_history = prior.slice(-20);
   }
 
+  customers[memoryScopeKey] = customerState;
   customers[input.customerIdentifier] = customerState;
   memoryRoot.customers = customers;
   next.workforce_memory = memoryRoot;
@@ -948,6 +1315,12 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
 
   rolePerf.interactions = Number(rolePerf.interactions ?? 0) + 1;
   rolePerf.last_updated_at = now;
+  const responseQuality =
+    100 -
+    (input.analysis.riskLevel === "high" ? 20 : input.analysis.riskLevel === "medium" ? 10 : 0) -
+    (input.analysis.shouldEscalate ? 8 : 0) +
+    (input.analysis.sentimentScore > 0 ? 6 : 0);
+  rolePerf.response_quality_sum = Number(rolePerf.response_quality_sum ?? 0) + clamp(responseQuality, 30, 100);
 
   if (input.analysis.sales) {
     rolePerf.hot = Number(rolePerf.hot ?? 0) + (input.analysis.sales.status === "hot" ? 1 : 0);
@@ -971,6 +1344,16 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
   byRole[input.role] = rolePerf;
   perf.by_role = byRole;
   perf.last_updated_at = now;
+  const avgQuality =
+    Number(rolePerf.response_quality_sum ?? 0) / Math.max(Number(rolePerf.interactions ?? 1), 1);
+  if (avgQuality < 62) {
+    next.strategy_adjustment = {
+      role: input.role,
+      at: now,
+      reason: "performance_drop",
+      directive: "Increase clarification precision and reduce multi-step cognitive load in next turn.",
+    };
+  }
   next.workforce_performance = perf;
 
   const followUpRoot = safeObject(next.follow_up_automation);
@@ -980,13 +1363,14 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
       return false;
     }
     const record = item as Record<string, unknown>;
-    return record.customerIdentifier !== input.customerIdentifier;
+    return record.customerKey !== memoryScopeKey;
   });
 
   if (input.role === "sales" && input.analysis.followUpPlan.length > 0 && input.analysis.sales?.status !== "cold") {
     const nowMs = Date.now();
     const additions = input.analysis.followUpPlan.map((step) => ({
       customerIdentifier: input.customerIdentifier,
+      customerKey: memoryScopeKey,
       dueAt: new Date(nowMs + step.afterHours * 60 * 60 * 1000).toISOString(),
       step: step.goal,
       frame: step.messageFrame,
@@ -1028,6 +1412,9 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
     complexity: input.analysis.complexity,
     shouldEscalate: input.analysis.shouldEscalate,
     modelMode: input.analysis.modelMode,
+    intentSignals: input.analysis.intentSignals,
+    strategicFocus: input.analysis.strategicFocus,
+    brainScopeKey: input.analysis.brainScopeKey,
     sales: input.analysis.sales
       ? {
           score: input.analysis.sales.totalScore,

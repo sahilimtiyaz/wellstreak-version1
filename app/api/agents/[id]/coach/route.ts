@@ -7,6 +7,7 @@ import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 import {
   applyWorkforceFeedback,
   createWorkforceExecutionPlan,
+  refineWorkforceResponse,
   type WorkforceHistoryMessage,
 } from "@/lib/workforce-os";
 
@@ -302,6 +303,7 @@ export async function POST(request: Request, context: RouteContext) {
     })) as WorkforceHistoryMessage[];
 
   const executionPlan = createWorkforceExecutionPlan({
+    companyId: scope.companyId,
     role,
     companyName: normalizedCompany.companyName,
     industry: companyIndustry,
@@ -339,7 +341,12 @@ export async function POST(request: Request, context: RouteContext) {
       shouldEscalate: executionPlan.analysis.shouldEscalate,
     },
   });
-  const responseText = aiResult.text || "I need more context to answer accurately.";
+  const responseText = refineWorkforceResponse({
+    role,
+    analysis: executionPlan.analysis,
+    userMessage: message,
+    rawText: aiResult.text || "I need more context to answer accurately.",
+  });
 
   await supabaseServer.from("conversations").insert([
     {
@@ -362,12 +369,14 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (mode === "coach") {
     const workforceBehaviorRules = applyWorkforceFeedback({
+      companyId: scope.companyId,
       role,
       customerIdentifier,
       userMessage: message,
       aiResponse: responseText,
       analysis: executionPlan.analysis,
       existingBehaviorRules: behaviorRules,
+      mode,
     });
 
     const nextMemories = [
