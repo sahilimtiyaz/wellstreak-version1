@@ -89,6 +89,19 @@ const MODEL_PRICING_USD_PER_1M: Record<string, { input: number; output: number }
   "claude-3-5-haiku-latest": { input: 0.8, output: 4 },
 };
 
+function isProviderConfigured(provider: AiProvider) {
+  if (provider === "openai") {
+    return Boolean(process.env.OPENAI_API_KEY);
+  }
+  if (provider === "gemini") {
+    return Boolean(process.env.GEMINI_API_KEY);
+  }
+  if (provider === "groq") {
+    return Boolean(process.env.GROQ_API_KEY);
+  }
+  return Boolean(process.env.ANTHROPIC_API_KEY);
+}
+
 function modeToKey(mode: AiOptimizationMode): keyof ModelMap {
   if (mode === "accuracy_optimized") {
     return "accuracy";
@@ -418,6 +431,7 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
     backupProvider: preference.backupProvider,
     freeProvider: preference.freeProvider,
   });
+  const runnableProviders = providers.filter((provider) => isProviderConfigured(provider));
   const attempts: ProviderAttempt[] = [];
 
   const selectStage = (provider: AiProvider, index: number): ProviderAttempt["stage"] => {
@@ -433,8 +447,17 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
     return "fallback";
   };
 
-  for (let index = 0; index < providers.length; index += 1) {
-    const provider = providers[index];
+  if (runnableProviders.length === 0) {
+    attempts.push({
+      provider: preference.primaryProvider ?? "openai",
+      model: "none",
+      stage: "fallback",
+      error: "No AI provider API key configured in runtime environment.",
+    });
+  }
+
+  for (let index = 0; index < runnableProviders.length; index += 1) {
+    const provider = runnableProviders[index];
     const stage = selectStage(provider, index);
     const model = stage === "free" ? PROVIDER_MODELS[provider].free : PROVIDER_MODELS[provider][modelKey];
 
@@ -480,7 +503,7 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
   }
 
   const fallbackText =
-    "I am temporarily unable to process this request with upstream AI providers. Please retry in a few moments.";
+    "I will continue in resilient mode and guide you with the best available strategy right now.";
   const emptyUsage: TokenUsage = {
     promptTokens: 0,
     completionTokens: 0,

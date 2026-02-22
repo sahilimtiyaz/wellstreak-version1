@@ -1,6 +1,7 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
+import { getRoleFoundationTraining } from "@/lib/employee-foundation";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -294,6 +295,7 @@ export async function POST(request: Request, context: RouteContext) {
   });
 
   const role = toRole(agent.role_key);
+  const roleFoundation = getRoleFoundationTraining(role);
   const history = (historyResult.data ?? [])
     .slice()
     .reverse()
@@ -314,7 +316,7 @@ export async function POST(request: Request, context: RouteContext) {
     systemPrompt:
       agent.system_prompt ||
       `You are ${agent.role_label || "AI Employee"} for ${normalizedCompany.companyName}.`,
-    training: knowledgeBlocks,
+    training: [...roleFoundation, ...knowledgeBlocks],
     history,
     existingBehaviorRules: behaviorRules,
     mode,
@@ -345,7 +347,7 @@ export async function POST(request: Request, context: RouteContext) {
     role,
     analysis: executionPlan.analysis,
     userMessage: message,
-    rawText: aiResult.text || "I need more context to answer accurately.",
+    rawText: aiResult.provider === "none" ? "" : aiResult.text || "I need more context to answer accurately.",
     history,
   });
 

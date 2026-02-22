@@ -693,7 +693,9 @@ function inferRisk(message: string, sentimentScore: number) {
 }
 
 function parseDealValue(message: string, fallback = 50000) {
-  const moneyMatches = Array.from(message.matchAll(/(?:₹|rs|inr|\$|usd)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?)/gi));
+  const moneyMatches = Array.from(
+    message.matchAll(/(?:\u20B9|rs|inr|\$|usd|rupee|dollar)\s*([0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?)/gi),
+  );
   if (moneyMatches.length > 0) {
     const numeric = moneyMatches
       .map((match) => Number.parseFloat((match[1] ?? "0").replace(/,/g, "")))
@@ -717,7 +719,7 @@ function parseDealValue(message: string, fallback = 50000) {
 function scoreSales(message: string, history: WorkforceHistoryMessage[], training: WorkforceTrainingBlock[]) {
   const normalized = message.toLowerCase();
   const budgetClarity =
-    messageContainsAny(normalized, ["budget", "price", "cost", "₹", "inr", "$", "usd", "month", "year"]) ? 90 : 45;
+    messageContainsAny(normalized, ["budget", "price", "cost", "rs", "inr", "$", "usd", "month", "year"]) ? 90 : 45;
   const urgency =
     messageContainsAny(normalized, ["today", "asap", "urgent", "immediately", "this week", "now"]) ? 88 : 52;
   const authority =
@@ -1607,3 +1609,5 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
 
   return next;
 }
+
+

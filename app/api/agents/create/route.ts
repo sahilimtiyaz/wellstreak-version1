@@ -1,5 +1,11 @@
 import { fail, ok, readCompanyScopedHeaders } from "@/lib/api";
 import { HIRE_ROLE_OPTIONS, defaultPromptTemplate, normalizeRoleKey, supportedChannelList } from "@/lib/agents";
+import {
+  getRoleFoundationBehaviorRules,
+  getRoleFoundationCompanyKnowledge,
+  getRoleFoundationInstruction,
+  getRoleFoundationTraining,
+} from "@/lib/employee-foundation";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import { enforceTrialAgentLimits } from "@/lib/trial-limits";
@@ -74,6 +80,9 @@ export async function POST(request: Request) {
     response_framework: ["answer", "reason", "next_step"],
     escalation_policy: "escalate_sensitive_or_uncertain_cases",
     manager_memories: [],
+    ...(roleKey === "sales" || roleKey === "support" || roleKey === "hr"
+      ? getRoleFoundationBehaviorRules(roleKey)
+      : {}),
   };
 
   const { data: agent, error: agentError } = await supabaseServer
@@ -114,7 +123,10 @@ export async function POST(request: Request) {
 
   // Keep compatibility with existing message engine for core roles.
   if (roleKey === "sales" || roleKey === "support" || roleKey === "hr") {
-    await supabaseServer.from("employees").insert({
+    const foundationTraining = getRoleFoundationTraining(roleKey);
+    const employeeInsert = await supabaseServer
+      .from("employees")
+      .insert({
       company_id: scope.companyId,
       role: roleKey,
       tone,
@@ -122,17 +134,35 @@ export async function POST(request: Request) {
       allowed_actions: [],
       escalation_rules: [],
       platform_behavior_rules: channels,
-    });
+      })
+      .select("id")
+      .single();
+
+    if (employeeInsert.data?.id && foundationTraining.length > 0) {
+      await supabaseServer.from("employee_training").insert(
+        foundationTraining.map((item) => ({
+          employee_id: employeeInsert.data?.id as string,
+          knowledge_type: item.knowledge_type,
+          content: item.content,
+        })),
+      );
+    }
   }
 
   await supabaseServer.from("agent_training_profiles").upsert(
     {
       company_id: scope.companyId,
       agent_id: agent.id,
-      company_knowledge: {},
+      company_knowledge:
+        roleKey === "sales" || roleKey === "support" || roleKey === "hr"
+          ? getRoleFoundationCompanyKnowledge(roleKey)
+          : {},
       faqs: [],
       uploaded_knowledge: [],
-      instruction: "",
+      instruction:
+        roleKey === "sales" || roleKey === "support" || roleKey === "hr"
+          ? getRoleFoundationInstruction(roleKey)
+          : "",
       system_prompt: systemPrompt,
       behavior_rules: defaultBehaviorRules,
     },

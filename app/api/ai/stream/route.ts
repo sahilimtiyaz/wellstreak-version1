@@ -1,6 +1,7 @@
 import { fail, resolveCompanyScope } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
+import { getRoleFoundationTraining } from "@/lib/employee-foundation";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -429,6 +430,7 @@ async function resolveRoleContext(params: {
     });
 
     const resolvedRole = mapAgentRoleToEmployeeRole(agent.role_key, preferredRole);
+    const roleFoundation = getRoleFoundationTraining(resolvedRole);
 
     return {
       agentId: agent.id as string,
@@ -438,7 +440,7 @@ async function resolveRoleContext(params: {
       industry: companyIndustry,
       tone: agent.tone || "professional",
       systemPrompt: agent.system_prompt || "You are a structured Well Streak AI employee.",
-      training: trainingBlocks,
+      training: [...roleFoundation, ...trainingBlocks],
       existingBehaviorRules: behaviorRules,
       behaviorRuleTrainingId: null,
     };
@@ -454,6 +456,7 @@ async function resolveRoleContext(params: {
     .maybeSingle();
 
   if (!employeeResult.data) {
+    const roleFoundation = getRoleFoundationTraining(preferredRole);
     return {
       agentId: null,
       role: preferredRole,
@@ -462,7 +465,7 @@ async function resolveRoleContext(params: {
       industry: companyIndustry,
       tone: "professional",
       systemPrompt: "You are a structured Well Streak AI employee.",
-      training: [],
+      training: roleFoundation,
       existingBehaviorRules: {},
       behaviorRuleTrainingId: null,
     };
@@ -487,6 +490,7 @@ async function resolveRoleContext(params: {
       knowledge_type: row.knowledge_type,
       content: row.content,
     }));
+  const roleFoundation = getRoleFoundationTraining(preferredRole);
 
   return {
     agentId: employeeResult.data.id as string,
@@ -496,7 +500,7 @@ async function resolveRoleContext(params: {
     industry: companyIndustry,
     tone: employeeResult.data.tone || "professional",
     systemPrompt: "You are a structured Well Streak AI employee.",
-    training: trainingBlocks,
+    training: [...roleFoundation, ...trainingBlocks],
     existingBehaviorRules,
     behaviorRuleTrainingId: behaviorRuleRow?.id ?? null,
   };
@@ -581,7 +585,7 @@ export async function POST(request: Request) {
     role: roleContext.role,
     analysis: executionPlan.analysis,
     userMessage: body.message,
-    rawText: aiResult.text || "I need more context to respond accurately.",
+    rawText: aiResult.provider === "none" ? "" : aiResult.text || "I need more context to respond accurately.",
     history,
   });
 

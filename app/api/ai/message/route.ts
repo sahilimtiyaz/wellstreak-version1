@@ -1,6 +1,7 @@
 import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
+import { getRoleFoundationTraining } from "@/lib/employee-foundation";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -178,12 +179,18 @@ export async function POST(request: Request) {
     behaviorRulesRow && typeof behaviorRulesRow.content === "string"
       ? parseBehaviorRulesJson(behaviorRulesRow.content)
       : {};
-  const trainingBlocks = trainingRows
+  const roleFoundationTraining = getRoleFoundationTraining(body.employeeRole);
+  const existingKnowledgeTypes = new Set(trainingRows.map((row) => row.knowledge_type));
+  const missingFoundation = roleFoundationTraining.filter(
+    (item) => !existingKnowledgeTypes.has(item.knowledge_type),
+  );
+  const databaseTraining = trainingRows
     .filter((row) => row.knowledge_type !== "workforce_behavior_rules_json")
     .map((row) => ({
       knowledge_type: row.knowledge_type,
       content: row.content,
     })) as WorkforceTrainingBlock[];
+  const trainingBlocks = [...roleFoundationTraining, ...databaseTraining];
 
   const history = await fetchConversationHistory({
     companyId: scope.companyId,
@@ -227,7 +234,7 @@ export async function POST(request: Request) {
       role: body.employeeRole,
       analysis: executionPlan.analysis,
       userMessage: body.message,
-      rawText: aiResult.text,
+      rawText: aiResult.provider === "none" ? "" : aiResult.text,
       history,
     });
 
@@ -262,6 +269,17 @@ export async function POST(request: Request) {
     });
 
     const persistenceTasks: Array<unknown> = [];
+    if (missingFoundation.length > 0) {
+      persistenceTasks.push(
+        supabaseServer.from("employee_training").insert(
+          missingFoundation.map((item) => ({
+            employee_id: employee.id,
+            knowledge_type: item.knowledge_type,
+            content: item.content,
+          })),
+        ),
+      );
+    }
     if (behaviorRulesRow?.id) {
       persistenceTasks.push(
         supabaseServer
