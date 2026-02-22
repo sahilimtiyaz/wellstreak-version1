@@ -582,6 +582,7 @@ export async function POST(request: Request) {
     analysis: executionPlan.analysis,
     userMessage: body.message,
     rawText: aiResult.text || "I need more context to respond accurately.",
+    history,
   });
 
   await supabaseServer.from("conversations").insert([

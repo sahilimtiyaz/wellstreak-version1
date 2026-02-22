@@ -346,6 +346,7 @@ export async function POST(request: Request, context: RouteContext) {
     analysis: executionPlan.analysis,
     userMessage: message,
     rawText: aiResult.text || "I need more context to answer accurately.",
+    history,
   });
 
   await supabaseServer.from("conversations").insert([
