@@ -45,36 +45,36 @@ export type RouteOutput = {
 };
 
 type ModelMap = {
-  accuracy: string;
-  speed: string;
-  cost: string;
-  free: string;
+  accuracy: string[];
+  speed: string[];
+  cost: string[];
+  free: string[];
 };
 
 const PROVIDER_MODELS: Record<AiProvider, ModelMap> = {
   openai: {
-    accuracy: "gpt-4o",
-    speed: "gpt-4o-mini",
-    cost: "gpt-4o-mini",
-    free: "gpt-4o-mini",
+    accuracy: ["gpt-4o", "gpt-4.1", "gpt-4o-mini"],
+    speed: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano"],
+    cost: ["gpt-4.1-nano", "gpt-4o-mini"],
+    free: ["gpt-4.1-nano", "gpt-4o-mini"],
   },
   gemini: {
-    accuracy: "gemini-1.5-pro",
-    speed: "gemini-1.5-flash",
-    cost: "gemini-1.5-flash",
-    free: "gemini-1.5-flash",
+    accuracy: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-1.5-pro"],
+    speed: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-1.5-flash"],
+    cost: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-1.5-flash"],
+    free: ["gemini-2.5-flash-lite", "gemini-1.5-flash"],
   },
   groq: {
-    accuracy: "llama-3.1-70b-versatile",
-    speed: "llama-3.1-8b-instant",
-    cost: "llama-3.1-8b-instant",
-    free: "llama-3.1-8b-instant",
+    accuracy: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"],
+    speed: ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
+    cost: ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
+    free: ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
   },
   anthropic: {
-    accuracy: "claude-3-5-sonnet-latest",
-    speed: "claude-3-5-haiku-latest",
-    cost: "claude-3-5-haiku-latest",
-    free: "claude-3-5-haiku-latest",
+    accuracy: ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-sonnet-latest"],
+    speed: ["claude-3-5-haiku-latest", "claude-3-haiku-20240307"],
+    cost: ["claude-3-5-haiku-latest", "claude-3-haiku-20240307"],
+    free: ["claude-3-5-haiku-latest", "claude-3-haiku-20240307"],
   },
 };
 
@@ -89,7 +89,124 @@ const MODEL_PRICING_USD_PER_1M: Record<string, { input: number; output: number }
   "claude-3-5-haiku-latest": { input: 0.8, output: 4 },
 };
 
+const DEFAULT_PROVIDER_TIMEOUT_MS = 20_000;
+const DEFAULT_PROVIDER_COOLDOWN_MS = 60_000;
+const providerCooldownUntil = new Map<AiProvider, number>();
+
+function parseModelList(value: string | undefined, fallback: string[]) {
+  if (!value) {
+    return fallback;
+  }
+  const parsed = value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return parsed.length > 0 ? Array.from(new Set(parsed)) : fallback;
+}
+
+function resolveProviderModels(): Record<AiProvider, ModelMap> {
+  return {
+    openai: {
+      accuracy: parseModelList(process.env.AI_MODELS_OPENAI_ACCURACY, PROVIDER_MODELS.openai.accuracy),
+      speed: parseModelList(process.env.AI_MODELS_OPENAI_SPEED, PROVIDER_MODELS.openai.speed),
+      cost: parseModelList(process.env.AI_MODELS_OPENAI_COST, PROVIDER_MODELS.openai.cost),
+      free: parseModelList(process.env.AI_MODELS_OPENAI_FREE, PROVIDER_MODELS.openai.free),
+    },
+    gemini: {
+      accuracy: parseModelList(process.env.AI_MODELS_GEMINI_ACCURACY, PROVIDER_MODELS.gemini.accuracy),
+      speed: parseModelList(process.env.AI_MODELS_GEMINI_SPEED, PROVIDER_MODELS.gemini.speed),
+      cost: parseModelList(process.env.AI_MODELS_GEMINI_COST, PROVIDER_MODELS.gemini.cost),
+      free: parseModelList(process.env.AI_MODELS_GEMINI_FREE, PROVIDER_MODELS.gemini.free),
+    },
+    groq: {
+      accuracy: parseModelList(process.env.AI_MODELS_GROQ_ACCURACY, PROVIDER_MODELS.groq.accuracy),
+      speed: parseModelList(process.env.AI_MODELS_GROQ_SPEED, PROVIDER_MODELS.groq.speed),
+      cost: parseModelList(process.env.AI_MODELS_GROQ_COST, PROVIDER_MODELS.groq.cost),
+      free: parseModelList(process.env.AI_MODELS_GROQ_FREE, PROVIDER_MODELS.groq.free),
+    },
+    anthropic: {
+      accuracy: parseModelList(process.env.AI_MODELS_ANTHROPIC_ACCURACY, PROVIDER_MODELS.anthropic.accuracy),
+      speed: parseModelList(process.env.AI_MODELS_ANTHROPIC_SPEED, PROVIDER_MODELS.anthropic.speed),
+      cost: parseModelList(process.env.AI_MODELS_ANTHROPIC_COST, PROVIDER_MODELS.anthropic.cost),
+      free: parseModelList(process.env.AI_MODELS_ANTHROPIC_FREE, PROVIDER_MODELS.anthropic.free),
+    },
+  };
+}
+
+function resolveProviderTimeoutMs() {
+  const parsed = Number.parseInt(process.env.AI_PROVIDER_TIMEOUT_MS ?? "", 10);
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_PROVIDER_TIMEOUT_MS;
+  }
+  return Math.min(Math.max(parsed, 3_000), 120_000);
+}
+
+function resolveProviderCooldownMs() {
+  const parsed = Number.parseInt(process.env.AI_PROVIDER_COOLDOWN_MS ?? "", 10);
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_PROVIDER_COOLDOWN_MS;
+  }
+  return Math.min(Math.max(parsed, 5_000), 10 * 60_000);
+}
+
+function isProviderOnCooldown(provider: AiProvider) {
+  const until = providerCooldownUntil.get(provider) ?? 0;
+  return until > Date.now();
+}
+
+function shouldCooldownProvider(error: unknown) {
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    message.includes("429") ||
+    message.includes("rate limit") ||
+    message.includes("insufficient_quota") ||
+    message.includes("quota") ||
+    message.includes("billing") ||
+    message.includes("credit") ||
+    message.includes("exceeded your current quota")
+  );
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function shouldAbortProviderOnError(error: unknown) {
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    message.includes("401") ||
+    message.includes("403") ||
+    message.includes("invalid api key") ||
+    message.includes("invalid_api_key") ||
+    message.includes("unauthorized") ||
+    message.includes("permission denied") ||
+    message.includes("not configured")
+  );
+}
+
 function isProviderConfigured(provider: AiProvider) {
+  const enabledFlag =
+    provider === "openai"
+      ? process.env.AI_PROVIDER_OPENAI_ENABLED
+      : provider === "gemini"
+        ? process.env.AI_PROVIDER_GEMINI_ENABLED
+        : provider === "groq"
+          ? process.env.AI_PROVIDER_GROQ_ENABLED
+          : process.env.AI_PROVIDER_ANTHROPIC_ENABLED;
+
+  if (typeof enabledFlag === "string" && enabledFlag.toLowerCase() === "false") {
+    return false;
+  }
+
   if (provider === "openai") {
     return Boolean(process.env.OPENAI_API_KEY);
   }
@@ -163,19 +280,21 @@ function buildProviderOrder(mode: AiOptimizationMode, pinned?: {
   return Array.from(new Set(ordered));
 }
 
-async function callOpenAI(input: RouteInput, model: string): Promise<ProviderResult> {
+async function callOpenAI(input: RouteInput, model: string, timeoutMs: number): Promise<ProviderResult> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error("OPENAI_API_KEY not configured.");
   }
 
   const started = Date.now();
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
+  const response = await fetchWithTimeout(
+    "https://api.openai.com/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
     body: JSON.stringify({
       model,
       temperature: 0.2,
@@ -184,7 +303,9 @@ async function callOpenAI(input: RouteInput, model: string): Promise<ProviderRes
         { role: "user", content: input.userPrompt },
       ],
     }),
-  });
+    },
+    timeoutMs,
+  );
 
   if (!response.ok) {
     const details = await response.text();
@@ -216,7 +337,7 @@ async function callOpenAI(input: RouteInput, model: string): Promise<ProviderRes
   };
 }
 
-async function callGemini(input: RouteInput, model: string): Promise<ProviderResult> {
+async function callGemini(input: RouteInput, model: string, timeoutMs: number): Promise<ProviderResult> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY not configured.");
@@ -225,10 +346,12 @@ async function callGemini(input: RouteInput, model: string): Promise<ProviderRes
   const started = Date.now();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const response = await fetchWithTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
       contents: [
         {
           role: "user",
@@ -236,8 +359,10 @@ async function callGemini(input: RouteInput, model: string): Promise<ProviderRes
         },
       ],
       generationConfig: { temperature: 0.2 },
-    }),
-  });
+      }),
+    },
+    timeoutMs,
+  );
 
   if (!response.ok) {
     const details = await response.text();
@@ -273,19 +398,21 @@ async function callGemini(input: RouteInput, model: string): Promise<ProviderRes
   };
 }
 
-async function callGroq(input: RouteInput, model: string): Promise<ProviderResult> {
+async function callGroq(input: RouteInput, model: string, timeoutMs: number): Promise<ProviderResult> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     throw new Error("GROQ_API_KEY not configured.");
   }
 
   const started = Date.now();
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
+  const response = await fetchWithTimeout(
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
     body: JSON.stringify({
       model,
       temperature: 0.2,
@@ -294,7 +421,9 @@ async function callGroq(input: RouteInput, model: string): Promise<ProviderResul
         { role: "user", content: input.userPrompt },
       ],
     }),
-  });
+    },
+    timeoutMs,
+  );
 
   if (!response.ok) {
     const details = await response.text();
@@ -326,17 +455,19 @@ async function callGroq(input: RouteInput, model: string): Promise<ProviderResul
   };
 }
 
-async function callAnthropic(input: RouteInput, model: string): Promise<ProviderResult> {
+async function callAnthropic(input: RouteInput, model: string, timeoutMs: number): Promise<ProviderResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error("ANTHROPIC_API_KEY not configured.");
   }
 
   const started = Date.now();
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
+  const response = await fetchWithTimeout(
+    "https://api.anthropic.com/v1/messages",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
       "x-api-key": apiKey,
       "anthropic-version": "2023-06-01",
     },
@@ -347,7 +478,9 @@ async function callAnthropic(input: RouteInput, model: string): Promise<Provider
       system: input.systemPrompt,
       messages: [{ role: "user", content: input.userPrompt }],
     }),
-  });
+    },
+    timeoutMs,
+  );
 
   if (!response.ok) {
     const details = await response.text();
@@ -381,17 +514,17 @@ async function callAnthropic(input: RouteInput, model: string): Promise<Provider
   };
 }
 
-async function callProvider(provider: AiProvider, input: RouteInput, model: string) {
+async function callProvider(provider: AiProvider, input: RouteInput, model: string, timeoutMs: number) {
   if (provider === "openai") {
-    return callOpenAI(input, model);
+    return callOpenAI(input, model, timeoutMs);
   }
   if (provider === "gemini") {
-    return callGemini(input, model);
+    return callGemini(input, model, timeoutMs);
   }
   if (provider === "groq") {
-    return callGroq(input, model);
+    return callGroq(input, model, timeoutMs);
   }
-  return callAnthropic(input, model);
+  return callAnthropic(input, model, timeoutMs);
 }
 
 async function persistUsageLog(input: RouteInput, payload: {
@@ -426,12 +559,17 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
   const preference = await getCompanyModelPreference(input.companyId);
   const mode = input.modeOverride ?? preference.mode;
   const modelKey = modeToKey(mode);
+  const timeoutMs = resolveProviderTimeoutMs();
+  const cooldownMs = resolveProviderCooldownMs();
+  const providerModels = resolveProviderModels();
   const providers = buildProviderOrder(mode, {
     primaryProvider: preference.primaryProvider,
     backupProvider: preference.backupProvider,
     freeProvider: preference.freeProvider,
   });
-  const runnableProviders = providers.filter((provider) => isProviderConfigured(provider));
+  const runnableProviders = providers.filter(
+    (provider) => isProviderConfigured(provider) && !isProviderOnCooldown(provider),
+  );
   const attempts: ProviderAttempt[] = [];
 
   const selectStage = (provider: AiProvider, index: number): ProviderAttempt["stage"] => {
@@ -448,57 +586,85 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
   };
 
   if (runnableProviders.length === 0) {
+    const cooldownProviders = providers.filter((provider) => isProviderOnCooldown(provider));
+    const cooldownHint =
+      cooldownProviders.length > 0
+        ? ` Providers in cooldown: ${cooldownProviders.join(", ")}.`
+        : "";
     attempts.push({
       provider: preference.primaryProvider ?? "openai",
       model: "none",
       stage: "fallback",
-      error: "No AI provider API key configured in runtime environment.",
+      error: `No runnable AI provider available.${cooldownHint}`,
     });
   }
 
   for (let index = 0; index < runnableProviders.length; index += 1) {
     const provider = runnableProviders[index];
     const stage = selectStage(provider, index);
-    const model = stage === "free" ? PROVIDER_MODELS[provider].free : PROVIDER_MODELS[provider][modelKey];
+    const candidates = Array.from(
+      new Set((stage === "free" ? providerModels[provider].free : providerModels[provider][modelKey]).filter(Boolean)),
+    );
 
-    try {
-      const result = await callProvider(provider, input, model);
-      const estimatedCostUsd = estimateCostUsd(result.model, result.usage);
+    if (candidates.length === 0) {
       attempts.push({
         provider,
-        model,
+        model: "none",
         stage,
-        latencyMs: result.latencyMs,
+        error: `No candidate models configured for ${provider} (${stage === "free" ? "free" : modelKey}).`,
       });
+      continue;
+    }
 
-      await persistUsageLog(input, {
-        mode,
-        provider: result.provider,
-        model: result.model,
-        status: "success",
-        usage: result.usage,
-        estimatedCostUsd,
-        latencyMs: result.latencyMs,
-        attempts,
-      });
+    for (let modelIndex = 0; modelIndex < candidates.length; modelIndex += 1) {
+      const model = candidates[modelIndex];
+      try {
+        const result = await callProvider(provider, input, model, timeoutMs);
+        const estimatedCostUsd = estimateCostUsd(result.model, result.usage);
+        attempts.push({
+          provider,
+          model,
+          stage,
+          latencyMs: result.latencyMs,
+        });
 
-      return {
-        text: result.text,
-        provider: result.provider,
-        model: result.model,
-        mode,
-        attempts,
-        usage: result.usage,
-        estimatedCostUsd,
-        fallbackUsed: attempts.length > 1,
-      };
-    } catch (error) {
-      attempts.push({
-        provider,
-        model,
-        stage,
-        error: error instanceof Error ? error.message : String(error),
-      });
+        await persistUsageLog(input, {
+          mode,
+          provider: result.provider,
+          model: result.model,
+          status: "success",
+          usage: result.usage,
+          estimatedCostUsd,
+          latencyMs: result.latencyMs,
+          attempts,
+        });
+
+        return {
+          text: result.text,
+          provider: result.provider,
+          model: result.model,
+          mode,
+          attempts,
+          usage: result.usage,
+          estimatedCostUsd,
+          fallbackUsed: attempts.length > 1,
+        };
+      } catch (error) {
+        attempts.push({
+          provider,
+          model,
+          stage,
+          error: error instanceof Error ? error.message : String(error),
+        });
+
+        if (shouldCooldownProvider(error)) {
+          providerCooldownUntil.set(provider, Date.now() + cooldownMs);
+        }
+
+        if (shouldAbortProviderOnError(error)) {
+          break;
+        }
+      }
     }
   }
 

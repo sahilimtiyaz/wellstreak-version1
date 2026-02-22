@@ -557,36 +557,271 @@ function isNearDuplicate(textA: string, textB: string) {
   return similarity >= 0.78;
 }
 
+function extractLastQuestion(text: string) {
+  const questions = sentenceList(text).filter((item) => item.includes("?"));
+  return questions.length > 0 ? questions[questions.length - 1].toLowerCase() : "";
+}
+
+function containsAnyTerm(text: string, terms: string[]) {
+  const normalized = text.toLowerCase();
+  return terms.some((term) => normalized.includes(term));
+}
+
+function chooseQuestionAvoidingRepeat(params: {
+  primary: string;
+  alternatives: string[];
+  lastAiMessage?: string;
+}) {
+  const lastQuestion = extractLastQuestion(params.lastAiMessage ?? "");
+  const options = [params.primary, ...params.alternatives].filter(Boolean);
+  const unique = Array.from(new Set(options));
+  const next = unique.find((candidate) => {
+    const normalized = candidate.toLowerCase();
+    return !lastQuestion || !normalized.includes(lastQuestion) && !lastQuestion.includes(normalized);
+  });
+  return next ?? unique[0] ?? params.primary;
+}
+
+function buildSalesFallbackQuestion(params: {
+  language: "en" | "hi";
+  userMessage: string;
+  history?: WorkforceHistoryMessage[];
+  analysis: WorkforceAnalysis;
+  lastAiMessage?: string;
+}) {
+  const corpus = [params.userMessage, ...(params.history ?? []).map((item) => item.message)].join(" ").toLowerCase();
+  const affirmative = /^(yes|yeah|yep|haan|han|ji|sure|correct|right|ok)\b/i.test(params.userMessage.trim());
+  const priorAskedDecision = containsAnyTerm(params.lastAiMessage ?? "", ["decision-maker", "decision maker"]);
+  const decisionKnown =
+    containsAnyTerm(corpus, ["decision maker", "decision-maker", "founder", "owner", "final call"]) ||
+    (priorAskedDecision && affirmative);
+  const budgetKnown =
+    parseDealValue(corpus, 0) > 0 || containsAnyTerm(corpus, ["budget", "price range", "inr", "usd", "rs"]);
+  const timelineKnown = containsAnyTerm(corpus, ["today", "this week", "this month", "timeline", "deadline", "asap"]);
+
+  if (!decisionKnown) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Is rollout ka final decision aap lete ho?"
+          : "Are you the final decision-maker for this rollout?",
+      alternatives: [
+        params.language === "hi"
+          ? "Kya aap approval side handle karte ho?"
+          : "Will you be approving this purchase decision?",
+      ],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  if (!budgetKnown) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Monthly ya yearly budget range kya rakhna chahoge?"
+          : "What budget range should I optimize this plan for?",
+      alternatives: [
+        params.language === "hi"
+          ? "Approx investment band bata do, main best fit suggest karu."
+          : "Share an approximate budget band so I can recommend the right setup.",
+      ],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  if (!timelineKnown) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Implementation kis timeline mein start karna hai?"
+          : "What rollout timeline are you targeting?",
+      alternatives: [
+        params.language === "hi"
+          ? "Aapko result kitne time mein chahiye?"
+          : "By when do you want this live in your workflow?",
+      ],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  return chooseQuestionAvoidingRepeat({
+    primary:
+      params.language === "hi"
+        ? "15-minute planning call ke liye aaj kaunsa slot best rahega?"
+        : "Which time works for a 15-minute planning call today?",
+    alternatives: [
+      params.language === "hi"
+        ? "Kya main ek quick execution plan bheju?"
+        : "Would you like a quick execution plan based on this?",
+    ],
+    lastAiMessage: params.lastAiMessage,
+  });
+}
+
+function buildHrFallbackQuestion(params: {
+  language: "en" | "hi";
+  userMessage: string;
+  history?: WorkforceHistoryMessage[];
+  lastAiMessage?: string;
+}) {
+  const corpus = [params.userMessage, ...(params.history ?? []).map((item) => item.message)].join(" ").toLowerCase();
+  const experienceKnown = /\b(\d+)\s*(year|years|yr|yrs)\b/i.test(corpus);
+  const skillKnown = containsAnyTerm(corpus, [
+    "react",
+    "node",
+    "python",
+    "testing",
+    "automation",
+    "sales",
+    "support",
+    "hr",
+    "skill",
+    "experience",
+  ]);
+  const locationKnown = containsAnyTerm(corpus, ["remote", "hybrid", "onsite", "location", "relocate"]);
+  const availabilityKnown = containsAnyTerm(corpus, ["immediate", "notice", "joining", "days", "weeks", "month"]);
+
+  if (!experienceKnown) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Total relevant experience kitna hai (years mein)?"
+          : "How many years of relevant experience do you have for this role?",
+      alternatives: [
+        params.language === "hi"
+          ? "Recent role aur tenure share karoge?"
+          : "Can you share your latest role and tenure?",
+      ],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  if (!skillKnown) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Top 3 must-have skills kaun se hain jo aap cover karte ho?"
+          : "Which top 3 must-have skills should we count as your strongest fit?",
+      alternatives: [
+        params.language === "hi"
+          ? "Role ke liye aapke strongest skills ka quick list bhejo."
+          : "Send a quick list of your strongest skills for this role.",
+      ],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  if (!locationKnown) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Aap remote, hybrid, ya onsite kis mode mein available ho?"
+          : "Are you available for remote, hybrid, or onsite work?",
+      alternatives: [],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  if (!availabilityKnown) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Notice period kitna hai, aur joining kab kar sakte ho?"
+          : "What is your notice period and earliest joining availability?",
+      alternatives: [],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  return chooseQuestionAvoidingRepeat({
+    primary:
+      params.language === "hi"
+        ? "Kya main aapko shortlist flow mein move kar du?"
+        : "Should I move your profile to the shortlist step?",
+    alternatives: [],
+    lastAiMessage: params.lastAiMessage,
+  });
+}
+
+function buildSupportFallbackQuestion(params: {
+  language: "en" | "hi";
+  analysis: WorkforceAnalysis;
+  userMessage: string;
+  history?: WorkforceHistoryMessage[];
+  lastAiMessage?: string;
+}) {
+  const corpus = [params.userMessage, ...(params.history ?? []).map((item) => item.message)].join(" ").toLowerCase();
+  const hasOrderOrInvoice = containsAnyTerm(corpus, ["order", "invoice", "transaction", "payment id", "ticket"]);
+  const hasErrorText = containsAnyTerm(corpus, ["error", "failed", "code", "not working", "unable"]);
+
+  if (params.analysis.support?.category === "technical" && !hasErrorText) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Exact error text ya screenshot detail share karoge?"
+          : "Can you share the exact error text so I can fix this precisely?",
+      alternatives: [],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  if (
+    (params.analysis.support?.category === "billing" || params.analysis.support?.category === "refund") &&
+    !hasOrderOrInvoice
+  ) {
+    return chooseQuestionAvoidingRepeat({
+      primary:
+        params.language === "hi"
+          ? "Order/invoice ya transaction reference share kar do."
+          : "Please share the order or invoice reference so I can verify billing quickly.",
+      alternatives: [],
+      lastAiMessage: params.lastAiMessage,
+    });
+  }
+  return chooseQuestionAvoidingRepeat({
+    primary:
+      params.language === "hi"
+        ? "Main pehle kis part ko resolve karu: root issue ya immediate workaround?"
+        : "Should I resolve the root issue first, or give an immediate workaround first?",
+    alternatives: [],
+    lastAiMessage: params.lastAiMessage,
+  });
+}
+
 function localizedQuestion(params: {
   role: WorkforceRole;
   language: "en" | "hi";
   analysis: WorkforceAnalysis;
   userMessage: string;
+  history?: WorkforceHistoryMessage[];
+  lastAiMessage?: string;
 }) {
-  if (params.language === "en") {
-    return fallbackQuestion({
-      role: params.role,
-      analysis: params.analysis,
+  if (params.role === "sales") {
+    return buildSalesFallbackQuestion({
+      language: params.language,
       userMessage: params.userMessage,
+      history: params.history,
+      analysis: params.analysis,
+      lastAiMessage: params.lastAiMessage,
     });
   }
-
-  if (params.role === "sales") {
-    return "Aapka target result kis timeline mein chahiye?";
-  }
   if (params.role === "hr") {
-    return "Aapka recent experience kis role ya field mein hai?";
+    return buildHrFallbackQuestion({
+      language: params.language,
+      userMessage: params.userMessage,
+      history: params.history,
+      lastAiMessage: params.lastAiMessage,
+    });
   }
   if (params.role === "support") {
-    if (params.analysis.support?.category === "technical") {
-      return "Exact error message kya aa raha hai?";
-    }
-    if (params.analysis.support?.category === "billing") {
-      return "Issue invoice ka hai ya payment deduction ka?";
-    }
-    return "Sabse pehle kaunsa issue resolve karna hai?";
+    return buildSupportFallbackQuestion({
+      language: params.language,
+      analysis: params.analysis,
+      userMessage: params.userMessage,
+      history: params.history,
+      lastAiMessage: params.lastAiMessage,
+    });
   }
-  return "Aapka sabse important goal kya hai abhi?";
+  if (params.language === "hi") {
+    return "Aapka current primary goal kya hai?";
+  }
+  return fallbackQuestion({
+    role: params.role,
+    analysis: params.analysis,
+    userMessage: params.userMessage,
+  });
 }
 
 function buildHumanFallbackResponse(params: {
@@ -594,25 +829,27 @@ function buildHumanFallbackResponse(params: {
   language: "en" | "hi";
   analysis: WorkforceAnalysis;
   userMessage: string;
+  history?: WorkforceHistoryMessage[];
+  lastAiMessage?: string;
 }) {
   const question = localizedQuestion(params);
   if (params.language === "hi") {
     if (params.role === "hr") {
-      return `Samjha. Aap job opportunity explore kar rahe ho. Main aapki profile ko fast aur fair tareeke se role-fit karne mein help karunga.\n\n${question}`;
+      return `Samjha. Main hiring ko fast aur fair rakhte hue aapko step-by-step guide karunga.\n\n${question}`;
     }
     if (params.role === "sales") {
-      return `Samjha. Main aapke liye practical ROI-focused recommendation banaunga, bina pressure ke clear next step ke saath.\n\n${question}`;
+      return `Samjha. Main practical aur conversion-focused next step dunga, bina unnecessary pressure ke.\n\n${question}`;
     }
-    return `Samjha. Main issue ko calm aur step-by-step resolve karunga, taaki time waste na ho aur result clear mile.\n\n${question}`;
+    return `Samjha. Main issue ko calmly aur quickly resolve karne mein guide karunga.\n\n${question}`;
   }
 
   if (params.role === "hr") {
-    return `Got it. You are exploring a role, and I will help you with a fast and fair fit assessment.\n\n${question}`;
+    return `Got it. I will keep this hiring conversation structured, fair, and fast.\n\n${question}`;
   }
   if (params.role === "sales") {
-    return `Understood. I will guide this with practical ROI-focused steps and a clear next action.\n\n${question}`;
+    return `Understood. I will keep this practical and conversion-focused with a clear next step.\n\n${question}`;
   }
-  return `Understood. I will resolve this in a calm, structured way and keep the next action clear.\n\n${question}`;
+  return `Understood. I will resolve this with a calm, precise flow and clear next action.\n\n${question}`;
 }
 
 function messageContainsAny(message: string, terms: string[]) {
@@ -1369,6 +1606,8 @@ export function refineWorkforceResponse(params: {
         language,
         analysis: params.analysis,
         userMessage: params.userMessage,
+        history: params.history,
+        lastAiMessage,
       })
     : cleaned;
 
