@@ -300,6 +300,36 @@ export default function HomePage() {
           </article>
         </section>
 
+        <section className="mt-10 glass-card p-6 sm:p-7">
+          <p className="text-xs font-semibold tracking-[0.16em] text-blue-300">CUSTOM DEPLOYMENT</p>
+          <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">Custom AI Workforce Plan</h2>
+          <p className="mt-2 text-sm muted sm:text-base">
+            Build a Fully Customized AI Employee Team Designed for Your Business Funnel.
+          </p>
+          <div className="mt-5 grid gap-2 text-sm muted sm:grid-cols-2">
+            <p>- Dedicated AI Sales Employee</p>
+            <p>- AI HR Recruitment & Screening Employee</p>
+            <p>- AI Customer Support Automation Employee</p>
+            <p>- AI Marketing Funnel Employee (Lead Nurturing + Follow-ups)</p>
+            <p>- AI Performance & ROI Tracking</p>
+            <p>- Custom Workflow Integration</p>
+            <p>- Business-Specific Strategy Setup</p>
+            <p>- Funnel-Based Automation</p>
+            <p>- Dedicated Optimization Guidance</p>
+          </div>
+          <p className="mt-4 text-sm text-slate-200">
+            Designed for businesses that want complete AI workforce implementation across Sales, HR, Support & Marketing.
+          </p>
+          <a
+            href="https://wa.me/919625203491?text=Hello%20WellStreak%20AI,%20I%20want%20a%20Custom%20AI%20Workforce%20Plan%20for%20my%20business."
+            target="_blank"
+            rel="noreferrer"
+            className="btn-brand mt-5 inline-flex px-5 py-3"
+          >
+            Request Custom AI Workforce Plan
+          </a>
+        </section>
+
         <section className="mt-24 grid gap-6 lg:grid-cols-2">
           <article className="glass-card p-6">
             <p className="text-xs font-semibold tracking-[0.16em] text-blue-300">TRIAL FORM</p>

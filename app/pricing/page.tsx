@@ -1,11 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { PLAN_CONFIG } from "@/lib/constants";
 import { formatPrice, inferCurrency } from "@/lib/currency";
 import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 import type { PlanType } from "@/lib/types";
+
+type PlatformFeatureFlags = {
+  paymentTempMode?: boolean;
+};
 
 const monthlyPlans: PlanType[] = ["single_monthly", "team_monthly"];
 const yearlyPlans: PlanType[] = ["single_yearly", "team_yearly"];
@@ -14,6 +18,11 @@ export default function PricingPage() {
   const [billingMode, setBillingMode] = useState<"monthly" | "yearly">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<PlanType | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paymentTempMode, setPaymentTempMode] = useState(false);
+  const [showPaymentUpdateModal, setShowPaymentUpdateModal] = useState(false);
+
+  const paymentHelpUrl =
+    "https://wa.me/919625203491?text=Hello%20WellStreak%20AI,%20I%20want%20to%20activate%20a%20plan%20immediately.";
 
   const plans = billingMode === "monthly" ? monthlyPlans : yearlyPlans;
   const currency = inferCurrency("IN");
@@ -29,7 +38,34 @@ export default function PricingPage() {
     [plans, currency],
   );
 
+  useEffect(() => {
+    let active = true;
+    const loadFlags = async () => {
+      const response = await fetch("/api/platform/feature-flags", { cache: "no-store" });
+      if (!response.ok) {
+        return;
+      }
+
+      const payload = (await response.json().catch(() => null)) as { data?: PlatformFeatureFlags } | null;
+      if (!active) {
+        return;
+      }
+      setPaymentTempMode(Boolean(payload?.data?.paymentTempMode));
+    };
+
+    void loadFlags();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const startCheckout = async (planType: PlanType) => {
+    if (paymentTempMode) {
+      setShowPaymentUpdateModal(true);
+      setError(null);
+      return;
+    }
+
     setLoadingPlan(planType);
     setError(null);
 
@@ -122,6 +158,27 @@ export default function PricingPage() {
           </article>
         </section>
       </main>
+
+      {showPaymentUpdateModal ? (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#020814]/80 px-4">
+          <article className="w-full max-w-lg rounded-2xl border border-white/20 bg-[#0d1a34]/95 p-5 shadow-[0_20px_80px_rgba(4,11,24,0.65)] sm:p-6">
+            <h3 className="font-[var(--font-space-grotesk)] text-2xl font-bold text-white">Payment Gateway Update</h3>
+            <p className="mt-3 text-sm leading-relaxed text-slate-200">
+              Our payment infrastructure is currently being upgraded to support seamless transactions.
+              <br />
+              For instant activation, connect with our team directly.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <a href={paymentHelpUrl} target="_blank" rel="noreferrer" className="btn-brand px-4 py-2 text-sm">
+                Activate Plan via WhatsApp
+              </a>
+              <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setShowPaymentUpdateModal(false)}>
+                Close
+              </button>
+            </div>
+          </article>
+        </div>
+      ) : null}
     </div>
   );
 }

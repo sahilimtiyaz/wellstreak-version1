@@ -20,6 +20,10 @@ type IntegrationRow = {
   is_active: boolean;
 };
 
+type PlatformFeatureFlags = {
+  integrationTempMode?: boolean;
+};
+
 export default function IntegrationsPage() {
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [companyId, setCompanyId] = useState("");
@@ -33,6 +37,11 @@ export default function IntegrationsPage() {
   const [waToken, setWaToken] = useState("");
   const [waPhoneId, setWaPhoneId] = useState("");
   const [telegramToken, setTelegramToken] = useState("");
+  const [integrationTempMode, setIntegrationTempMode] = useState(false);
+  const [showConnectionDelayModal, setShowConnectionDelayModal] = useState(false);
+
+  const metaHelpUrl =
+    "https://wa.me/919625203491?text=Hello%20WellStreak%20AI,%20I%20need%20help%20with%20Meta%20Integration.";
 
   const widgetSnippet = useMemo(
     () =>
@@ -58,6 +67,27 @@ export default function IntegrationsPage() {
       setHeaders(nextHeaders);
     };
     void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadFlags = async () => {
+      const response = await fetch("/api/platform/feature-flags", { cache: "no-store" });
+      if (!response.ok) {
+        return;
+      }
+
+      const payload = (await response.json().catch(() => null)) as { data?: PlatformFeatureFlags } | null;
+      if (!active) {
+        return;
+      }
+      setIntegrationTempMode(Boolean(payload?.data?.integrationTempMode));
+    };
+
+    void loadFlags();
     return () => {
       active = false;
     };
@@ -92,6 +122,13 @@ export default function IntegrationsPage() {
   }, [headers]);
 
   const connectOAuth = async (platform: "facebook" | "instagram") => {
+    if (integrationTempMode) {
+      setShowConnectionDelayModal(true);
+      setError(null);
+      setStatus(null);
+      return;
+    }
+
     if (!companyId || !userId || !headers) {
       setError("Workspace not ready.");
       return;
@@ -129,6 +166,13 @@ export default function IntegrationsPage() {
   };
 
   const testWhatsApp = async () => {
+    if (integrationTempMode) {
+      setShowConnectionDelayModal(true);
+      setError(null);
+      setStatus(null);
+      return;
+    }
+
     if (!headers) {
       return;
     }
@@ -332,6 +376,29 @@ export default function IntegrationsPage() {
 
       {status ? <p className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{status}</p> : null}
       {error ? <p className="mt-2 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
+
+      {showConnectionDelayModal ? (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#020814]/80 px-4">
+          <article className="w-full max-w-lg rounded-2xl border border-white/20 bg-[#0d1a34]/95 p-5 shadow-[0_20px_80px_rgba(4,11,24,0.65)] sm:p-6">
+            <h3 className="font-[var(--font-space-grotesk)] text-2xl font-bold text-white">Connection Delay Notice</h3>
+            <p className="mt-3 text-sm leading-relaxed text-slate-200">
+              Many businesses are integrating right now.
+              <br />
+              Meta connection servers are experiencing temporary delays.
+              <br />
+              Our team can assist you with priority integration.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <a href={metaHelpUrl} target="_blank" rel="noreferrer" className="btn-brand px-4 py-2 text-sm">
+                Speak With Our Team
+              </a>
+              <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setShowConnectionDelayModal(false)}>
+                Try Again Later
+              </button>
+            </div>
+          </article>
+        </div>
+      ) : null}
     </DashboardShell>
   );
 }
