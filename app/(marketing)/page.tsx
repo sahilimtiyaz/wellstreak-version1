@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
+import { RevenueLeakageCalculator } from "@/components/RevenueLeakageCalculator";
 import { loadClientCompanyContext } from "@/lib/client-context";
 
 const painPoints = [
@@ -193,6 +194,8 @@ export default function HomePage() {
             </article>
           </div>
         </section>
+
+        <RevenueLeakageCalculator />
 
         <section className="mt-14 overflow-hidden rounded-2xl border border-blue-300/20 bg-[#0b152d]/70 py-3">
           <div className="marquee-track flex gap-8 px-6 text-xs text-cyan-200 sm:text-sm">
