@@ -1,41 +1,26 @@
 import { fail } from "@/lib/api";
+import { parseIntegrationOAuthState } from "@/lib/integration-oauth-state";
 import { encryptSecret } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import { enforceTrialIntegrationActivation } from "@/lib/trial-limits";
 
-type State = {
-  companyId: string;
-  platform: "facebook" | "instagram";
-  ts: number;
-};
-
-function parseState(value: string | null): State | null {
-  if (!value) {
-    return null;
-  }
-  try {
-    const raw = Buffer.from(value, "base64url").toString("utf8");
-    return JSON.parse(raw) as State;
-  } catch {
-    return null;
-  }
-}
-
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const state = parseState(url.searchParams.get("state"));
+  const parsedState = parseIntegrationOAuthState(url.searchParams.get("state"));
   const error = url.searchParams.get("error_message") || url.searchParams.get("error_description");
 
   if (error) {
     return fail("OAuth login failed.", 400, error);
   }
 
-  if (!code || !state?.companyId || !state.platform) {
-    return fail("OAuth callback payload is incomplete.", 400);
+  if (!code || !parsedState.ok) {
+    return fail(parsedState.ok ? "OAuth callback payload is incomplete." : parsedState.error, 400);
   }
-  if (Date.now() - state.ts > 15 * 60 * 1000) {
-    return fail("OAuth state expired. Restart integration flow.", 400);
+  const state = parsedState.data;
+
+  if (!state.companyId || !state.platform) {
+    return fail("OAuth callback payload is incomplete.", 400);
   }
 
   const appId = process.env.FACEBOOK_APP_ID;
@@ -104,6 +89,7 @@ export async function GET(request: Request) {
         token_expires_at: tokenExpiresAt,
         metadata: {
           source: "oauth",
+          user_id: state.userId,
           connected_at: new Date().toISOString(),
         },
         is_active: true,

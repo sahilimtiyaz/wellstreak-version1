@@ -328,6 +328,31 @@ end $$;
 
 commit;
 
+-- Helper functions required by RLS policies.
+create or replace function public.current_company_id()
+returns uuid
+language sql
+stable
+as $$
+  select u.company_id
+  from public.users u
+  where u.id = auth.uid()
+  limit 1
+$$;
+
+create or replace function public.is_super_admin()
+returns boolean
+language sql
+stable
+as $$
+  select exists(
+    select 1
+    from public.users u
+    where u.id = auth.uid()
+      and u.role = 'super_admin'
+  )
+$$;
+
 -- Blog SEO engine
 begin;
 

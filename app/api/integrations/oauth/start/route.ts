@@ -1,37 +1,40 @@
-import { fail } from "@/lib/api";
-import { supabaseServer } from "@/lib/supabase-server";
+import { fail, ok, resolveCompanyScope } from "@/lib/api";
+import { buildIntegrationOAuthState } from "@/lib/integration-oauth-state";
+import { isSameOriginRequest } from "@/lib/security";
 import { enforceTrialIntegrationActivation } from "@/lib/trial-limits";
 
 type Platform = "facebook" | "instagram";
 
-function buildState(companyId: string, platform: Platform) {
-  return Buffer.from(JSON.stringify({ companyId, platform, ts: Date.now() })).toString("base64url");
-}
+type StartPayload = {
+  platform: Platform;
+};
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const platform = url.searchParams.get("platform") as Platform | null;
-  const companyId = url.searchParams.get("companyId");
-  const userId = url.searchParams.get("userId");
-
-  if (!platform || !companyId || !userId) {
-    return fail("platform, companyId, and userId are required.", 400);
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return fail("Invalid request origin.", 403);
   }
 
-  const userLookup = await supabaseServer
-    .from("users")
-    .select("company_id, role")
-    .eq("id", userId)
-    .maybeSingle();
-  if (userLookup.error || !userLookup.data) {
-    return fail("User not found.", 401, userLookup.error?.message);
+  const scoped = await resolveCompanyScope(request, {
+    requireUser: true,
+    requireActiveSubscription: true,
+  });
+  if (!scoped.ok) {
+    return fail(scoped.message, scoped.status, scoped.details);
   }
-  if (userLookup.data.company_id !== companyId && userLookup.data.role !== "super_admin") {
-    return fail("User is not authorized for this workspace.", 403);
+  const scope = scoped.scope;
+
+  const body = (await request.json().catch(() => ({}))) as StartPayload;
+  const platform = body.platform;
+  if (!platform || !["facebook", "instagram"].includes(platform)) {
+    return fail("platform must be facebook or instagram.", 400);
+  }
+
+  if (!scope.userId) {
+    return fail("Missing user scope.", 401);
   }
 
   const trialLimit = await enforceTrialIntegrationActivation({
-    companyId,
+    companyId: scope.companyId,
     platform,
     shouldActivate: true,
   });
@@ -44,11 +47,19 @@ export async function GET(request: Request) {
   if (!appId) {
     return fail("Missing FACEBOOK_APP_ID.", 500);
   }
+  if (!process.env.NEXT_PUBLIC_APP_URL) {
+    return fail("Missing NEXT_PUBLIC_APP_URL.", 500);
+  }
 
-  const state = buildState(companyId, platform);
+  const state = buildIntegrationOAuthState({
+    companyId: scope.companyId,
+    userId: scope.userId,
+    platform,
+  });
   const scopes =
     platform === "instagram"
       ? [
+          "public_profile",
           "instagram_basic",
           "instagram_manage_messages",
           "pages_show_list",
@@ -56,6 +67,7 @@ export async function GET(request: Request) {
           "business_management",
         ].join(",")
       : [
+          "public_profile",
           "pages_show_list",
           "pages_read_engagement",
           "pages_messaging",
@@ -71,5 +83,5 @@ export async function GET(request: Request) {
   redirect.searchParams.set("scope", scopes);
   redirect.searchParams.set("state", state);
 
-  return Response.redirect(redirect.toString(), 302);
+  return ok({ redirectUrl: redirect.toString() });
 }

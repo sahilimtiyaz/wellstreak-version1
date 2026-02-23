@@ -73,6 +73,7 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true);
   const [loadingPlan, setLoadingPlan] = useState<PlanType | null>(null);
   const [startingTrial, setStartingTrial] = useState(false);
+  const [razorpayReady, setRazorpayReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const plans = billingMode === "monthly" ? monthlyPlans : yearlyPlans;
@@ -172,8 +173,40 @@ export default function BillingPage() {
     };
   }, [headers]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const existing = window as Window & { Razorpay?: unknown };
+    if (existing.Razorpay) {
+      setRazorpayReady(true);
+      return;
+    }
+
+    const scriptId = "razorpay-checkout-script";
+    const priorScript = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (priorScript) {
+      const onLoad = () => setRazorpayReady(true);
+      priorScript.addEventListener("load", onLoad);
+      return () => priorScript.removeEventListener("load", onLoad);
+    }
+
+    const script = document.createElement("script");
+    script.id = scriptId;
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => setRazorpayReady(true);
+    script.onerror = () => setError("Failed to load Razorpay checkout SDK.");
+    document.body.appendChild(script);
+  }, []);
+
   const startCheckout = async (planType: PlanType) => {
     if (!headers) {
+      return;
+    }
+    if (!razorpayReady) {
+      setError("Checkout SDK is still loading. Retry in a moment.");
       return;
     }
 
@@ -444,13 +477,16 @@ export default function BillingPage() {
             <article key={plan.id} className="glass-card-soft rounded-xl p-4">
               <h3 className="font-[var(--font-space-grotesk)] text-xl font-bold">{plan.label}</h3>
               <p className="mt-2 text-2xl font-bold">{plan.displayPrice}</p>
-              <p className="text-xs muted">Secure checkout via Razorpay.</p>
+              <p className="text-xs muted">
+                Secure checkout via Razorpay.
+                {!razorpayReady ? " Loading checkout SDK..." : ""}
+              </p>
               <button
                 onClick={() => void startCheckout(plan.id)}
-                disabled={loadingPlan === plan.id}
+                disabled={loadingPlan === plan.id || !razorpayReady}
                 className="btn-brand mt-4 w-full px-4 py-2 text-sm"
               >
-                {loadingPlan === plan.id ? "Creating order..." : "Choose Plan"}
+                {loadingPlan === plan.id ? "Creating order..." : razorpayReady ? "Choose Plan" : "Preparing checkout..."}
               </button>
             </article>
           ))}

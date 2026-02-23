@@ -91,13 +91,41 @@ export default function IntegrationsPage() {
     void loadCountdown();
   }, [headers]);
 
-  const connectOAuth = (platform: "facebook" | "instagram") => {
-    if (!companyId || !userId) {
+  const connectOAuth = async (platform: "facebook" | "instagram") => {
+    if (!companyId || !userId || !headers) {
       setError("Workspace not ready.");
       return;
     }
-    const target = `/api/integrations/oauth/start?platform=${platform}&companyId=${companyId}&userId=${userId}`;
-    window.location.href = target;
+
+    setWorking(true);
+    setError(null);
+    setStatus(null);
+
+    const response = await fetch("/api/integrations/oauth/start", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ platform }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+      setError(payload.error?.message ?? `Failed to connect ${platform}.`);
+      setWorking(false);
+      return;
+    }
+
+    const payload = (await response.json().catch(() => null)) as { data?: { redirectUrl?: string } } | null;
+    const redirectUrl = payload?.data?.redirectUrl;
+    if (!redirectUrl) {
+      setError("Failed to start OAuth flow.");
+      setWorking(false);
+      return;
+    }
+
+    window.location.href = redirectUrl;
   };
 
   const testWhatsApp = async () => {
@@ -196,7 +224,7 @@ export default function IntegrationsPage() {
           </h2>
           <p className="mt-2 text-sm muted">OAuth login, page token setup, and webhook-ready connection.</p>
           <div className="mt-3 flex items-center gap-2">
-            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => connectOAuth("facebook")}>
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void connectOAuth("facebook")}>
               Connect Facebook
             </button>
             <span className={`text-xs ${connectedPlatforms.has("facebook") ? "text-emerald-300" : "text-white/60"}`}>
@@ -212,7 +240,7 @@ export default function IntegrationsPage() {
           </h2>
           <p className="mt-2 text-sm muted">Instagram Graph API OAuth and business account link flow.</p>
           <div className="mt-3 flex items-center gap-2">
-            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => connectOAuth("instagram")}>
+            <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void connectOAuth("instagram")}>
               Connect Instagram
             </button>
             <span className={`text-xs ${connectedPlatforms.has("instagram") ? "text-emerald-300" : "text-white/60"}`}>

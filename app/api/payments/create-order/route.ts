@@ -1,7 +1,7 @@
 import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { PLAN_CONFIG } from "@/lib/constants";
 import { createRazorpayClient } from "@/lib/razorpay";
-import { logAuditEvent } from "@/lib/security";
+import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { PlanType } from "@/lib/types";
 
@@ -10,6 +10,10 @@ type CreateOrderPayload = {
 };
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return fail("Invalid request origin.", 403);
+  }
+
   const scoped = await resolveCompanyScope(request, {
     requireUser: true,
   });
@@ -17,6 +21,15 @@ export async function POST(request: Request) {
     return fail(scoped.message, scoped.status, scoped.details);
   }
   const scope = scoped.scope;
+
+  if (!["owner", "admin", "super_admin"].includes(scoped.role ?? "")) {
+    return fail("Owner/Admin access required.", 403);
+  }
+
+  const limiter = checkRateLimit(`payments:create-order:${scope.companyId}`, 20, 60_000);
+  if (!limiter.allowed) {
+    return fail("Rate limit exceeded. Try again shortly.", 429);
+  }
 
   const body = (await request.json()) as CreateOrderPayload;
   const plan = body.planType ? PLAN_CONFIG[body.planType] : undefined;
