@@ -13,11 +13,15 @@ export const metadata: Metadata = {
   title: "Well Streak Blog | AI Workforce and Business Automation",
   description:
     "Actionable insights on AI workforce systems, SMB automation, lead conversion, and enterprise-ready AI employee deployment.",
+  alternates: {
+    canonical: "/blog",
+  },
   openGraph: {
     title: "Well Streak Blog",
     description:
       "Actionable insights on AI workforce systems, SMB automation, lead conversion, and enterprise-ready AI employee deployment.",
     type: "website",
+    url: "https://wellstreakai.com/blog",
   },
 };
 

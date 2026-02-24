@@ -16,6 +16,7 @@ const publicRoutes = [
   "/ai-employee-roi-calculator",
   "/ai-workforce-cost-comparison",
   "/ai-readiness-audit",
+  "/free-ai-operations-checklist",
   "/demo",
   "/contact",
   "/support",

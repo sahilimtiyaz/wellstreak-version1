@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { RevenueLeakageCalculator } from "@/components/RevenueLeakageCalculator";
+import { AIOperationsInsights } from "@/components/sections/AIOperationsInsights";
 import { Architecture } from "@/components/sections/Architecture";
 import { FAQ } from "@/components/sections/FAQ";
 import { GrowthStage } from "@/components/sections/GrowthStage";
@@ -367,6 +368,8 @@ export default function HomePage() {
             {leadError ? <p className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{leadError}</p> : null}
           </form>
         </section>
+
+        <AIOperationsInsights />
       </main>
     </div>
   );

@@ -359,7 +359,7 @@ export function RevenueLeakageCalculator() {
   const progressPercent = ((wizardStep + 1) / steps.length) * 100;
 
   return (
-    <section className="relative mt-16">
+    <section id="ai-revenue-leakage-audit" className="relative mt-16">
       <p className="mb-3 text-xs tracking-[0.06em] text-white/55 sm:text-sm">
         Most growth-stage businesses unknowingly lose 12-28% revenue monthly.
       </p>

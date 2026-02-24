@@ -13,6 +13,63 @@ const gaMeasurementId =
   process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ??
   null;
 
+const authorityGraph = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${canonicalUrl}/#organization`,
+      name: "WellStreak AI",
+      url: canonicalUrl,
+      logo: `${canonicalUrl}/wellstreak-logo-mark.svg`,
+      description: "AI Workforce Platform for structured Sales, Support, and HR digital employees.",
+      sameAs: [
+        "https://www.instagram.com/wellstreakai?igsh=MWo5aml2ODVlZnV3dw==",
+        "https://www.facebook.com/share/18PeukTkQq/",
+        "https://youtube.com/@wellstreakai?si=voOb3uX8YryKvzjT",
+        "https://www.linkedin.com/in/sahil-imtiyaz-9a1288250",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${canonicalUrl}/#website`,
+      url: canonicalUrl,
+      name: "WellStreak AI",
+      publisher: {
+        "@id": `${canonicalUrl}/#organization`,
+      },
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${canonicalUrl}/blog?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
+    },
+    {
+      "@type": "Blog",
+      "@id": `${canonicalUrl}/#blog`,
+      url: `${canonicalUrl}/blog`,
+      name: "WellStreak AI Blog",
+      publisher: {
+        "@id": `${canonicalUrl}/#organization`,
+      },
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${canonicalUrl}/#application`,
+      name: "WellStreak AI",
+      url: canonicalUrl,
+      applicationCategory: "BusinessApplication",
+      applicationSubCategory: "AI Workforce Platform",
+      operatingSystem: "Web",
+      creator: {
+        "@id": `${canonicalUrl}/#organization`,
+      },
+      description:
+        "Structured AI workforce platform for Sales, Support, and HR automation with role-based control and measurable operations.",
+    },
+  ],
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(canonicalUrl),
   title: {
@@ -144,6 +201,13 @@ gtag('config', '${gaMeasurementId}', {
             </Script>
           </>
         ) : null}
+        <script
+          type="application/ld+json"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(authorityGraph),
+          }}
+        />
         <Analytics />
       </body>
     </html>
