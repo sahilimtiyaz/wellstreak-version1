@@ -14,6 +14,10 @@ import { supabase } from "@/lib/supabase";
 type NavItem = {
   href: string;
   label: string;
+  children?: Array<{
+    href: string;
+    label: string;
+  }>;
 };
 
 function initials(name: string | null | undefined) {
@@ -67,6 +71,15 @@ export function SiteHeader() {
     return [
       { href: "/", label: "Home" },
       { href: "/about", label: "About" },
+      {
+        href: "/tools",
+        label: "Tools",
+        children: [
+          { href: "/tools", label: "All Tools" },
+          { href: "/tools#fast", label: "Fast Simple Tools" },
+          { href: "/tools#deep", label: "Deep Professional Tools" },
+        ],
+      },
       { href: "/blog", label: "Blog" },
       { href: "/pricing", label: "Pricing" },
       { href: "/contact", label: "Contact" },
@@ -181,15 +194,42 @@ export function SiteHeader() {
                 />
               ))
             : navItems.map((item) => {
-                const active = pathname === item.href;
+                const active = pathname === item.href || (item.href === "/tools" && pathname.startsWith("/tools"));
+                if (!item.children?.length) {
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`nav-link text-sm font-semibold transition ${active ? "nav-link-active text-white" : "text-white/70 hover:text-white"}`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                }
+
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`nav-link text-sm font-semibold transition ${active ? "nav-link-active text-white" : "text-white/70 hover:text-white"}`}
-                  >
-                    {item.label}
-                  </Link>
+                  <div key={item.href} className="group relative">
+                    <Link
+                      href={item.href}
+                      className={`nav-link inline-flex items-center gap-1 text-sm font-semibold transition ${
+                        active ? "nav-link-active text-white" : "text-white/70 hover:text-white"
+                      }`}
+                    >
+                      {item.label}
+                      <span className="text-[10px]">▼</span>
+                    </Link>
+                    <div className="invisible absolute left-0 top-[calc(100%+0.35rem)] z-50 w-56 rounded-xl border border-white/15 bg-[#08162f]/95 p-2 opacity-0 shadow-[0_16px_42px_rgba(1,8,20,0.56)] transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+                      {item.children.map((child) => (
+                        <Link
+                          key={child.href}
+                          href={child.href}
+                          className="block rounded-lg px-3 py-2 text-xs font-semibold text-white/80 transition hover:bg-white/10 hover:text-cyan-100"
+                        >
+                          {child.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
                 );
               })}
         </nav>
@@ -296,19 +336,45 @@ export function SiteHeader() {
                 />
               ))
             : navItems.map((item) => {
-                const active = pathname === item.href;
+                const active = pathname === item.href || (item.href === "/tools" && pathname.startsWith("/tools"));
+                if (!item.children?.length) {
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`whitespace-nowrap rounded-full border px-3 py-1.5 font-semibold ${
+                        active
+                          ? "border-[rgba(79,209,255,0.7)] bg-[rgba(30,167,255,0.24)] text-white"
+                          : "border-white/20 bg-white/5 text-white/70"
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                }
+
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`whitespace-nowrap rounded-full border px-3 py-1.5 font-semibold ${
-                      active
-                        ? "border-[rgba(79,209,255,0.7)] bg-[rgba(30,167,255,0.24)] text-white"
-                        : "border-white/20 bg-white/5 text-white/70"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
+                  <div key={item.href} className="flex gap-2">
+                    <Link
+                      href={item.href}
+                      className={`whitespace-nowrap rounded-full border px-3 py-1.5 font-semibold ${
+                        active
+                          ? "border-[rgba(79,209,255,0.7)] bg-[rgba(30,167,255,0.24)] text-white"
+                          : "border-white/20 bg-white/5 text-white/70"
+                      }`}
+                    >
+                      Tools
+                    </Link>
+                    {item.children.map((child) => (
+                      <Link
+                        key={child.href}
+                        href={child.href}
+                        className="whitespace-nowrap rounded-full border border-white/20 bg-white/5 px-3 py-1.5 font-semibold text-white/70"
+                      >
+                        {child.label.replace(" Tools", "")}
+                      </Link>
+                    ))}
+                  </div>
                 );
               })}
         </nav>

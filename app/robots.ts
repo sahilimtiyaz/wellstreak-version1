@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
       },
       {
         userAgent: "GPTBot",
-        allow: ["/blog/", "/about", "/pricing", "/contact", "/hire-ai-employee"],
+        allow: ["/blog/", "/about", "/pricing", "/contact", "/hire-ai-employee", "/tools", "/tools/"],
         disallow: ["/api/", "/dashboard/", "/admin/"],
       },
     ],
