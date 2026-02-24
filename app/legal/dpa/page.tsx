@@ -1,74 +1,117 @@
 import { SiteHeader } from "@/app/components/site-header";
 
-const clauses = [
+type Clause = {
+  heading: string;
+  points: string[];
+};
+
+const clauses: Clause[] = [
   {
-    title: "1. Purpose and Scope",
-    paragraphs: [
-      "This Data Processing Agreement (DPA) applies when Well Streak processes personal data on behalf of a customer in connection with the Well Streak AI workforce platform.",
-      "This DPA supplements the main service agreement and applies to personal data processed through account management, AI operations, integrations, analytics, support, and billing workflows.",
+    heading: "1.1 Purpose and Relationship to Other Terms",
+    points: [
+      "This Data Processing Agreement (\"DPA\") applies where WellStreak AI processes personal data on behalf of a customer in connection with the Services.",
+      "This DPA supplements the Terms of Service and forms part of the contractual framework governing data processing activities.",
     ],
   },
   {
-    title: "2. Roles of the Parties",
-    paragraphs: [
-      "Customer acts as the data controller for personal data submitted to or generated within its workspace. Well Streak acts as a data processor for service delivery and support activities.",
-      "Where Well Streak determines purposes and means for independent legal obligations (for example, financial compliance records), Well Streak may act as an independent controller for that specific processing scope.",
+    heading: "1.2 Definitions",
+    points: [
+      "\"Controller\" means the entity determining purposes and means of personal data processing.",
+      "\"Processor\" means the entity processing personal data on behalf of the Controller.",
+      "\"Personal Data\" has the meaning assigned under applicable data protection laws.",
     ],
   },
   {
-    title: "3. Processing Instructions",
-    paragraphs: [
-      "Well Streak processes personal data only on documented customer instructions, as reflected in product configuration, support requests, and contractual requirements.",
-      "If Well Streak believes an instruction violates applicable law, Well Streak may notify the customer and pause related processing until the issue is resolved.",
+    heading: "2.1 Roles of the Parties",
+    points: [
+      "Customer acts as Controller for workspace data submitted by or on behalf of customer users.",
+      "WellStreak AI acts as Processor when handling customer data to provide contracted Services.",
+      "For limited legal and compliance operations (for example, accounting, fraud prevention), WellStreak AI may act as an independent Controller where required by law.",
     ],
   },
   {
-    title: "4. Categories of Data and Data Subjects",
-    paragraphs: [
-      "Data categories may include account identifiers, contact details, communication logs, support records, payment metadata, integration events, and AI training inputs.",
-      "Data subjects may include customer representatives, employees, leads, prospects, candidates, end users, and authorized integration participants.",
+    heading: "3.1 Nature and Purpose of Processing",
+    points: [
+      "Processing includes data hosting, routing, workflow execution, security monitoring, support handling, and service analytics required to provide the Services.",
+      "WellStreak AI processes personal data only on documented customer instructions as reflected by product configuration and support requests, unless required by law.",
     ],
   },
   {
-    title: "5. Security Measures",
-    paragraphs: [
-      "Well Streak implements technical and organizational security controls appropriate to risk, including authentication safeguards, workspace-level access controls, rate limiting, audit logging, and encrypted handling of sensitive integration credentials.",
-      "Security controls are reviewed and updated over time to address evolving product architecture, infrastructure, and threat patterns.",
+    heading: "3.2 Categories of Data and Data Subjects",
+    points: [
+      "Categories include account identifiers, communication records, operational metadata, uploaded documents, and integration event data.",
+      "Data subjects may include customer employees, leads, candidates, support contacts, and authorized end users.",
     ],
   },
   {
-    title: "6. Subprocessors",
-    paragraphs: [
-      "Well Streak may engage subprocessors to provide infrastructure, model inference, communication channels, and payments. Examples include Supabase, OpenAI, Anthropic, Google Gemini, Groq, Meta, and Razorpay.",
-      "Subprocessors are engaged under contractual obligations requiring confidentiality and appropriate security standards for the services performed.",
+    heading: "4.1 Security Measures",
+    points: [
+      "WellStreak AI applies technical and organizational controls including access management, role restrictions, tenant-scoped data access, secure credential handling, and logging controls.",
+      "Security measures are reviewed and updated as technology, risk profile, and legal expectations evolve.",
     ],
   },
   {
-    title: "7. International Transfers",
-    paragraphs: [
-      "When personal data is transferred across jurisdictions through subprocessors or infrastructure, Well Streak applies safeguards appropriate to legal and contractual requirements.",
-      "Customers remain responsible for determining whether additional region-specific controls are needed for their compliance obligations.",
+    heading: "4.2 Personnel Confidentiality",
+    points: [
+      "Personnel with access to personal data are subject to confidentiality obligations and access minimization principles.",
+      "Access to customer data is limited to operational necessity and authorized support/security functions.",
     ],
   },
   {
-    title: "8. Assistance with Data Subject Requests",
-    paragraphs: [
-      "Well Streak provides commercially reasonable assistance to help customers respond to lawful requests related to access, correction, deletion, restriction, and portability.",
-      "Customers should submit such requests through support channels with sufficient details to validate authority and scope.",
+    heading: "5.1 Subprocessors",
+    points: [
+      "WellStreak AI may engage subprocessors for cloud hosting, AI inference, messaging, and payment operations.",
+      "Subprocessors are subject to contractual safeguards appropriate to the processing scope and risk profile.",
+      "Customers acknowledge that third-party providers may process data across jurisdictions under their own service terms.",
     ],
   },
   {
-    title: "9. Incident Response",
-    paragraphs: [
-      "Well Streak maintains incident response procedures to investigate and contain potential security events involving customer data.",
-      "Where legally required, Well Streak will notify affected customers without undue delay after confirming a reportable incident involving personal data processing under this DPA.",
+    heading: "5.2 International Transfers",
+    points: [
+      "Where cross-border processing occurs, WellStreak AI applies commercially reasonable safeguards consistent with legal obligations and contractual commitments.",
+      "Customers remain responsible for determining whether additional regional controls are required for their legal obligations.",
     ],
   },
   {
-    title: "10. Return and Deletion",
-    paragraphs: [
-      "Upon service termination, customers may request export or deletion of relevant workspace data, subject to legal retention requirements, fraud prevention obligations, and security logging necessities.",
-      "Deletion requests are processed according to platform capabilities and applicable contractual timelines.",
+    heading: "6.1 Data Subject Rights Assistance",
+    points: [
+      "WellStreak AI provides commercially reasonable assistance to enable customers to respond to lawful requests for access, correction, deletion, portability, and restriction.",
+      "Requests must include sufficient details to validate requester authority and scope.",
+    ],
+  },
+  {
+    heading: "6.2 Incident Notification",
+    points: [
+      "WellStreak AI maintains incident response procedures for potential security events affecting customer data.",
+      "Where required by applicable law, WellStreak AI will notify impacted customers without undue delay after confirming a reportable incident.",
+    ],
+  },
+  {
+    heading: "7.1 Retention, Return, and Deletion",
+    points: [
+      "Upon termination or request, WellStreak AI supports data return/export and deletion workflows for eligible data, subject to legal retention and security requirements.",
+      "Certain records may be retained for compliance, dispute handling, fraud prevention, and audit obligations.",
+    ],
+  },
+  {
+    heading: "8.1 Audit and Compliance Cooperation",
+    points: [
+      "WellStreak AI provides reasonable information relevant to security and processing controls, subject to confidentiality and operational limits.",
+      "Direct penetration testing or intrusive audits require prior written approval and mutually agreed scope.",
+    ],
+  },
+  {
+    heading: "9.1 Liability and Governing Law",
+    points: [
+      "Liability under this DPA is subject to limitations set forth in the Terms of Service unless otherwise agreed in writing.",
+      "This DPA is governed by laws of India, with arbitration and dispute handling as specified in the Terms of Service.",
+    ],
+  },
+  {
+    heading: "10.1 Term and Updates",
+    points: [
+      "This DPA remains effective while WellStreak AI processes personal data on behalf of Customer.",
+      "WellStreak AI may update this DPA to reflect legal, technical, and service delivery changes with prospective effect.",
     ],
   },
 ];
@@ -84,22 +127,22 @@ export default function DpaPage() {
             Data Processing Agreement (DPA)
           </h1>
           <p className="mt-3 text-sm muted">
-            This DPA outlines Well Streak’s processing commitments for customer data used in platform delivery.
+            Processor terms for personal data handling in the WellStreak AI Business Performance Operating System.
           </p>
-          <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
+          <p className="mt-2 text-sm text-white/70">Last updated: February 24, 2026</p>
         </section>
 
         <section className="mt-6 space-y-4">
           {clauses.map((clause) => (
-            <article key={clause.title} className="glass-card p-5 sm:p-7">
-              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{clause.title}</h2>
-              <div className="mt-3 space-y-3">
-                {clause.paragraphs.map((paragraph) => (
-                  <p key={paragraph} className="text-sm muted sm:text-base">
-                    {paragraph}
-                  </p>
+            <article key={clause.heading} className="glass-card p-5 sm:p-7">
+              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{clause.heading}</h2>
+              <ul className="mt-3 space-y-2">
+                {clause.points.map((point) => (
+                  <li key={point} className="text-sm muted sm:text-base">
+                    {point}
+                  </li>
                 ))}
-              </div>
+              </ul>
             </article>
           ))}
         </section>
@@ -107,5 +150,3 @@ export default function DpaPage() {
     </div>
   );
 }
-
-

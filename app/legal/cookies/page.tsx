@@ -1,46 +1,67 @@
 import { SiteHeader } from "@/app/components/site-header";
 
-const sections = [
+type Clause = {
+  heading: string;
+  points: string[];
+};
+
+const clauses: Clause[] = [
   {
-    title: "1. What This Policy Covers",
-    paragraphs: [
-      "This Cookie Policy explains how Well Streak uses cookies and similar storage technologies across marketing pages, authentication flows, and dashboard operations.",
-      "Some technologies are essential for secure access and cannot be disabled without affecting core service functionality.",
+    heading: "1.1 Purpose of this Cookie Policy",
+    points: [
+      "This Cookie Policy describes how WellStreak AI uses cookies and similar technologies to operate, secure, and improve the Services.",
+      "This policy should be read with the Privacy Policy and Terms of Service.",
     ],
   },
   {
-    title: "2. Essential Cookies and Session Storage",
-    paragraphs: [
-      "Essential cookies and storage tokens are used for authentication, session continuity, CSRF protection, and secure workspace operations.",
-      "Without these controls, login flows, role validation, and secure API interactions may fail or become unreliable.",
+    heading: "2.1 Categories of Cookies and Storage Technologies",
+    points: [
+      "Strictly necessary technologies: required for authentication, account security, session continuity, and basic platform functionality.",
+      "Functional preference technologies: remember UI preferences such as theme settings, onboarding progress, and user interface controls.",
+      "Performance technologies: measure service performance, reliability, and product interaction trends to improve operations.",
     ],
   },
   {
-    title: "3. Functional Preferences",
-    paragraphs: [
-      "Well Streak stores limited preference data to improve product usability, such as theme mode, tour progress, and selected UI state.",
-      "These preference settings are designed to improve user experience and do not replace account-level security controls.",
+    heading: "2.2 What We Do Not Use for Sale of Data",
+    points: [
+      "WellStreak AI does not use cookies to sell personal data to third-party data brokers.",
+      "Cookie and storage controls are designed primarily for service operation, security, and product quality.",
     ],
   },
   {
-    title: "4. Security and Abuse Prevention Signals",
-    paragraphs: [
-      "Security-related storage may be used to support request validation, rate limiting context, suspicious activity detection, and platform protection.",
-      "These controls reduce abuse risk and help preserve service availability for all workspace users.",
+    heading: "3.1 Essential Cookies",
+    points: [
+      "Essential technologies cannot be disabled without affecting secure login, workspace access, and API interaction reliability.",
+      "If essential storage is blocked at browser level, core service functions may fail or become unavailable.",
     ],
   },
   {
-    title: "5. Analytics and Product Improvement",
-    paragraphs: [
-      "Operational analytics in Well Streak focus on platform events and service health metrics rather than ad-tracking behavior. We use this information to improve reliability, usability, and performance.",
-      "Analytics data is handled according to the Privacy Policy and scoped to service improvement and operational insight use cases.",
+    heading: "3.2 Cookie Controls and Consent Choices",
+    points: [
+      "Where applicable, users may choose non-essential cookie preferences through product controls or browser settings.",
+      "Consent changes may not remove logs already required for legal, fraud prevention, or security purposes.",
+      "Users can clear browser-level storage based on their browser controls and device policies.",
     ],
   },
   {
-    title: "6. Managing Cookies",
-    paragraphs: [
-      "Users can manage cookies through browser settings. Blocking essential cookies may prevent access to authenticated workflows or degrade core platform behavior.",
-      "For policy and privacy requests related to storage technologies, contact support@wellstreakai.com.",
+    heading: "4.1 Third-Party Technologies",
+    points: [
+      "Some integrations or embedded services may set their own cookies, subject to their independent privacy and cookie terms.",
+      "WellStreak AI does not control all third-party cookie behavior and recommends reviewing provider policies.",
+    ],
+  },
+  {
+    heading: "5.1 Retention and Security",
+    points: [
+      "Cookie and local storage retention depends on security, session, and operational requirements.",
+      "Security-related storage can be retained as needed for abuse detection, incident response, and compliance obligations.",
+    ],
+  },
+  {
+    heading: "6.1 Jurisdiction and Updates",
+    points: [
+      "This policy is interpreted with applicable laws of India and related contractual frameworks.",
+      "WellStreak AI may update this Cookie Policy periodically to reflect legal, technical, or operational changes.",
     ],
   },
 ];
@@ -54,23 +75,22 @@ export default function CookiePolicyPage() {
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">LEGAL</p>
           <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-5xl">Cookie Policy</h1>
           <p className="mt-3 text-sm muted">
-            This page explains how cookies and related storage technologies are used to secure and operate Well Streak
-            services.
+            Cookie and storage control framework for the WellStreak AI Business Performance Operating System.
           </p>
-          <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
+          <p className="mt-2 text-sm text-white/70">Last updated: February 24, 2026</p>
         </section>
 
         <section className="mt-6 space-y-4">
-          {sections.map((section) => (
-            <article key={section.title} className="glass-card p-5 sm:p-7">
-              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{section.title}</h2>
-              <div className="mt-3 space-y-3">
-                {section.paragraphs.map((paragraph) => (
-                  <p key={paragraph} className="text-sm muted sm:text-base">
-                    {paragraph}
-                  </p>
+          {clauses.map((clause) => (
+            <article key={clause.heading} className="glass-card p-5 sm:p-7">
+              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{clause.heading}</h2>
+              <ul className="mt-3 space-y-2">
+                {clause.points.map((point) => (
+                  <li key={point} className="text-sm muted sm:text-base">
+                    {point}
+                  </li>
                 ))}
-              </div>
+              </ul>
             </article>
           ))}
         </section>
@@ -78,5 +98,3 @@ export default function CookiePolicyPage() {
     </div>
   );
 }
-
-

@@ -1,46 +1,74 @@
 import { SiteHeader } from "@/app/components/site-header";
 
-const sections = [
+type Clause = {
+  heading: string;
+  points: string[];
+};
+
+const clauses: Clause[] = [
   {
-    title: "1. Trial Access",
-    paragraphs: [
-      "Well Streak offers a limited trial period for eligible new workspaces to evaluate product fit before paid commitment.",
-      "Trial availability, duration, and feature scope may vary by plan and may be modified for risk, compliance, or operational reasons.",
+    heading: "1.1 Scope",
+    points: [
+      "This Refund Policy governs review and handling of subscription payment refund requests for WellStreak AI Services.",
+      "This policy must be read with the Terms of Service and applicable billing terms shown at checkout.",
     ],
   },
   {
-    title: "2. Billing Model",
-    paragraphs: [
-      "Paid subscriptions are billed in advance according to the selected cycle. Charges are considered authorized when a valid account owner/admin initiates payment through the official billing workflow.",
-      "Customers are responsible for reviewing plan selection, billing cadence, and workspace access prior to payment confirmation.",
+    heading: "2.1 Trial and Evaluation Window",
+    points: [
+      "Eligible workspaces may receive trial access prior to paid activation. Trial availability and duration may differ by plan.",
+      "Customers are expected to evaluate fit during trial windows before initiating paid commitments.",
     ],
   },
   {
-    title: "3. Refund Eligibility",
-    paragraphs: [
-      "Refund requests may be considered for duplicate charges, confirmed unauthorized transactions, payment gateway errors, or material service delivery failures directly attributable to Well Streak.",
-      "Each request is reviewed based on account history, invoice data, platform logs, and applicable payment provider records.",
+    heading: "3.1 Refund Consideration Criteria",
+    points: [
+      "Refunds may be considered for duplicate charges, verified unauthorized transactions, payment gateway anomalies, or material service failure directly attributable to WellStreak AI.",
+      "Review decisions are based on transaction records, workspace activity logs, support history, and payment provider confirmations.",
     ],
   },
   {
-    title: "4. Non-Refundable Scenarios",
-    paragraphs: [
-      "Generally non-refundable cases include completed billing periods with normal product access, customer-side configuration issues, or non-usage after activation.",
-      "Refunds may also be denied for policy abuse, prohibited use violations, referral fraud, chargeback misuse, or contract breach.",
+    heading: "3.2 Generally Non-Refundable Cases",
+    points: [
+      "Completed billing periods with normal access and no verified platform-side billing error are typically non-refundable.",
+      "Refunds are generally not available for customer-side non-use, misconfiguration, delays caused by third-party dependencies, or late cancellation after renewal.",
+      "Policy abuse, fraudulent activity, chargeback misuse, or contractual breach may lead to denial of refund requests.",
     ],
   },
   {
-    title: "5. Request Process",
-    paragraphs: [
-      "To request a refund, contact support@wellstreakai.com with invoice number, workspace email, payment date, and detailed reason for request.",
-      "Submit refund requests promptly after charge confirmation. Delayed requests may be denied if supporting logs are unavailable or risk obligations require retention enforcement.",
+    heading: "4.1 Request Submission",
+    points: [
+      "To request review, contact support@wellstreakai.com and include account email, invoice reference, payment date, and complete request reason.",
+      "Requests should be submitted promptly after transaction posting. Delayed submissions may reduce eligibility where verification evidence is no longer available.",
     ],
   },
   {
-    title: "6. Decision and Processing Timeline",
-    paragraphs: [
-      "Well Streak aims to review valid refund requests within a reasonable operational window. If approved, processing timelines depend on payment provider settlement and bank handling cycles.",
-      "Partial refunds, credits, or alternative remedies may be offered where appropriate based on case-specific circumstances.",
+    heading: "4.2 Review and Resolution Timeline",
+    points: [
+      "WellStreak AI aims to review valid requests in a commercially reasonable time window.",
+      "Where approved, refund settlement timing depends on payment processor and banking network timelines.",
+      "Where full refund is not applicable, partial credit or service adjustment may be offered based on case facts.",
+    ],
+  },
+  {
+    heading: "5.1 Tax, Banking, and Processor Fees",
+    points: [
+      "Taxes, bank charges, or third-party payment fees may be non-refundable where legally required or processor-controlled.",
+      "Any refund amount may be adjusted to reflect unavoidable transaction costs where permitted by law.",
+    ],
+  },
+  {
+    heading: "6.1 Dispute and Escalation",
+    points: [
+      "If you disagree with a refund decision, you may submit additional evidence for re-evaluation within a reasonable period.",
+      "Dispute handling is subject to governing law and arbitration framework described in the Terms of Service.",
+    ],
+  },
+  {
+    heading: "7.1 Policy Updates",
+    points: [
+      "This policy may be updated to reflect legal, operational, or payment infrastructure changes.",
+      "Updated policy terms apply prospectively from publication date unless otherwise stated.",
     ],
   },
 ];
@@ -54,22 +82,22 @@ export default function RefundPolicyPage() {
           <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">LEGAL</p>
           <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-5xl">Refund Policy</h1>
           <p className="mt-3 text-sm muted">
-            This policy explains how Well Streak handles refund requests for subscription payments and billing disputes.
+            Billing refund governance for WellStreak AI subscription services.
           </p>
-          <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
+          <p className="mt-2 text-sm text-white/70">Last updated: February 24, 2026</p>
         </section>
 
         <section className="mt-6 space-y-4">
-          {sections.map((section) => (
-            <article key={section.title} className="glass-card p-5 sm:p-7">
-              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{section.title}</h2>
-              <div className="mt-3 space-y-3">
-                {section.paragraphs.map((paragraph) => (
-                  <p key={paragraph} className="text-sm muted sm:text-base">
-                    {paragraph}
-                  </p>
+          {clauses.map((clause) => (
+            <article key={clause.heading} className="glass-card p-5 sm:p-7">
+              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{clause.heading}</h2>
+              <ul className="mt-3 space-y-2">
+                {clause.points.map((point) => (
+                  <li key={point} className="text-sm muted sm:text-base">
+                    {point}
+                  </li>
                 ))}
-              </div>
+              </ul>
             </article>
           ))}
         </section>
@@ -77,5 +105,3 @@ export default function RefundPolicyPage() {
     </div>
   );
 }
-
-

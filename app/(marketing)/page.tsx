@@ -74,6 +74,35 @@ const heroParticles = [
   { top: "82%", left: "78%", duration: "16.4s", delay: "0.2s" },
 ];
 
+const operatingSystemBlocks = [
+  {
+    title: "Revenue Intelligence Layer",
+    body: "Consolidates lead flow, conversion, and leakage signals into one operating view so teams can prioritize high-impact actions and protect monthly revenue outcomes.",
+  },
+  {
+    title: "Operational Efficiency Layer",
+    body: "Maps response time, follow-up discipline, and process bottlenecks across customer-facing workflows to reduce avoidable delays and execution drift.",
+  },
+  {
+    title: "Workforce Automation Layer",
+    body: "Deploys structured AI employees across Sales, Support, and HR with role boundaries, operating rules, and measurable outcomes instead of unbounded chat behavior.",
+  },
+  {
+    title: "Risk & Retention Monitoring Layer",
+    body: "Tracks churn drivers, unresolved service patterns, and compliance risk indicators so leadership can intervene early and stabilize growth performance.",
+  },
+];
+
+const commandCenterMetrics = [
+  { label: "Revenue Stability Index", value: "84 / 100", status: "Stable" },
+  { label: "Conversion Performance", value: "+12.6%", status: "Improving" },
+  { label: "Follow-up Compliance", value: "91%", status: "Controlled" },
+  { label: "Operational Risk Score", value: "27 / 100", status: "Low Risk" },
+  { label: "Growth Efficiency Score", value: "78 / 100", status: "Strong" },
+];
+
+const growthBusinessVerticals = ["Real Estate", "SaaS", "Agencies", "Education", "Service Businesses"];
+
 export default function HomePage() {
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
   const [billingRequired, setBillingRequired] = useState(false);
@@ -266,7 +295,10 @@ export default function HomePage() {
             AI Command Core Active
           </div>
           <div className="animate-rise">
-            <p className="inline-flex rounded-full border border-cyan-300/40 bg-cyan-500/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-cyan-200 sm:text-xs sm:tracking-[0.2em]">
+            <p className="inline-flex rounded-full border border-cyan-300/30 bg-cyan-500/8 px-3 py-1 text-[10px] font-semibold tracking-[0.14em] text-cyan-100/85 sm:text-xs">
+              BUSINESS PERFORMANCE OPERATING SYSTEM
+            </p>
+            <p className="mt-2 inline-flex rounded-full border border-cyan-300/40 bg-cyan-500/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-cyan-200 sm:text-xs sm:tracking-[0.2em]">
               WELL STREAK AI WORKFORCE
             </p>
             <h1 className="mt-5 font-[var(--font-space-grotesk)] text-3xl font-bold leading-[1.04] sm:text-5xl md:text-6xl">
@@ -396,6 +428,28 @@ export default function HomePage() {
           <RevenueLeakageCalculator />
         </div>
 
+        <section className="mt-16">
+          <article className="glass-card p-6 sm:p-8">
+            <p className="text-xs font-semibold tracking-[0.16em] text-cyan-200">BUSINESS PERFORMANCE OS</p>
+            <h2 className="mt-3 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">
+              How WellStreak Becomes Your Business Operating System
+            </h2>
+            <p className="mt-4 max-w-4xl text-sm muted sm:text-base">
+              WellStreak AI acts as the operational control layer between your marketing, sales, support, and hiring systems
+              identifying inefficiencies, quantifying revenue impact, and executing structured AI workflows to improve
+              performance.
+            </p>
+            <div className="mt-6 grid gap-4 md:grid-cols-2">
+              {operatingSystemBlocks.map((block) => (
+                <article key={block.title} className="glass-card-soft rounded-xl p-4">
+                  <h3 className="font-[var(--font-space-grotesk)] text-lg font-bold">{block.title}</h3>
+                  <p className="mt-2 text-sm muted">{block.body}</p>
+                </article>
+              ))}
+            </div>
+          </article>
+        </section>
+
         <HowItWorks />
         <ROIComparison />
         <GrowthStage />
@@ -490,6 +544,25 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="mt-20">
+          <article className="glass-card p-6 sm:p-8">
+            <p className="text-xs font-semibold tracking-[0.16em] text-cyan-200">PERFORMANCE COMMAND CENTER</p>
+            <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">Your Business Command Center</h2>
+            <p className="mt-3 text-sm muted sm:text-base">
+              A unified performance layer to monitor execution quality, conversion consistency, and operational risk in one place.
+            </p>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {commandCenterMetrics.map((metric) => (
+                <article key={metric.label} className="holo-panel rounded-xl p-3">
+                  <p className="text-[11px] font-semibold tracking-[0.08em] text-white/70">{metric.label}</p>
+                  <p className="mt-1 text-lg font-bold text-white">{metric.value}</p>
+                  <p className="mt-1 text-xs text-cyan-200">{metric.status}</p>
+                </article>
+              ))}
+            </div>
+          </article>
+        </section>
+
         <section className="mt-24 grid gap-4 md:grid-cols-2">
           <article className="glass-card p-6">
             <p className="text-xs font-semibold tracking-[0.16em] text-blue-300">PRICING</p>
@@ -558,6 +631,29 @@ export default function HomePage() {
             {leadStatus ? <p className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{leadStatus}</p> : null}
             {leadError ? <p className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{leadError}</p> : null}
           </form>
+        </section>
+
+        <section className="mt-16">
+          <article className="glass-card p-6 sm:p-8">
+            <p className="text-xs font-semibold tracking-[0.16em] text-cyan-200">BUSINESS PERFORMANCE OS</p>
+            <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-4xl">
+              Built for Growth-Stage Businesses
+            </h2>
+            <p className="mt-3 max-w-3xl text-sm muted sm:text-base">
+              WellStreak is a structured operational intelligence platform designed for teams that need measurable execution
+              across revenue, hiring, support, and retention workflows.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {growthBusinessVerticals.map((vertical) => (
+                <span
+                  key={vertical}
+                  className="rounded-full border border-cyan-300/30 bg-cyan-500/10 px-3 py-1 text-xs font-semibold tracking-[0.08em] text-cyan-100"
+                >
+                  {vertical}
+                </span>
+              ))}
+            </div>
+          </article>
         </section>
 
         <AIOperationsInsights />

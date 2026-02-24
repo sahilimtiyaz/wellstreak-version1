@@ -1,22 +1,68 @@
 import { SiteHeader } from "@/app/components/site-header";
 
-const rules = [
-  "You must not use Well Streak for fraud, phishing, deception, impersonation, or other illegal activity.",
-  "You must not process personal data without lawful basis, authorization, or required notices to end users.",
-  "You must not use AI employees for harassment, hate speech, violent threats, discrimination, or harmful coercion.",
-  "You must not attempt to bypass security controls, rate limits, subscription enforcement, or access boundaries.",
-  "You must not upload malware, exploit payloads, or content intended to damage systems or compromise third parties.",
-  "You must not use the platform for unauthorized surveillance, credential theft, or social engineering campaigns.",
-  "You must not resell, sublicense, or misuse the platform in violation of contract, law, or third-party terms.",
-  "You must not create synthetic accounts, fake referrals, or any activity designed to exploit rewards or billing systems.",
-];
+type Clause = {
+  heading: string;
+  points: string[];
+};
 
-const enforcement = [
-  "Issue warnings and request remediation steps",
-  "Suspend specific integrations or workspace functions",
-  "Temporarily restrict account access",
-  "Terminate accounts for severe or repeated violations",
-  "Share information with legal authorities where required by law",
+const clauses: Clause[] = [
+  {
+    heading: "1.1 Policy Objective",
+    points: [
+      "This Acceptable Use Policy defines permitted and prohibited conduct when accessing or using WellStreak AI Services.",
+      "This policy protects customers, end users, partners, and platform integrity, and forms part of the Terms of Service.",
+    ],
+  },
+  {
+    heading: "2.1 User Responsibility",
+    points: [
+      "You are responsible for all content, workflows, prompts, and integration actions configured in your workspace.",
+      "You must ensure lawful data use, proper permissions, and compliance with third-party platform terms.",
+      "You must implement human oversight for high-risk and regulated decision areas.",
+    ],
+  },
+  {
+    heading: "3.1 Prohibited Activities",
+    points: [
+      "You must not use the Services for fraud, deception, phishing, impersonation, or any illegal conduct.",
+      "You must not use the Services to process personal data without lawful basis, notice, or required authorization.",
+      "You must not distribute malware, exploit code, malicious scripts, or disruptive payloads via the Services.",
+      "You must not perform harassment, hate speech, violent threats, or coercive communications using platform automations.",
+      "You must not circumvent usage limits, access controls, billing mechanisms, or security protections.",
+      "You must not use the Services for unauthorized surveillance, credential theft, social engineering, or similar abuse.",
+      "You must not manipulate referrals, create synthetic accounts, or engage in payment abuse and chargeback misuse.",
+    ],
+  },
+  {
+    heading: "4.1 AI-Specific Restrictions",
+    points: [
+      "AI outputs must not be used as sole basis for legal, medical, financial, tax, or employment decisions without qualified human review.",
+      "You must not intentionally configure AI workflows to generate unlawful, discriminatory, or harmful outcomes.",
+      "You must not represent AI-generated output as guaranteed fact without validation appropriate to the use case.",
+    ],
+  },
+  {
+    heading: "5.1 Enforcement Actions",
+    points: [
+      "WellStreak AI may issue warnings, request remediation, restrict features, suspend integrations, suspend accounts, or terminate access based on severity and recurrence.",
+      "Where legally required, WellStreak AI may preserve evidence and cooperate with competent authorities.",
+      "Immediate suspension may be applied for urgent security, legal, or safety risks.",
+    ],
+  },
+  {
+    heading: "6.1 Reporting and Cooperation",
+    points: [
+      "Suspected misuse should be reported to support@wellstreakai.com with relevant evidence and context.",
+      "Users are expected to cooperate with reasonable investigation and remediation requests related to policy enforcement.",
+    ],
+  },
+  {
+    heading: "7.1 Governing Law and Updates",
+    points: [
+      "This policy is interpreted under the laws of India and dispute framework set out in the Terms of Service.",
+      "WellStreak AI may revise this policy to reflect legal, operational, security, and product changes.",
+    ],
+  },
 ];
 
 export default function AcceptableUsePolicyPage() {
@@ -30,44 +76,26 @@ export default function AcceptableUsePolicyPage() {
             Acceptable Use Policy
           </h1>
           <p className="mt-3 text-sm muted">
-            This policy defines permitted and prohibited usage to protect customers, end users, and platform integrity.
+            Platform conduct requirements for lawful and safe operation of WellStreak AI workflows.
           </p>
-          <p className="mt-2 text-sm text-white/70">Last updated: February 18, 2026</p>
+          <p className="mt-2 text-sm text-white/70">Last updated: February 24, 2026</p>
         </section>
 
-        <section className="mt-6 glass-card p-5 sm:p-7">
-          <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Prohibited Use</h2>
-          <p className="mt-2 text-sm muted">
-            Well Streak is intended for lawful, ethical business automation. The following behaviors are strictly prohibited:
-          </p>
-          <ul className="mt-4 space-y-2">
-            {rules.map((rule) => (
-              <li key={rule} className="glass-card-soft rounded-xl px-3 py-2 text-sm">
-                {rule}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="mt-4 glass-card p-5 sm:p-7">
-          <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Enforcement Framework</h2>
-          <p className="mt-2 text-sm muted">
-            Depending on severity and recurrence, Well Streak may apply one or more of the following actions:
-          </p>
-          <ul className="mt-4 space-y-2">
-            {enforcement.map((item) => (
-              <li key={item} className="glass-card-soft rounded-xl px-3 py-2 text-sm">
-                {item}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-sm muted">
-            If you identify misuse on the platform, report details to support@wellstreakai.com.
-          </p>
+        <section className="mt-6 space-y-4">
+          {clauses.map((clause) => (
+            <article key={clause.heading} className="glass-card p-5 sm:p-7">
+              <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold sm:text-2xl">{clause.heading}</h2>
+              <ul className="mt-3 space-y-2">
+                {clause.points.map((point) => (
+                  <li key={point} className="text-sm muted sm:text-base">
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
         </section>
       </main>
     </div>
   );
 }
-
-
