@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { RevenueLeakageCalculator } from "@/components/RevenueLeakageCalculator";
 import { AIOperationsInsights } from "@/components/sections/AIOperationsInsights";
@@ -61,6 +61,19 @@ const testimonials = [
   },
 ];
 
+const trustIndustries = ["Real Estate", "Agencies", "SaaS", "Growth-Stage Businesses"];
+
+const heroParticles = [
+  { top: "14%", left: "16%", duration: "13s", delay: "0s" },
+  { top: "24%", left: "74%", duration: "15s", delay: "1.8s" },
+  { top: "36%", left: "28%", duration: "12.4s", delay: "0.9s" },
+  { top: "44%", left: "84%", duration: "14.6s", delay: "2.1s" },
+  { top: "58%", left: "10%", duration: "15.8s", delay: "0.5s" },
+  { top: "66%", left: "62%", duration: "13.6s", delay: "1.4s" },
+  { top: "78%", left: "34%", duration: "12.8s", delay: "2.6s" },
+  { top: "82%", left: "78%", duration: "16.4s", delay: "0.2s" },
+];
+
 export default function HomePage() {
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
   const [billingRequired, setBillingRequired] = useState(false);
@@ -71,6 +84,15 @@ export default function HomePage() {
   const [leadLoading, setLeadLoading] = useState(false);
   const [leadStatus, setLeadStatus] = useState<string | null>(null);
   const [leadError, setLeadError] = useState<string | null>(null);
+  const [storylineVisible, setStorylineVisible] = useState(false);
+  const [calculatorVisible, setCalculatorVisible] = useState(false);
+  const [pulseHovered, setPulseHovered] = useState(false);
+  const [pulseMetrics, setPulseMetrics] = useState({ sales: 1.1, support: 97, hr: 52 });
+  const [hasPlayedPulseCount, setHasPlayedPulseCount] = useState(false);
+  const storylineRef = useRef<HTMLElement | null>(null);
+  const calculatorRef = useRef<HTMLDivElement | null>(null);
+  const heroVisualRef = useRef<HTMLDivElement | null>(null);
+  const scrollProgressRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -95,6 +117,100 @@ export default function HomePage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const updateProgress = () => {
+      if (!scrollProgressRef.current) {
+        return;
+      }
+      const documentHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = documentHeight > 0 ? window.scrollY / documentHeight : 0;
+      const safeRatio = Math.min(1, Math.max(0, ratio));
+      scrollProgressRef.current.style.transform = `scaleX(${safeRatio})`;
+    };
+
+    updateProgress();
+    window.addEventListener("scroll", updateProgress, { passive: true });
+    window.addEventListener("resize", updateProgress);
+    return () => {
+      window.removeEventListener("scroll", updateProgress);
+      window.removeEventListener("resize", updateProgress);
+    };
+  }, []);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === storylineRef.current && entry.isIntersecting) {
+            setStorylineVisible(true);
+          }
+          if (entry.target === calculatorRef.current && entry.isIntersecting) {
+            setCalculatorVisible(true);
+          }
+        }
+      },
+      { threshold: 0.22 },
+    );
+
+    if (storylineRef.current) {
+      observer.observe(storylineRef.current);
+    }
+    if (calculatorRef.current) {
+      observer.observe(calculatorRef.current);
+    }
+
+    return () => observer.disconnect();
+  }, []);
+
+  const handleHeroParallaxMove = (clientX: number, clientY: number) => {
+    if (!heroVisualRef.current) {
+      return;
+    }
+
+    const bounds = heroVisualRef.current.getBoundingClientRect();
+    const normalizedX = ((clientX - bounds.left) / bounds.width - 0.5) * 2;
+    const normalizedY = ((clientY - bounds.top) / bounds.height - 0.5) * 2;
+    const shiftX = Math.max(-5, Math.min(5, normalizedX * 5));
+    const shiftY = Math.max(-5, Math.min(5, normalizedY * 5));
+    heroVisualRef.current.style.setProperty("--hero-parallax-x", `${shiftX.toFixed(2)}px`);
+    heroVisualRef.current.style.setProperty("--hero-parallax-y", `${shiftY.toFixed(2)}px`);
+  };
+
+  const resetHeroParallax = () => {
+    if (!heroVisualRef.current) {
+      return;
+    }
+    heroVisualRef.current.style.setProperty("--hero-parallax-x", "0px");
+    heroVisualRef.current.style.setProperty("--hero-parallax-y", "0px");
+  };
+
+  const triggerPulseMetricCount = () => {
+    if (hasPlayedPulseCount) {
+      return;
+    }
+
+    setHasPlayedPulseCount(true);
+    setPulseMetrics({ sales: 0, support: 0, hr: 0 });
+    const startedAt = performance.now();
+    const durationMs = 820;
+
+    const animate = (now: number) => {
+      const progress = Math.min((now - startedAt) / durationMs, 1);
+      const eased = 1 - (1 - progress) ** 3;
+      setPulseMetrics({
+        sales: 1.1 * eased,
+        support: 97 * eased,
+        hr: 52 * eased,
+      });
+
+      if (progress < 1) {
+        requestAnimationFrame(animate);
+      }
+    };
+
+    requestAnimationFrame(animate);
+  };
 
   const submitLeadForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -139,19 +255,28 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen overflow-x-hidden grid-overlay">
+      <div className="scroll-progress-shell" aria-hidden>
+        <div ref={scrollProgressRef} className="scroll-progress-bar" />
+      </div>
       <SiteHeader />
       <main className="relative mx-auto w-full max-w-7xl px-4 pb-20 pt-6 sm:px-6 sm:pb-24 sm:pt-10">
-        <section className="relative grid items-center gap-8 lg:grid-cols-2">
+        <section className="hero-command relative grid items-center gap-8 lg:grid-cols-2">
+          <div className="command-core-badge">
+            <span className="command-core-dot" />
+            AI Command Core Active
+          </div>
           <div className="animate-rise">
             <p className="inline-flex rounded-full border border-cyan-300/40 bg-cyan-500/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] text-cyan-200 sm:text-xs sm:tracking-[0.2em]">
               WELL STREAK AI WORKFORCE
             </p>
             <h1 className="mt-5 font-[var(--font-space-grotesk)] text-3xl font-bold leading-[1.04] sm:text-5xl md:text-6xl">
-              Build a 24/7 AI Team for Sales, Support, and HR
+              Build a 24/7 AI Workforce
+              <br />
+              That Runs Your Revenue Engine
             </h1>
             <p className="mt-6 max-w-xl text-base muted sm:text-lg">
-              Well Streak AI is a structured AI Employee platform for SMBs. Hire, train, and deploy role-based AI across
-              channels with business-defined rules and subscription-ready operations.
+              WellStreak AI transforms operational chaos into structured digital employees that qualify leads, streamline
+              hiring, optimize follow-ups, and reduce inefficiencies without increasing payroll.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               {isWorkspaceReady ? (
@@ -172,27 +297,67 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="relative h-[320px] w-full overflow-hidden sm:h-[420px]">
-            <div className="hero-grid" />
-            <div className="orb orb-a left-[8%] top-[10%] h-28 w-28" />
-            <div className="orb orb-b left-[72%] top-[58%] h-24 w-24" />
-            <div className="orbit-ring absolute left-1/2 top-1/2 h-[240px] w-[240px] -translate-x-1/2 -translate-y-1/2 sm:h-[300px] sm:w-[300px]" />
+          <div
+            ref={heroVisualRef}
+            className="hero-visual relative h-[320px] w-full overflow-hidden sm:h-[420px]"
+            onMouseMove={(event) => handleHeroParallaxMove(event.clientX, event.clientY)}
+            onMouseLeave={resetHeroParallax}
+          >
+            <div className="hero-grid hero-depth-layer hero-depth-grid" />
+            <div className="hero-depth-layer hero-depth-glow" />
+            <div className="hero-particles" aria-hidden>
+              {heroParticles.map((particle, index) => (
+                <span
+                  key={`${particle.left}-${particle.top}-${index}`}
+                  className="hero-particle"
+                  style={{
+                    left: particle.left,
+                    top: particle.top,
+                    animationDelay: particle.delay,
+                    animationDuration: particle.duration,
+                  }}
+                />
+              ))}
+            </div>
+            <div className="orb orb-a hero-depth-layer hero-depth-orb-a left-[8%] top-[10%] h-28 w-28" />
+            <div className="orb orb-b hero-depth-layer hero-depth-orb-b left-[72%] top-[58%] h-24 w-24" />
+            <div className="orbit-ring hero-depth-layer absolute left-1/2 top-1/2 h-[240px] w-[240px] -translate-x-1/2 -translate-y-1/2 sm:h-[300px] sm:w-[300px]" />
+            <div className="pulse-node-network" aria-hidden>
+              <svg viewBox="0 0 320 240" className="pulse-node-network-svg">
+                <line x1="74" y1="74" x2="246" y2="96" />
+                <line x1="246" y1="96" x2="160" y2="186" />
+                <line x1="160" y1="186" x2="74" y2="74" />
+                <circle cx="74" cy="74" r="8" />
+                <circle cx="246" cy="96" r="8" />
+                <circle cx="160" cy="186" r="8" />
+                <text x="46" y="58">Sales AI</text>
+                <text x="214" y="80">Support AI</text>
+                <text x="142" y="214">HR AI</text>
+              </svg>
+            </div>
 
-            <article className="illustration-3d glass-card absolute left-1/2 top-1/2 w-[92%] -translate-x-1/2 -translate-y-1/2 p-4 sm:w-[88%] sm:p-6">
+            <article
+              className={`illustration-3d glass-card pulse-card absolute left-1/2 top-1/2 w-[92%] -translate-x-1/2 -translate-y-1/2 p-4 sm:w-[88%] sm:p-6 ${pulseHovered ? "is-hovered" : ""}`}
+              onMouseEnter={() => {
+                setPulseHovered(true);
+                triggerPulseMetricCount();
+              }}
+              onMouseLeave={() => setPulseHovered(false)}
+            >
               <p className="text-[10px] font-semibold tracking-[0.16em] text-cyan-200 sm:text-xs sm:tracking-[0.18em]">REALTIME COMMAND CORE</p>
               <h3 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">AI Workforce Pulse</h3>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="holo-panel rounded-xl p-3">
                   <p className="text-xs muted">Sales AI</p>
-                  <p className="mt-1 text-lg font-bold sm:text-xl">1.1s avg reply</p>
+                  <p className="pulse-metric mt-1 text-lg font-bold sm:text-xl">{pulseMetrics.sales.toFixed(1)}s avg reply</p>
                 </div>
                 <div className="holo-panel rounded-xl p-3">
                   <p className="text-xs muted">Support AI</p>
-                  <p className="mt-1 text-lg font-bold sm:text-xl">97% issue triage</p>
+                  <p className="pulse-metric mt-1 text-lg font-bold sm:text-xl">{Math.round(pulseMetrics.support)}% issue triage</p>
                 </div>
                 <div className="holo-panel rounded-xl p-3">
                   <p className="text-xs muted">HR AI</p>
-                  <p className="mt-1 text-lg font-bold sm:text-xl">52 candidates screened</p>
+                  <p className="pulse-metric mt-1 text-lg font-bold sm:text-xl">{Math.round(pulseMetrics.hr)} candidates screened</p>
                 </div>
                 <div className="holo-panel rounded-xl p-3">
                   <p className="text-xs muted">Channels</p>
@@ -203,7 +368,33 @@ export default function HomePage() {
           </div>
         </section>
 
-        <RevenueLeakageCalculator />
+        <section className="hero-trust-strip mt-7 overflow-hidden rounded-xl border border-cyan-300/20 bg-[#0b152d]/56 px-3 py-2">
+          <p className="hero-trust-copy text-[11px] font-medium tracking-[0.08em] text-cyan-100/88 sm:text-xs">
+            Designed for Real Estate, Agencies, SaaS & Growth-Stage Businesses
+          </p>
+          <div className="hero-trust-marquee mt-2" aria-hidden>
+            <div className="hero-trust-track">
+              {trustIndustries.concat(trustIndustries).map((industry, index) => (
+                <span key={`${industry}-${index}`} className="hero-trust-chip">
+                  {industry}
+                </span>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section
+          ref={storylineRef}
+          className={`hero-storyline mt-12 rounded-xl border border-blue-300/20 bg-[#0a1530]/58 px-4 py-4 text-center sm:px-6 ${storylineVisible ? "is-visible" : ""}`}
+        >
+          <p className="text-sm font-medium text-cyan-100/84 sm:text-base">
+            Most growth-stage businesses unknowingly lose 12-28% revenue monthly.
+          </p>
+        </section>
+
+        <div ref={calculatorRef} className={`calculator-stage ${calculatorVisible ? "is-visible" : ""}`}>
+          <RevenueLeakageCalculator />
+        </div>
 
         <HowItWorks />
         <ROIComparison />

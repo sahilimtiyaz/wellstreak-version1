@@ -1057,9 +1057,44 @@ a {
 }
 
 .grid-overlay {
+  position: relative;
+  isolation: isolate;
   background-image: linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
   background-size: 32px 32px;
+}
+
+.grid-overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 14% 12%, rgba(var(--brand-accent-rgb), 0.16), transparent 42%),
+    radial-gradient(circle at 86% 8%, rgba(var(--brand-primary-rgb), 0.14), transparent 38%),
+    radial-gradient(circle at 52% 72%, rgba(var(--brand-accent-rgb), 0.1), transparent 44%);
+  animation: slowGradientShift 18s ease-in-out infinite;
+  z-index: -1;
+}
+
+.scroll-progress-shell {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 2px;
+  z-index: 120;
+  pointer-events: none;
+  background: rgba(var(--brand-dark-rgb), 0.25);
+}
+
+.scroll-progress-bar {
+  height: 100%;
+  width: 100%;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, rgba(var(--brand-accent-rgb), 0.9), rgba(var(--brand-primary-rgb), 0.9));
+  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.45);
+  transition: transform 0.12s ease-out;
 }
 
 .glass-nav {
@@ -1402,22 +1437,69 @@ a {
 }
 
 .btn-brand {
+  position: relative;
+  overflow: hidden;
   border-radius: 0.85rem;
   background: linear-gradient(135deg, rgba(var(--brand-primary-rgb), 1) 0%, rgba(var(--brand-accent-rgb), 1) 100%);
   color: white;
   font-weight: 700;
   box-shadow: 0 0 20px rgba(var(--brand-accent-rgb), 0.35), 0 12px 30px rgba(var(--brand-shadow-rgb), 0.4);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease, border-color 0.22s ease;
 }
 
 .btn-brand:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+  box-shadow: 0 0 24px rgba(var(--brand-accent-rgb), 0.44), 0 16px 32px rgba(var(--brand-shadow-rgb), 0.46);
+}
+
+.btn-brand::after {
+  content: "";
+  position: absolute;
+  left: -20%;
+  top: -140%;
+  width: 45%;
+  height: 320%;
+  background: linear-gradient(120deg, transparent 0%, rgba(255, 255, 255, 0.34) 50%, transparent 100%);
+  transform: rotate(16deg);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.btn-brand:hover::after {
+  opacity: 1;
+  animation: sweep 1.05s linear 1;
 }
 
 .btn-ghost {
+  position: relative;
+  overflow: hidden;
   border-radius: 0.85rem;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.05);
   color: var(--ink);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
+}
+
+.btn-ghost:hover {
+  transform: translateY(-1px);
+  border-color: rgba(var(--brand-accent-rgb), 0.42);
+  box-shadow: 0 10px 24px rgba(var(--brand-dark-rgb), 0.34), 0 0 20px rgba(var(--brand-accent-rgb), 0.2);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.btn-ghost::after {
+  content: "";
+  position: absolute;
+  inset: -75%;
+  background: radial-gradient(circle, rgba(var(--brand-accent-rgb), 0.24) 0%, transparent 56%);
+  opacity: 0;
+  transition: opacity 0.26s ease;
+  pointer-events: none;
+}
+
+.btn-ghost:hover::after {
+  opacity: 1;
 }
 
 .ws-light .btn-ghost {
@@ -1510,6 +1592,210 @@ input[type="radio"] {
 .tilt-card:hover {
   transform: perspective(900px) rotateX(5deg) rotateY(-6deg) translateY(-4px);
   border-color: rgba(var(--brand-accent-rgb), 0.45);
+}
+
+.hero-command {
+  overflow: hidden;
+  border-radius: 1.2rem;
+  padding: 0.75rem;
+}
+
+.command-core-badge {
+  position: absolute;
+  right: 0.85rem;
+  top: 0.2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(var(--brand-dark-rgb), 0.58);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  color: rgba(255, 255, 255, 0.76);
+  text-transform: uppercase;
+  backdrop-filter: blur(8px);
+}
+
+.command-core-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 9999px;
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+  animation: commandCorePulse 2s ease-in-out infinite;
+}
+
+.hero-visual {
+  --hero-parallax-x: 0px;
+  --hero-parallax-y: 0px;
+}
+
+.hero-depth-layer {
+  will-change: transform;
+  transition: transform 0.24s ease-out;
+}
+
+.hero-visual .hero-depth-grid {
+  transform: translate3d(calc(var(--hero-parallax-x) * -0.45), calc(var(--hero-parallax-y) * -0.45), 0)
+    perspective(850px) rotateX(66deg) translateY(42%);
+}
+
+.hero-depth-glow {
+  position: absolute;
+  inset: -12% -6%;
+  background: radial-gradient(circle at 22% 18%, rgba(var(--brand-accent-rgb), 0.16), transparent 44%),
+    radial-gradient(circle at 84% 14%, rgba(var(--brand-primary-rgb), 0.14), transparent 42%),
+    radial-gradient(circle at 50% 72%, rgba(var(--brand-accent-rgb), 0.1), transparent 44%);
+  transform: translate3d(calc(var(--hero-parallax-x) * 0.2), calc(var(--hero-parallax-y) * 0.2), 0);
+  animation: slowGradientShift 20s ease-in-out infinite;
+  opacity: 0.9;
+}
+
+.hero-depth-orb-a {
+  transform: translate3d(calc(var(--hero-parallax-x) * -0.35), calc(var(--hero-parallax-y) * -0.35), 0);
+}
+
+.hero-depth-orb-b {
+  transform: translate3d(calc(var(--hero-parallax-x) * 0.34), calc(var(--hero-parallax-y) * 0.34), 0);
+}
+
+.hero-particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hero-particle {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(var(--brand-accent-rgb), 0.48);
+  box-shadow: 0 0 14px rgba(var(--brand-accent-rgb), 0.36);
+  opacity: 0.28;
+  animation: heroParticleDrift linear infinite;
+}
+
+.pulse-node-network {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.1;
+}
+
+.pulse-node-network-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pulse-node-network line {
+  stroke: rgba(var(--brand-accent-rgb), 0.7);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-dasharray: 6 8;
+  animation: pulseLinkFlow 5.4s linear infinite;
+}
+
+.pulse-node-network circle {
+  fill: rgba(var(--brand-accent-rgb), 0.9);
+  animation: pulseNodeGlow 5.2s ease-in-out infinite;
+}
+
+.pulse-node-network text {
+  fill: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pulse-card {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+}
+
+.pulse-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.16) 48%, transparent 100%);
+  opacity: 0;
+  transform: translateX(-120%);
+}
+
+.pulse-card.is-hovered {
+  border-color: rgba(var(--brand-accent-rgb), 0.45);
+  box-shadow: 0 28px 64px rgba(var(--brand-dark-rgb), 0.58), 0 0 34px rgba(var(--brand-accent-rgb), 0.24);
+}
+
+.pulse-card.is-hovered::after {
+  opacity: 1;
+  animation: pulseCardShimmer 0.9s ease 1;
+}
+
+.pulse-metric {
+  transition: color 0.22s ease;
+}
+
+.pulse-card.is-hovered .pulse-metric {
+  color: rgba(255, 255, 255, 0.98);
+}
+
+.hero-trust-strip {
+  position: relative;
+}
+
+.hero-trust-copy {
+  opacity: 0.82;
+}
+
+.hero-trust-marquee {
+  overflow: hidden;
+}
+
+.hero-trust-track {
+  display: flex;
+  width: max-content;
+  gap: 0.6rem;
+  animation: trustSlide 28s linear infinite;
+}
+
+.hero-trust-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(var(--brand-accent-rgb), 0.28);
+  background: rgba(var(--brand-accent-rgb), 0.12);
+  padding: 0.24rem 0.62rem;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.84);
+  letter-spacing: 0.04em;
+}
+
+.hero-storyline {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+
+.hero-storyline.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.calculator-stage {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.6s ease, transform 0.6s ease, filter 0.6s ease;
+  filter: saturate(0.95);
+}
+
+.calculator-stage.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  filter: saturate(1);
 }
 
 .orb {
@@ -2080,6 +2366,86 @@ input[type="radio"] {
   }
 }
 
+@keyframes slowGradientShift {
+  0%, 100% {
+    background-position: 0% 0%, 0% 0%, 0% 0%;
+    opacity: 0.88;
+  }
+  50% {
+    background-position: 3% -2%, -2% 2%, 1% 2%;
+    opacity: 1;
+  }
+}
+
+@keyframes heroParticleDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.88);
+    opacity: 0.12;
+  }
+  45% {
+    transform: translate3d(0, -18px, 0) scale(1.12);
+    opacity: 0.42;
+  }
+  75% {
+    transform: translate3d(0, 10px, 0) scale(0.98);
+    opacity: 0.2;
+  }
+}
+
+@keyframes pulseLinkFlow {
+  from {
+    stroke-dashoffset: 56;
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0.5;
+  }
+}
+
+@keyframes pulseNodeGlow {
+  0%, 100% {
+    opacity: 0.5;
+    filter: drop-shadow(0 0 0 rgba(var(--brand-accent-rgb), 0));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(var(--brand-accent-rgb), 0.55));
+  }
+}
+
+@keyframes pulseCardShimmer {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes trustSlide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes commandCorePulse {
+  0%, 100% {
+    opacity: 0.7;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.28);
+  }
+}
+
 @keyframes driftA {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(-16px, 14px, 0) scale(1.08); }
@@ -2299,6 +2665,35 @@ input[type="radio"] {
 }
 
 @media (max-width: 768px) {
+  .command-core-badge {
+    display: none;
+  }
+
+  .hero-command {
+    padding: 0;
+  }
+
+  .hero-depth-glow {
+    opacity: 0.74;
+  }
+
+  .hero-particles {
+    opacity: 0.72;
+  }
+
+  .hero-trust-copy {
+    text-align: center;
+  }
+
+  .hero-trust-chip {
+    font-size: 0.64rem;
+    padding: 0.2rem 0.52rem;
+  }
+
+  .hero-storyline {
+    margin-top: 2rem;
+  }
+
   .robot-section {
     min-height: 560px;
     height: 80vh;
