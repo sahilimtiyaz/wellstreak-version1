@@ -4,6 +4,13 @@ import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { RevenueLeakageCalculator } from "@/components/RevenueLeakageCalculator";
+import { Architecture } from "@/components/sections/Architecture";
+import { FAQ } from "@/components/sections/FAQ";
+import { GrowthStage } from "@/components/sections/GrowthStage";
+import { HowItWorks } from "@/components/sections/HowItWorks";
+import { PrePricingCta } from "@/components/sections/PrePricingCta";
+import { ROIComparison } from "@/components/sections/ROIComparison";
+import { Security } from "@/components/sections/Security";
 import { loadClientCompanyContext } from "@/lib/client-context";
 
 const painPoints = [
@@ -196,6 +203,14 @@ export default function HomePage() {
         </section>
 
         <RevenueLeakageCalculator />
+
+        <HowItWorks />
+        <ROIComparison />
+        <GrowthStage />
+        <Architecture />
+        <Security />
+        <FAQ />
+        <PrePricingCta />
 
         <section className="mt-14 overflow-hidden rounded-2xl border border-blue-300/20 bg-[#0b152d]/70 py-3">
           <div className="marquee-track flex gap-8 px-6 text-xs text-cyan-200 sm:text-sm">
