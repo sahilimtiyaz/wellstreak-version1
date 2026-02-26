@@ -3,7 +3,7 @@ import Script from "next/script";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { CookieConsentPopup } from "@/app/components/cookie-consent-popup";
-import { SiteFooter } from "@/app/components/site-footer";
+import { FooterGate } from "@/app/components/footer-gate";
 import { SupportAssistant } from "@/app/components/support-assistant";
 import Providers from "@/app/providers";
 import "./globals.css";
@@ -183,7 +183,7 @@ export default function RootLayout({
         <Providers>
           <div className="app-shell">
             {children}
-            <SiteFooter />
+            <FooterGate />
           </div>
           <CookieConsentPopup />
           <SupportAssistant />
