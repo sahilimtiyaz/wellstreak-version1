@@ -134,6 +134,7 @@ export default function RootLayout({
         <div aria-hidden className="laser-bg">
           <div className="laser-floor" />
           <div className="laser-haze" />
+          <div className="laser-volumetric" />
           <div className="laser-core" />
           <div className="laser-crown" />
 
@@ -172,8 +173,11 @@ export default function RootLayout({
           <div className="laser-beam laser-beam-b" />
           <div className="laser-beam laser-beam-c" />
           <div className="laser-beam laser-beam-d" />
+          <div className="laser-beam laser-beam-e" />
+          <div className="laser-beam laser-beam-f" />
           <div className="laser-column laser-column-a" />
           <div className="laser-column laser-column-b" />
+          <div className="laser-column laser-column-c" />
         </div>
 
         <Providers>
