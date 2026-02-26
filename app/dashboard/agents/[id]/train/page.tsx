@@ -330,6 +330,14 @@ export default function TrainAgentPage() {
     }
   };
 
+  const normalizeKnowledgeUrl = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return "";
+    }
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  };
+
   const sendCoachMessage = async () => {
     if (!headers || !coachThreadId || !coachInput.trim() || coachSending) {
       return;
@@ -497,7 +505,7 @@ export default function TrainAgentPage() {
                   onClick={() =>
                     void uploadKnowledge({
                       sourceType: "url",
-                      url: urlInput.trim(),
+                      url: normalizeKnowledgeUrl(urlInput),
                       title: "Imported URL Knowledge",
                     })
                   }

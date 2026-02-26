@@ -39,6 +39,27 @@ function cleanHtml(html: string) {
     .trim();
 }
 
+function normalizeKnowledgeUrl(input: string) {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    throw new Error("URL cannot be empty.");
+  }
+
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    throw new Error("Invalid URL format.");
+  }
+
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error("Only http and https URLs are supported.");
+  }
+
+  return parsed.toString();
+}
+
 function hashText(text: string) {
   return crypto.createHash("sha256").update(text).digest("hex");
 }
@@ -103,17 +124,45 @@ export async function POST(request: Request, context: RouteContext) {
     if (!body.url) {
       return fail("url is required for URL scraping.", 400);
     }
-    sourceRef = body.url;
-    title = title || body.url;
+    let normalizedUrl = "";
     try {
-      const response = await fetch(body.url);
+      normalizedUrl = normalizeKnowledgeUrl(body.url);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Invalid URL.", 400);
+    }
+
+    sourceRef = normalizedUrl;
+    title = title || normalizedUrl;
+    try {
+      const controller = new AbortController();
+      const timeoutHandle = setTimeout(() => controller.abort(), 15_000);
+      const response = await fetch(normalizedUrl, {
+        method: "GET",
+        redirect: "follow",
+        signal: controller.signal,
+        headers: {
+          "user-agent":
+            "Mozilla/5.0 (compatible; WellStreakAIKnowledgeBot/1.0; +https://wellstreakai.com)",
+          accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+        },
+      }).finally(() => {
+        clearTimeout(timeoutHandle);
+      });
       if (!response.ok) {
-        return fail("Unable to fetch URL content.", 400);
+        return fail(`Unable to fetch URL content (HTTP ${response.status}).`, 400);
       }
+
+      const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+      if (!contentType.includes("text/html") && !contentType.includes("text/plain")) {
+        return fail("URL must point to an HTML or text page.", 400);
+      }
+
       const html = await response.text();
       text = cleanHtml(html).slice(0, 24_000);
     } catch (error) {
-      return fail("Failed to scrape URL.", 400, String(error));
+      const detail = error instanceof Error ? error.message : String(error);
+      return fail("Failed to scrape URL.", 400, detail);
     }
   } else if (body.sourceType === "text") {
     text = (body.content ?? "").trim();
