@@ -3,6 +3,11 @@ import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { getRoleFoundationTraining } from "@/lib/employee-foundation";
 import { resolveLocalRuleResponse } from "@/lib/local-ai-handler";
+import {
+  buildManagerDirectiveRuntimeBrief,
+  extractManagerDirectivePatch,
+  mergeManagerDirectivePatch,
+} from "@/lib/manager-directives";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -334,6 +339,7 @@ export async function POST(request: Request, context: RouteContext) {
     mode === "coach"
       ? "Manager coaching mode: learn and optimize execution quality from manager guidance."
       : "Testing mode: simulate live execution quality without mutating persistent manager memory.";
+  const managerDirectiveRuntime = buildManagerDirectiveRuntimeBrief(behaviorRules);
 
   const aiResult = localRule
     ? {
@@ -348,7 +354,9 @@ export async function POST(request: Request, context: RouteContext) {
       }
     : await routeAiResponse({
         companyId: scope.companyId,
-        systemPrompt: `${executionPlan.systemPrompt}\n${modePrefix}`,
+        systemPrompt: managerDirectiveRuntime
+          ? `${executionPlan.systemPrompt}\n${modePrefix}\n${managerDirectiveRuntime}`
+          : `${executionPlan.systemPrompt}\n${modePrefix}`,
         userPrompt: executionPlan.userPrompt,
         modeOverride: executionPlan.modeOverride,
         metadata: {
@@ -404,6 +412,11 @@ export async function POST(request: Request, context: RouteContext) {
       existingBehaviorRules: behaviorRules,
       mode,
     });
+    const directivePatch = extractManagerDirectivePatch(message);
+    const patchedBehaviorRules = mergeManagerDirectivePatch(
+      workforceBehaviorRules,
+      directivePatch,
+    );
 
     const nextMemories = [
       ...managerMemories,
@@ -415,7 +428,7 @@ export async function POST(request: Request, context: RouteContext) {
     ].slice(-80);
 
     const nextBehaviorRules = {
-      ...workforceBehaviorRules,
+      ...patchedBehaviorRules,
       manager_memories: nextMemories,
     };
 

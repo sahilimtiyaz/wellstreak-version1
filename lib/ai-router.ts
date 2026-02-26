@@ -379,9 +379,9 @@ async function getCompanyModelPreference(companyId: string) {
 
   return {
     mode: (data?.mode as AiOptimizationMode | null) ?? "speed_optimized",
-    primaryProvider: (data?.primary_provider as AiProvider | null) ?? null,
-    backupProvider: (data?.backup_provider as AiProvider | null) ?? null,
-    freeProvider: (data?.free_provider as AiProvider | null) ?? null,
+    primaryProvider: (data?.primary_provider as AiProvider | null) ?? "groq",
+    backupProvider: (data?.backup_provider as AiProvider | null) ?? "gemini",
+    freeProvider: (data?.free_provider as AiProvider | null) ?? "groq",
   };
 }
 
@@ -389,26 +389,47 @@ function buildProviderOrder(mode: AiOptimizationMode, pinned?: {
   primaryProvider: AiProvider | null;
   backupProvider: AiProvider | null;
   freeProvider: AiProvider | null;
-}) {
+}): AiProvider[] {
   const byMode: Record<AiOptimizationMode, AiProvider[]> = {
     accuracy_optimized: ["openai", "anthropic", "gemini", "groq"],
-    speed_optimized: ["groq", "openai", "gemini", "anthropic"],
-    cost_optimized: ["gemini", "groq", "openai", "anthropic"],
+    speed_optimized: ["groq", "gemini", "openai", "anthropic"],
+    cost_optimized: ["groq", "gemini", "openai", "anthropic"],
   };
 
   const ordered: AiProvider[] = [];
-  if (pinned?.primaryProvider) {
-    ordered.push(pinned.primaryProvider);
-  }
-  if (pinned?.backupProvider) {
-    ordered.push(pinned.backupProvider);
-  }
-  if (pinned?.freeProvider) {
-    ordered.push(pinned.freeProvider);
+  if (mode === "accuracy_optimized") {
+    if (pinned?.primaryProvider) {
+      ordered.push(pinned.primaryProvider);
+    }
+    if (pinned?.backupProvider) {
+      ordered.push(pinned.backupProvider);
+    }
+    if (pinned?.freeProvider) {
+      ordered.push(pinned.freeProvider);
+    }
+  } else {
+    if (pinned?.freeProvider) {
+      ordered.push(pinned.freeProvider);
+    }
+    if (pinned?.backupProvider) {
+      ordered.push(pinned.backupProvider);
+    }
+    if (pinned?.primaryProvider) {
+      ordered.push(pinned.primaryProvider);
+    }
   }
   ordered.push(...byMode[mode]);
 
-  return Array.from(new Set(ordered));
+  const unique: AiProvider[] = Array.from(new Set(ordered));
+  if (mode === "accuracy_optimized") {
+    return unique;
+  }
+
+  return [
+    "groq",
+    "gemini",
+    ...unique.filter((provider) => provider !== "groq" && provider !== "gemini"),
+  ] as AiProvider[];
 }
 
 async function callOpenAI(input: RouteInput, model: string, timeoutMs: number): Promise<ProviderResult> {

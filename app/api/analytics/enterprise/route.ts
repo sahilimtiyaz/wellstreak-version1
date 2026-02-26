@@ -1,5 +1,6 @@
 import { startOfDay } from "date-fns";
 import { fail, ok, resolveCompanyScope } from "@/lib/api";
+import { isLiveAnalyticsThread } from "@/lib/live-operations";
 import { checkRateLimit } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 
@@ -10,6 +11,12 @@ type ConversationRow = {
   customer_identifier: string;
   message: string;
   created_at: string;
+};
+
+type UsageRow = {
+  estimated_cost_usd: number | null;
+  created_at: string;
+  metadata: Record<string, unknown> | null;
 };
 
 function calculateAvgResponseTime(rows: ConversationRow[]) {
@@ -63,12 +70,13 @@ export async function GET(request: Request) {
 
   const dayStart = startOfDay(new Date()).toISOString();
 
-  const [agentsResult, conversationsResult, subscriptionsResult, usageResult] = await Promise.all([
+  const [agentsResult, conversationsResult, subscriptionsResult, usageResult, integrationsResult, channelsResult] = await Promise.all([
     supabaseServer
       .from("ai_agents")
       .select("id, display_name")
       .eq("company_id", scope.companyId)
-      .eq("is_active", true),
+      .eq("is_active", true)
+      .eq("status", "online"),
     supabaseServer
       .from("conversations")
       .select("employee_id, platform, sender, customer_identifier, message, created_at")
@@ -81,9 +89,19 @@ export async function GET(request: Request) {
       .eq("company_id", scope.companyId),
     supabaseServer
       .from("ai_usage_logs")
-      .select("estimated_cost_usd, created_at")
+      .select("estimated_cost_usd, created_at, metadata")
       .eq("company_id", scope.companyId)
       .gte("created_at", dayStart),
+    supabaseServer
+      .from("integrations")
+      .select("platform")
+      .eq("company_id", scope.companyId)
+      .eq("is_active", true),
+    supabaseServer
+      .from("agent_channels")
+      .select("agent_id, platform")
+      .eq("company_id", scope.companyId)
+      .eq("is_active", true),
   ]);
 
   if (agentsResult.error) {
@@ -98,8 +116,30 @@ export async function GET(request: Request) {
   if (usageResult.error) {
     return fail("Failed to fetch AI usage analytics.", 500, usageResult.error.message);
   }
+  if (integrationsResult.error) {
+    return fail("Failed to fetch integration analytics.", 500, integrationsResult.error.message);
+  }
+  if (channelsResult.error) {
+    return fail("Failed to fetch channel analytics.", 500, channelsResult.error.message);
+  }
 
-  const conversations = (conversationsResult.data ?? []) as ConversationRow[];
+  const activePlatforms = new Set((integrationsResult.data ?? []).map((row) => row.platform));
+  const activeAgentChannelKeys = new Set(
+    (channelsResult.data ?? []).map((row) => `${row.agent_id}:${row.platform}`),
+  );
+
+  const conversations = ((conversationsResult.data ?? []) as ConversationRow[]).filter((row) => {
+    if (!row.employee_id) {
+      return false;
+    }
+    if (!activePlatforms.has(row.platform)) {
+      return false;
+    }
+    if (!isLiveAnalyticsThread(row.customer_identifier)) {
+      return false;
+    }
+    return activeAgentChannelKeys.has(`${row.employee_id}:${row.platform}`);
+  });
   const usersToday = conversations.filter((item) => item.sender === "user");
   const uniqueLeads = new Set(usersToday.map((item) => item.customer_identifier));
 
@@ -129,10 +169,17 @@ export async function GET(request: Request) {
     .filter((item) => item.status === "active")
     .reduce((sum, item) => sum + Number(item.amount_paid ?? 0), 0);
 
-  const aiCostToday = (usageResult.data ?? []).reduce(
-    (sum, item) => sum + Number(item.estimated_cost_usd ?? 0),
-    0,
-  );
+  const aiCostToday = ((usageResult.data ?? []) as UsageRow[])
+    .filter((item) => {
+      const metadata = item.metadata ?? {};
+      const route = typeof metadata.route === "string" ? metadata.route : "";
+      const platform = typeof metadata.platform === "string" ? metadata.platform : "";
+      if (!activePlatforms.has(platform)) {
+        return false;
+      }
+      return route === "/api/ai/stream" || route === "/api/ai/message";
+    })
+    .reduce((sum, item) => sum + Number(item.estimated_cost_usd ?? 0), 0);
 
   return ok({
     activeAgents: (agentsResult.data ?? []).length,

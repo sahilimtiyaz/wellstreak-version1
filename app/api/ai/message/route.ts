@@ -3,6 +3,8 @@ import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { getRoleFoundationTraining } from "@/lib/employee-foundation";
 import { resolveLocalRuleResponse } from "@/lib/local-ai-handler";
+import { buildMeetingCta, runLiveOperationalActions } from "@/lib/live-operations";
+import { buildManagerDirectiveRuntimeBrief } from "@/lib/manager-directives";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -152,6 +154,24 @@ export async function POST(request: Request) {
       ? ((company as Record<string, unknown>).industry as string)
       : null;
 
+  const { data: liveAgent, error: liveAgentError } = await supabaseServer
+    .from("ai_agents")
+    .select("id")
+    .eq("company_id", scope.companyId)
+    .eq("role_key", body.employeeRole)
+    .eq("is_active", true)
+    .eq("status", "online")
+    .limit(1)
+    .maybeSingle();
+
+  if (liveAgentError) {
+    return fail("Failed to validate hired employee state.", 500, liveAgentError.message);
+  }
+
+  if (!liveAgent?.id) {
+    return fail("No hired and active AI employee found for this role. Hire and activate employee first.", 404);
+  }
+
   const { data: employee, error: employeeError } = await supabaseServer
     .from("employees")
     .select("id, role, tone, is_active")
@@ -220,6 +240,7 @@ export async function POST(request: Request) {
     role: body.employeeRole,
     companyName: normalizedCompany.companyName,
   });
+  const managerDirectiveRuntime = buildManagerDirectiveRuntimeBrief(existingBehaviorRules);
 
   try {
     const aiResult = localRule
@@ -235,7 +256,9 @@ export async function POST(request: Request) {
         }
       : await routeAiResponse({
           companyId: scope.companyId,
-          systemPrompt: executionPlan.systemPrompt,
+          systemPrompt: managerDirectiveRuntime
+            ? `${executionPlan.systemPrompt}\n${managerDirectiveRuntime}`
+            : executionPlan.systemPrompt,
           userPrompt: executionPlan.userPrompt,
           modeOverride: executionPlan.modeOverride,
           metadata: {
@@ -247,13 +270,20 @@ export async function POST(request: Request) {
             shouldEscalate: executionPlan.analysis.shouldEscalate,
           },
         });
-    const aiResponse = refineWorkforceResponse({
+    let aiResponse = refineWorkforceResponse({
       role: body.employeeRole,
       analysis: executionPlan.analysis,
       userMessage: body.message,
       rawText: localRule ? localRule.response : aiResult.provider === "none" ? "" : aiResult.text,
       history,
     });
+    const meetingCta = buildMeetingCta({
+      role: body.employeeRole,
+      userMessage: body.message,
+    });
+    if (meetingCta) {
+      aiResponse = `${aiResponse}\n\n${meetingCta}`;
+    }
 
     await supabaseServer.from("conversations").insert([
       {
@@ -320,6 +350,21 @@ export async function POST(request: Request) {
         companyId: scope.companyId,
         customerIdentifier: body.customerIdentifier,
         ticket: executionPlan.analysis.supportTicket,
+      }),
+    );
+    persistenceTasks.push(
+      runLiveOperationalActions({
+        companyId: scope.companyId,
+        userId: scope.userId,
+        agentId: employee.id,
+        role: body.employeeRole,
+        platform: body.platform,
+        customerIdentifier: body.customerIdentifier,
+        userMessage: body.message,
+        aiResponse,
+        analysis: executionPlan.analysis,
+        leadProfile: executionPlan.extractedLeadProfile,
+        candidateProfile: executionPlan.extractedCandidateProfile,
       }),
     );
     await Promise.allSettled(persistenceTasks);

@@ -64,6 +64,7 @@ export default function ChatPage() {
   const [typing, setTyping] = useState(false);
   const [agentStatus, setAgentStatus] = useState<"online" | "offline">("online");
   const [error, setError] = useState<string | null>(null);
+  const hasLiveEmployee = agents.length > 0;
 
   const headers = useMemo<Record<string, string> | null>(() => {
     if (!context?.companyId) {
@@ -106,7 +107,7 @@ export default function ChatPage() {
       if (!active) {
         return;
       }
-      const activeAgents = (payload.data ?? []).filter((item) => item.isActive);
+      const activeAgents = (payload.data ?? []).filter((item) => item.isActive && item.status === "online");
       setAgents(activeAgents);
       setSelectedAgentId((prev) => prev || activeAgents[0]?.id || "");
     };
@@ -180,6 +181,11 @@ export default function ChatPage() {
       return;
     }
 
+    if (!selectedAgentId) {
+      setError("Hire and activate at least one AI employee before starting chat.");
+      return;
+    }
+
     const userMessage = input.trim();
     setInput("");
     setLoading(true);
@@ -214,8 +220,14 @@ export default function ChatPage() {
     );
 
     const selectedAgent = agents.find((item) => item.id === selectedAgentId);
+    if (!selectedAgent) {
+      setError("Selected employee is unavailable. Refresh and try again.");
+      setTyping(false);
+      setLoading(false);
+      return;
+    }
     const requestRole =
-      selectedAgent?.roleKey === "sales" || selectedAgent?.roleKey === "support" || selectedAgent?.roleKey === "hr"
+      selectedAgent.roleKey === "sales" || selectedAgent.roleKey === "support" || selectedAgent.roleKey === "hr"
         ? (selectedAgent.roleKey as EmployeeRole)
         : employeeRole;
 
@@ -225,7 +237,7 @@ export default function ChatPage() {
       body: JSON.stringify({
         platform,
         employeeRole: requestRole,
-        agentId: selectedAgentId || undefined,
+        agentId: selectedAgentId,
         customerIdentifier: customerId,
         message: userMessage,
       }),
@@ -363,11 +375,17 @@ export default function ChatPage() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask Well Streak AI..."
+                disabled={!hasLiveEmployee}
               />
-              <button onClick={() => void sendMessage()} disabled={loading} className="btn-brand h-12 w-full px-4 py-2 text-sm sm:h-24 sm:w-28">
+              <button onClick={() => void sendMessage()} disabled={loading || !hasLiveEmployee} className="btn-brand h-12 w-full px-4 py-2 text-sm sm:h-24 sm:w-28">
                 {loading ? "..." : "Send"}
               </button>
             </div>
+            {!hasLiveEmployee ? (
+              <p className="mt-2 text-xs text-amber-200">
+                Chat is locked until you hire and activate at least one AI employee.
+              </p>
+            ) : null}
           </section>
         </section>
       </main>

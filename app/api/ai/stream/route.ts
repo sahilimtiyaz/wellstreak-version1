@@ -3,6 +3,8 @@ import { routeAiResponse } from "@/lib/ai-router";
 import { normalizeCompanyRecord } from "@/lib/company-profile";
 import { getRoleFoundationTraining } from "@/lib/employee-foundation";
 import { resolveLocalRuleResponse } from "@/lib/local-ai-handler";
+import { buildMeetingCta, runLiveOperationalActions } from "@/lib/live-operations";
+import { buildManagerDirectiveRuntimeBrief } from "@/lib/manager-directives";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
@@ -279,8 +281,13 @@ async function resolveRoleContext(params: {
         .eq("company_id", params.companyId)
         .eq("id", params.agentId as string)
         .eq("is_active", true)
+        .eq("status", "online")
         .maybeSingle()
     : { data: null };
+
+  if (hasAgentId && !specificAgentResult.data) {
+    throw new Error("Selected employee is not available for live chat. Activate that employee and try again.");
+  }
 
   const roleAgentResult = !specificAgentResult.data
     ? await supabaseServer
@@ -289,6 +296,7 @@ async function resolveRoleContext(params: {
         .eq("company_id", params.companyId)
         .eq("role_key", preferredRole)
         .eq("is_active", true)
+        .eq("status", "online")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -300,12 +308,17 @@ async function resolveRoleContext(params: {
         .select("id, role_key, tone, system_prompt, behavior_rules")
         .eq("company_id", params.companyId)
         .eq("is_active", true)
+        .eq("status", "online")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle()
     : { data: null };
 
   const agent = specificAgentResult.data ?? roleAgentResult.data ?? fallbackAgentResult.data;
+
+  if (!agent) {
+    throw new Error("No hired and active AI employee found. Hire and activate an employee first.");
+  }
 
   if (agent) {
     const trainingResult = await supabaseServer
@@ -457,19 +470,7 @@ async function resolveRoleContext(params: {
     .maybeSingle();
 
   if (!employeeResult.data) {
-    const roleFoundation = getRoleFoundationTraining(preferredRole);
-    return {
-      agentId: null,
-      role: preferredRole,
-      source: "employee",
-      companyName: normalizedCompany.companyName,
-      industry: companyIndustry,
-      tone: "professional",
-      systemPrompt: "You are a structured Well Streak AI employee.",
-      training: roleFoundation,
-      existingBehaviorRules: {},
-      behaviorRuleTrainingId: null,
-    };
+    throw new Error("No hired and active AI employee found. Hire and activate an employee first.");
   }
 
   const trainingResult = await supabaseServer
@@ -540,7 +541,14 @@ export async function POST(request: Request) {
       agentId: body.agentId,
     });
   } catch (error) {
-    return fail("Failed to resolve AI context.", 500, String(error));
+    const details = error instanceof Error ? error.message : String(error);
+    if (details.toLowerCase().includes("no hired and active ai employee")) {
+      return fail(details, 403);
+    }
+    if (details.toLowerCase().includes("selected employee")) {
+      return fail(details, 403);
+    }
+    return fail("Failed to resolve AI context.", 500, details);
   }
 
   const history = await fetchConversationHistory({
@@ -570,6 +578,7 @@ export async function POST(request: Request) {
     role: roleContext.role,
     companyName: roleContext.companyName,
   });
+  const managerDirectiveRuntime = buildManagerDirectiveRuntimeBrief(roleContext.existingBehaviorRules);
 
   const aiResult = localRule
     ? {
@@ -584,7 +593,9 @@ export async function POST(request: Request) {
       }
     : await routeAiResponse({
         companyId: scope.companyId,
-        systemPrompt: executionPlan.systemPrompt,
+        systemPrompt: managerDirectiveRuntime
+          ? `${executionPlan.systemPrompt}\n${managerDirectiveRuntime}`
+          : executionPlan.systemPrompt,
         userPrompt: executionPlan.userPrompt,
         modeOverride: executionPlan.modeOverride,
         metadata: {
@@ -598,7 +609,7 @@ export async function POST(request: Request) {
           policyIntent: executionPlan.analysis.policyIntent,
         },
       });
-  const finalText = refineWorkforceResponse({
+  let finalText = refineWorkforceResponse({
     role: roleContext.role,
     analysis: executionPlan.analysis,
     userMessage: body.message,
@@ -609,6 +620,13 @@ export async function POST(request: Request) {
         : aiResult.text || "I need more context to respond accurately.",
     history,
   });
+  const meetingCta = buildMeetingCta({
+    role: roleContext.role,
+    userMessage: body.message,
+  });
+  if (meetingCta) {
+    finalText = `${finalText}\n\n${meetingCta}`;
+  }
 
   await supabaseServer.from("conversations").insert([
     {
@@ -656,6 +674,19 @@ export async function POST(request: Request) {
       context: roleContext,
       customerIdentifier: body.customerIdentifier,
       salesProfile: executionPlan.extractedLeadProfile,
+      candidateProfile: executionPlan.extractedCandidateProfile,
+    }),
+    runLiveOperationalActions({
+      companyId: scope.companyId,
+      userId: scope.userId,
+      agentId: roleContext.agentId,
+      role: roleContext.role,
+      platform: body.platform,
+      customerIdentifier: body.customerIdentifier,
+      userMessage: body.message,
+      aiResponse: finalText,
+      analysis: executionPlan.analysis,
+      leadProfile: executionPlan.extractedLeadProfile,
       candidateProfile: executionPlan.extractedCandidateProfile,
     }),
   ]);

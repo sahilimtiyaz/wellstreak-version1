@@ -1411,6 +1411,9 @@ function chooseMode(params: {
   support: SupportAnalysis | null;
   intentSignals: IntentSignals;
 }) {
+  if (params.complexity === "high") {
+    return "accuracy_optimized" as AiOptimizationMode;
+  }
   if (params.role === "support" && (params.support?.priority === "high" || params.intentSignals.frustration >= 0.5)) {
     return "speed_optimized" as AiOptimizationMode;
   }
@@ -1419,13 +1422,10 @@ function chooseMode(params: {
     params.sales &&
     (params.sales.status === "hot" || params.sales.objectionTypes.length > 0 || params.intentSignals.buyingIntent >= 0.45)
   ) {
-    return "accuracy_optimized" as AiOptimizationMode;
+    return "speed_optimized" as AiOptimizationMode;
   }
   if (params.role === "hr" && params.complexity !== "low") {
-    return "accuracy_optimized" as AiOptimizationMode;
-  }
-  if (params.complexity === "high") {
-    return "accuracy_optimized" as AiOptimizationMode;
+    return "speed_optimized" as AiOptimizationMode;
   }
   if (params.complexity === "low") {
     return "cost_optimized" as AiOptimizationMode;

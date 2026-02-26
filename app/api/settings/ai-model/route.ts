@@ -55,8 +55,8 @@ export async function GET(request: Request) {
 
   return ok({
     mode: (data?.mode as AiOptimizationMode | null) ?? "speed_optimized",
-    primaryProvider: (data?.primary_provider as AiProvider | null) ?? "openai",
-    backupProvider: (data?.backup_provider as AiProvider | null) ?? "anthropic",
+    primaryProvider: (data?.primary_provider as AiProvider | null) ?? "groq",
+    backupProvider: (data?.backup_provider as AiProvider | null) ?? "gemini",
     freeProvider: (data?.free_provider as AiProvider | null) ?? "groq",
     updatedAt: data?.updated_at ?? null,
   });
@@ -104,8 +104,8 @@ export async function PUT(request: Request) {
     {
       company_id: scope.companyId,
       mode: body.mode,
-      primary_provider: body.primaryProvider ?? "openai",
-      backup_provider: body.backupProvider ?? "anthropic",
+      primary_provider: body.primaryProvider ?? "groq",
+      backup_provider: body.backupProvider ?? "gemini",
       free_provider: body.freeProvider ?? "groq",
       updated_by: userId,
       updated_at: new Date().toISOString(),
@@ -124,8 +124,8 @@ export async function PUT(request: Request) {
     resource: "ai_model_preferences",
     details: {
       mode: body.mode,
-      primaryProvider: body.primaryProvider ?? "openai",
-      backupProvider: body.backupProvider ?? "anthropic",
+      primaryProvider: body.primaryProvider ?? "groq",
+      backupProvider: body.backupProvider ?? "gemini",
       freeProvider: body.freeProvider ?? "groq",
     },
   });
