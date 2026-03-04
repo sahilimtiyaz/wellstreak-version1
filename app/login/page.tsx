@@ -5,13 +5,13 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { FacebookIcon, GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
+import { GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
 import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
 import { loadClientCompanyContext } from "@/lib/client-context";
 import { getSupabaseClientConfigError, supabase } from "@/lib/supabase";
 
-type OAuthProvider = "google" | "github" | "facebook";
+type OAuthProvider = "google" | "github";
 
 function getAuthMessage(message: string) {
   const normalized = message.toLowerCase();
@@ -186,7 +186,7 @@ function LoginPageContent() {
               </button>
             </form>
 
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button onClick={() => void handleOAuth("google")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
                 <GoogleIcon className="h-4 w-4" />
                 Google
@@ -194,10 +194,6 @@ function LoginPageContent() {
               <button onClick={() => void handleOAuth("github")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
                 <GithubIcon className="h-4 w-4" />
                 GitHub
-              </button>
-              <button onClick={() => void handleOAuth("facebook")} className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold" disabled={loading}>
-                <FacebookIcon className="h-4 w-4" />
-                Facebook
               </button>
             </div>
 

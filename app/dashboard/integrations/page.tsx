@@ -24,6 +24,30 @@ type PlatformFeatureFlags = {
   integrationTempMode?: boolean;
 };
 
+type EmbeddedSignupResponse = {
+  authResponse?: {
+    code?: string;
+  };
+  status?: string;
+  code?: string;
+};
+
+type FacebookSdk = {
+  login: (
+    callback: (response: EmbeddedSignupResponse) => void,
+    options: Record<string, unknown>,
+  ) => void;
+};
+
+type MetaExchangeResponse = {
+  success: boolean;
+  businessId: string | null;
+  wabaId: string | null;
+  facebookPageId: string | null;
+  instagramBusinessId: string | null;
+  integrationsActivated: string[];
+};
+
 export default function IntegrationsPage() {
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [companyId, setCompanyId] = useState("");
@@ -39,9 +63,11 @@ export default function IntegrationsPage() {
   const [telegramToken, setTelegramToken] = useState("");
   const [integrationTempMode, setIntegrationTempMode] = useState(false);
   const [showConnectionDelayModal, setShowConnectionDelayModal] = useState(false);
+  const [metaConnecting, setMetaConnecting] = useState(false);
 
   const metaHelpUrl =
     "https://wa.me/919625203491?text=Hello%20WellStreak%20AI,%20I%20need%20help%20with%20Meta%20Integration.";
+  const metaConfigId = process.env.NEXT_PUBLIC_META_CONFIG_ID ?? "";
 
   const widgetSnippet = useMemo(
     () =>
@@ -249,6 +275,94 @@ export default function IntegrationsPage() {
 
   const connectedPlatforms = new Set(integrations.filter((item) => item.is_active).map((item) => item.platform));
 
+  const sendCodeToBackend = async (code: string) => {
+    if (!headers) {
+      setError("Workspace headers missing. Please refresh.");
+      return;
+    }
+    setMetaConnecting(true);
+    setError(null);
+    setStatus(null);
+
+    const response = await fetch("/api/meta/exchange-code", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ code }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string; details?: string } };
+      setError(payload.error?.message ?? "Meta code exchange failed.");
+      setMetaConnecting(false);
+      return;
+    }
+
+    const payload = (await response.json().catch(() => null)) as { data?: MetaExchangeResponse } | null;
+    const activated = payload?.data?.integrationsActivated ?? [];
+    setStatus(
+      activated.length > 0
+        ? `Meta embedded signup complete. Activated: ${activated.join(", ")}.`
+        : "Meta embedded signup complete.",
+    );
+    await loadIntegrations(headers);
+    setMetaConnecting(false);
+  };
+
+  const launchEmbeddedSignup = () => {
+    if (integrationTempMode) {
+      setShowConnectionDelayModal(true);
+      setError(null);
+      setStatus(null);
+      return;
+    }
+
+    if (!metaConfigId) {
+      setError("Missing NEXT_PUBLIC_META_CONFIG_ID.");
+      return;
+    }
+
+    const fb = (window as Window & { FB?: FacebookSdk }).FB;
+    if (!fb) {
+      setError("Meta SDK not loaded yet. Please refresh and try again.");
+      return;
+    }
+
+    setMetaConnecting(true);
+    setError(null);
+    setStatus(null);
+
+    fb.login(
+      (response: EmbeddedSignupResponse) => {
+        const code = response?.authResponse?.code ?? response?.code ?? "";
+        if (!code) {
+          setMetaConnecting(false);
+          setError("Embedded signup cancelled or authorization code missing.");
+          return;
+        }
+        void sendCodeToBackend(code);
+      },
+      {
+        config_id: metaConfigId,
+        response_type: "code",
+        override_default_response_type: true,
+        scope: [
+          "whatsapp_business_management",
+          "whatsapp_business_messaging",
+          "pages_messaging",
+          "instagram_manage_messages",
+          "pages_show_list",
+          "pages_read_engagement",
+          "pages_manage_metadata",
+          "business_management",
+          "instagram_basic",
+        ].join(","),
+      },
+    );
+  };
+
   return (
     <DashboardShell
       title="Integrations"
@@ -261,6 +375,26 @@ export default function IntegrationsPage() {
       ) : null}
 
       <section className="grid gap-4 xl:grid-cols-2">
+        <article className="glass-card p-4 sm:p-6 xl:col-span-2">
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Meta Embedded Signup</h2>
+          <p className="mt-2 text-sm muted">
+            Connect WhatsApp Business, Instagram Business, and Facebook Page in one guided Meta flow.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn-brand px-4 py-2 text-sm"
+              onClick={launchEmbeddedSignup}
+              disabled={metaConnecting || working}
+            >
+              {metaConnecting ? "Connecting..." : "Connect Meta Business"}
+            </button>
+            {!metaConfigId ? (
+              <span className="text-xs text-amber-300">Set NEXT_PUBLIC_META_CONFIG_ID in environment.</span>
+            ) : null}
+          </div>
+        </article>
+
         <article className="glass-card p-4 sm:p-6">
           <h2 className="inline-flex items-center gap-2 font-[var(--font-space-grotesk)] text-xl font-bold">
             <FacebookIcon className="h-5 w-5" />

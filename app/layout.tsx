@@ -13,6 +13,7 @@ const gaMeasurementId =
   process.env.NEXT_PUBLIC_GA_ID ??
   process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ??
   null;
+const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID ?? null;
 
 const authorityGraph = {
   "@context": "https://schema.org",
@@ -204,6 +205,26 @@ gtag('config', '${gaMeasurementId}', {
   anonymize_ip: true
 });`}
             </Script>
+          </>
+        ) : null}
+        {metaAppId ? (
+          <>
+            <Script id="meta-sdk-init" strategy="beforeInteractive">
+              {`window.fbAsyncInit = function() {
+  if (!window.FB) return;
+  window.FB.init({
+    appId: '${metaAppId}',
+    cookie: true,
+    xfbml: false,
+    version: 'v19.0'
+  });
+};`}
+            </Script>
+            <Script
+              src="https://connect.facebook.net/en_US/sdk.js"
+              strategy="afterInteractive"
+              crossOrigin="anonymous"
+            />
           </>
         ) : null}
         <script

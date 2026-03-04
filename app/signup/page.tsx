@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FacebookIcon, GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
+import { GithubIcon, GoogleIcon } from "@/app/components/brand-icons";
 import { BrandLoader } from "@/app/components/brand-loader";
 import { SiteHeader } from "@/app/components/site-header";
 import { loadClientCompanyContext } from "@/lib/client-context";
@@ -29,7 +29,7 @@ type SignupForm = {
   acceptTerms: boolean;
 };
 
-type OAuthProvider = "google" | "github" | "facebook";
+type OAuthProvider = "google" | "github";
 
 type AuthContextState = {
   userId: string;
@@ -519,7 +519,7 @@ export default function SignupPage() {
 
           {!authCompleted ? (
             <div className="mt-7 space-y-5">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => void handleOAuthSignup("google")}
@@ -537,15 +537,6 @@ export default function SignupPage() {
                 >
                   <GithubIcon className="h-4 w-4" />
                   GitHub
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleOAuthSignup("facebook")}
-                  className="btn-ghost inline-flex items-center justify-center gap-2 px-4 py-3 font-semibold"
-                  disabled={loading}
-                >
-                  <FacebookIcon className="h-4 w-4" />
-                  Facebook
                 </button>
               </div>
 
