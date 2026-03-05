@@ -16,8 +16,8 @@ function parseBooleanFlag(value: string | undefined, defaultValue: boolean) {
 
 export async function GET() {
   // Revert command keyword: "fixIP" => set both flags to false.
-  const integrationTempMode = parseBooleanFlag(process.env.INTEGRATION_TEMP_MODE, true);
-  const paymentTempMode = parseBooleanFlag(process.env.PAYMENT_TEMP_MODE, true);
+  const integrationTempMode = parseBooleanFlag(process.env.INTEGRATION_TEMP_MODE, false);
+  const paymentTempMode = parseBooleanFlag(process.env.PAYMENT_TEMP_MODE, false);
 
   return ok({
     integrationTempMode,
