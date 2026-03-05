@@ -21,6 +21,7 @@
   var companyId = scriptEl.getAttribute("data-company");
   var role = scriptEl.getAttribute("data-role") || "sales";
   var title = scriptEl.getAttribute("data-title") || "Well Streak AI";
+  var widgetToken = scriptEl.getAttribute("data-token") || "";
 
   if (!companyId) {
     return;
@@ -120,12 +121,17 @@
   }
 
   async function streamReply(messageText) {
+    var headers = {
+      "Content-Type": "application/json",
+      "x-company-id": companyId,
+    };
+    if (widgetToken) {
+      headers["x-widget-token"] = widgetToken;
+    }
+
     var response = await fetch(widgetOrigin + "/api/ai/stream", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-company-id": companyId,
-      },
+      headers: headers,
       body: JSON.stringify({
         platform: "webchat",
         employeeRole: role,

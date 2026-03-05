@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { fail, ok, resolveCompanyScope } from "@/lib/api";
 import { encryptSecret, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
@@ -45,13 +46,61 @@ async function verifyTelegramToken(token: string) {
     const text = await response.text();
     return { ok: false, details: text };
   }
-  const payload = (await response.json()) as { ok?: boolean; description?: string };
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    description?: string;
+    result?: {
+      id?: number;
+      username?: string;
+      first_name?: string;
+    };
+  };
   if (!payload.ok) {
     return { ok: false, details: payload.description ?? "Invalid Telegram bot token." };
   }
   return {
     ok: true,
     details: "Telegram bot connected.",
+    bot: payload.result ?? null,
+  };
+}
+
+async function configureTelegramWebhook(params: {
+  token: string;
+  webhookUrl: string;
+  webhookSecret: string;
+}) {
+  const response = await fetch(`https://api.telegram.org/bot${params.token}/setWebhook`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      url: params.webhookUrl,
+      secret_token: params.webhookSecret,
+    }),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    return { ok: false, details: text };
+  }
+
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    description?: string;
+  };
+
+  if (!payload.ok) {
+    return {
+      ok: false,
+      details: payload.description ?? "Failed to configure Telegram webhook.",
+    };
+  }
+
+  return {
+    ok: true,
+    details: payload.description ?? "Telegram webhook configured.",
   };
 }
 
@@ -84,6 +133,7 @@ export async function POST(request: Request) {
   }
 
   let result = { ok: true, details: "Connection validated." };
+  let integrationMetadata: Record<string, unknown> | undefined;
   if (body.platform === "facebook" || body.platform === "instagram") {
     if (!body.token) {
       return fail("OAuth token is required.", 400);
@@ -98,24 +148,56 @@ export async function POST(request: Request) {
     if (!body.token) {
       return fail("Telegram bot token is required.", 400);
     }
-    result = await verifyTelegramToken(body.token);
+    const telegramVerification = await verifyTelegramToken(body.token);
+    if (!telegramVerification.ok) {
+      return fail("Integration test failed.", 400, telegramVerification.details);
+    }
+
+    const webhookSecret = crypto.randomBytes(24).toString("hex");
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
+    const webhookUrl = new URL(`/api/telegram/webhook/${scope.companyId}`, appUrl).toString();
+    const webhookResult = await configureTelegramWebhook({
+      token: body.token,
+      webhookUrl,
+      webhookSecret,
+    });
+
+    if (!webhookResult.ok) {
+      return fail("Integration test failed.", 400, webhookResult.details);
+    }
+
+    result = {
+      ok: true,
+      details: `${telegramVerification.details} ${webhookResult.details}`.trim(),
+    };
+    integrationMetadata = {
+      source: "telegram_bot_api",
+      connected_at: new Date().toISOString(),
+      webhook_url: webhookUrl,
+      webhook_secret: encryptSecret(webhookSecret),
+      bot_id: telegramVerification.bot?.id ?? null,
+      bot_username: telegramVerification.bot?.username ?? null,
+      bot_name: telegramVerification.bot?.first_name ?? null,
+    };
   }
 
   if (!result.ok) {
     return fail("Integration test failed.", 400, result.details);
   }
 
+  const upsertPayload: Record<string, unknown> = {
+    company_id: scope.companyId,
+    platform: body.platform,
+    access_token: body.token ? encryptSecret(body.token) : null,
+    is_active: true,
+  };
+  if (integrationMetadata) {
+    upsertPayload.metadata = integrationMetadata;
+  }
+
   const { error: upsertError } = await supabaseServer
     .from("integrations")
-    .upsert(
-      {
-        company_id: scope.companyId,
-        platform: body.platform,
-        access_token: body.token ? encryptSecret(body.token) : null,
-        is_active: true,
-      },
-      { onConflict: "company_id,platform" },
-    );
+    .upsert(upsertPayload, { onConflict: "company_id,platform" });
 
   if (upsertError) {
     return fail("Integration verified but failed to store connection.", 500, upsertError.message);

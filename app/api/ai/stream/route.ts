@@ -8,6 +8,7 @@ import { buildManagerDirectiveRuntimeBrief } from "@/lib/manager-directives";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
+import { buildWidgetCorsHeaders, parseWidgetAllowedOrigins, verifyWidgetToken } from "@/lib/widget-token";
 import {
   applyWorkforceFeedback,
   createWorkforceExecutionPlan,
@@ -36,6 +37,36 @@ type RoleContext = {
   existingBehaviorRules: Record<string, unknown>;
   behaviorRuleTrainingId: string | null;
 };
+
+function normalizeOrigin(origin: string | null) {
+  if (!origin) {
+    return null;
+  }
+  try {
+    return new URL(origin).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function applyCorsHeaders(response: Response, origin: string | null) {
+  if (!origin) {
+    return response;
+  }
+  const corsHeaders = buildWidgetCorsHeaders(origin);
+  Object.entries(corsHeaders).forEach(([key, value]) => {
+    response.headers.set(key, value);
+  });
+  return response;
+}
+
+function isAllowedPreflightOrigin(origin: string | null) {
+  if (!origin) {
+    return false;
+  }
+  const allowedOrigins = parseWidgetAllowedOrigins();
+  return allowedOrigins.length === 0 || allowedOrigins.includes(origin);
+}
 
 function normalizeRole(role?: EmployeeRole): EmployeeRole {
   if (role === "support" || role === "hr") {
@@ -508,8 +539,39 @@ async function resolveRoleContext(params: {
   };
 }
 
+export async function OPTIONS(request: Request) {
+  const origin = normalizeOrigin(request.headers.get("origin"));
+  if (!origin) {
+    return new Response(null, { status: 204 });
+  }
+
+  if (!isAllowedPreflightOrigin(origin)) {
+    return new Response(null, { status: 403 });
+  }
+
+  const response = new Response(null, { status: 204 });
+  applyCorsHeaders(response, origin);
+  response.headers.set("Access-Control-Max-Age", "600");
+  return response;
+}
+
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request)) {
+  const requestOrigin = normalizeOrigin(request.headers.get("origin"));
+  const widgetToken = request.headers.get("x-widget-token");
+  const companyIdHeader = request.headers.get("x-company-id");
+  const isWidgetRequest = Boolean(requestOrigin && widgetToken);
+
+  if (isWidgetRequest) {
+    const verification = verifyWidgetToken({
+      token: widgetToken ?? "",
+      companyId: companyIdHeader,
+      requestOrigin,
+    });
+    if (!verification.ok) {
+      const response = fail("Invalid widget token.", 403, verification.reason);
+      return applyCorsHeaders(response, requestOrigin);
+    }
+  } else if (!isSameOriginRequest(request)) {
     return fail("Invalid request origin.", 403);
   }
 
@@ -519,18 +581,21 @@ export async function POST(request: Request) {
     requireActiveSubscription: true,
   });
   if (!scoped.ok) {
-    return fail(scoped.message, scoped.status, scoped.details);
+    const response = fail(scoped.message, scoped.status, scoped.details);
+    return isWidgetRequest ? applyCorsHeaders(response, requestOrigin) : response;
   }
   const scope = scoped.scope;
 
   const body = (await request.json()) as StreamPayload;
   if (!body.platform || !body.customerIdentifier || !body.message || (!body.employeeRole && !body.agentId)) {
-    return fail("platform, customerIdentifier, message, and either employeeRole or agentId are required.", 400);
+    const response = fail("platform, customerIdentifier, message, and either employeeRole or agentId are required.", 400);
+    return isWidgetRequest ? applyCorsHeaders(response, requestOrigin) : response;
   }
 
   const limiter = checkRateLimit(`ai:stream:${scope.companyId}:${body.customerIdentifier}`, 90, 60_000);
   if (!limiter.allowed) {
-    return fail("Rate limit exceeded. Try again shortly.", 429);
+    const response = fail("Rate limit exceeded. Try again shortly.", 429);
+    return isWidgetRequest ? applyCorsHeaders(response, requestOrigin) : response;
   }
 
   let roleContext: RoleContext;
@@ -543,12 +608,15 @@ export async function POST(request: Request) {
   } catch (error) {
     const details = error instanceof Error ? error.message : String(error);
     if (details.toLowerCase().includes("no hired and active ai employee")) {
-      return fail(details, 403);
+      const response = fail(details, 403);
+      return isWidgetRequest ? applyCorsHeaders(response, requestOrigin) : response;
     }
     if (details.toLowerCase().includes("selected employee")) {
-      return fail(details, 403);
+      const response = fail(details, 403);
+      return isWidgetRequest ? applyCorsHeaders(response, requestOrigin) : response;
     }
-    return fail("Failed to resolve AI context.", 500, details);
+    const response = fail("Failed to resolve AI context.", 500, details);
+    return isWidgetRequest ? applyCorsHeaders(response, requestOrigin) : response;
   }
 
   const history = await fetchConversationHistory({
@@ -709,7 +777,7 @@ export async function POST(request: Request) {
     },
   });
 
-  return new Response(stream, {
+  const response = new Response(stream, {
     status: 200,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
@@ -720,5 +788,6 @@ export async function POST(request: Request) {
       "X-AI-Mode": aiResult.mode,
     },
   });
+  return isWidgetRequest ? applyCorsHeaders(response, requestOrigin) : response;
 }
 

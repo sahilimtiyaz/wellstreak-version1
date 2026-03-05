@@ -61,6 +61,10 @@ export default function IntegrationsPage() {
   const [waToken, setWaToken] = useState("");
   const [waPhoneId, setWaPhoneId] = useState("");
   const [telegramToken, setTelegramToken] = useState("");
+  const [widgetOriginInput, setWidgetOriginInput] = useState("");
+  const [widgetToken, setWidgetToken] = useState("");
+  const [widgetTokenExpiresAt, setWidgetTokenExpiresAt] = useState<string | null>(null);
+  const [widgetIssuing, setWidgetIssuing] = useState(false);
   const [integrationTempMode, setIntegrationTempMode] = useState(false);
   const [showConnectionDelayModal, setShowConnectionDelayModal] = useState(false);
   const [metaConnecting, setMetaConnecting] = useState(false);
@@ -69,13 +73,13 @@ export default function IntegrationsPage() {
     "https://wa.me/919625203491?text=Hello%20WellStreak%20AI,%20I%20need%20help%20with%20Meta%20Integration.";
   const metaConfigId = process.env.NEXT_PUBLIC_META_CONFIG_ID ?? "";
 
-  const widgetSnippet = useMemo(
-    () =>
-      companyId
-        ? `<script src="${typeof window !== "undefined" ? window.location.origin : ""}/widget.js" data-company="${companyId}"><\/script>`
-        : `<script src="https://your-domain.com/widget.js" data-company="COMPANY_ID"><\/script>`,
-    [companyId],
-  );
+  const widgetSnippet = useMemo(() => {
+    const host = typeof window !== "undefined" ? window.location.origin : "https://wellstreakai.com";
+    const origin = widgetOriginInput.trim() || "https://your-domain.com";
+    const company = companyId || "COMPANY_ID";
+    const token = widgetToken || "WIDGET_TOKEN";
+    return `<script src="${host}/widget.js" data-company="${company}" data-origin="${origin}" data-token="${token}"><\/script>`;
+  }, [companyId, widgetOriginInput, widgetToken]);
 
   useEffect(() => {
     let active = true;
@@ -146,6 +150,15 @@ export default function IntegrationsPage() {
     };
     void loadCountdown();
   }, [headers]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    if (!widgetOriginInput) {
+      setWidgetOriginInput(window.location.origin);
+    }
+  }, [widgetOriginInput]);
 
   const connectOAuth = async (platform: "facebook" | "instagram") => {
     if (integrationTempMode) {
@@ -271,6 +284,61 @@ export default function IntegrationsPage() {
     } catch {
       setError("Failed to copy widget snippet.");
     }
+  };
+
+  const issueWidgetToken = async () => {
+    if (!headers || !companyId) {
+      setError("Workspace not ready.");
+      return;
+    }
+
+    const origin = widgetOriginInput.trim();
+    if (!origin) {
+      setError("Enter website origin (example: https://example.com).");
+      return;
+    }
+
+    setWidgetIssuing(true);
+    setError(null);
+    setStatus(null);
+
+    const response = await fetch("/api/widget/token", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ origin }),
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string; details?: string } };
+      setError(payload.error?.message ?? "Failed to generate widget token.");
+      setWidgetIssuing(false);
+      return;
+    }
+
+    const payload = (await response.json().catch(() => null)) as
+      | {
+          data?: {
+            token?: string;
+            origin?: string;
+            expiresAt?: string;
+          };
+        }
+      | null;
+    const token = payload?.data?.token ?? "";
+    if (!token) {
+      setError("Widget token generation returned empty token.");
+      setWidgetIssuing(false);
+      return;
+    }
+
+    setWidgetToken(token);
+    setWidgetOriginInput(payload?.data?.origin ?? origin);
+    setWidgetTokenExpiresAt(payload?.data?.expiresAt ?? null);
+    setStatus("Website widget token generated. Copy the updated script snippet.");
+    setWidgetIssuing(false);
   };
 
   const connectedPlatforms = new Set(integrations.filter((item) => item.is_active).map((item) => item.platform));
@@ -475,6 +543,31 @@ export default function IntegrationsPage() {
             Website Widget
           </h2>
           <p className="mt-2 text-sm muted">Embed this script on your website to activate live chat routing.</p>
+          <div className="mt-3 space-y-2">
+            <input
+              className="input"
+              value={widgetOriginInput}
+              onChange={(event) => {
+                setWidgetOriginInput(event.target.value);
+                setWidgetToken("");
+                setWidgetTokenExpiresAt(null);
+              }}
+              placeholder="Website origin (example: https://example.com)"
+            />
+            <button
+              type="button"
+              className="btn-brand px-4 py-2 text-sm"
+              onClick={() => void issueWidgetToken()}
+              disabled={widgetIssuing}
+            >
+              {widgetIssuing ? "Generating token..." : "Generate Widget Token"}
+            </button>
+            {widgetTokenExpiresAt ? (
+              <p className="text-xs text-emerald-300">Token valid until: {new Date(widgetTokenExpiresAt).toLocaleString()}</p>
+            ) : (
+              <p className="text-xs text-white/60">Generate token after setting your website origin.</p>
+            )}
+          </div>
           <pre className="mt-3 overflow-x-auto rounded-xl border border-white/15 bg-[#090f1c] p-3 text-xs text-cyan-100">{widgetSnippet}</pre>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost inline-flex items-center gap-2 px-3 py-2 text-sm" onClick={() => void copySnippet()}>
