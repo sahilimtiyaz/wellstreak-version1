@@ -25,7 +25,7 @@ type SignupForm = {
   referralSource: string;
   referralCode: string;
   couponCode: string;
-  planType: PlanType;
+  planType: PlanType | "trial";
   acceptTerms: boolean;
 };
 
@@ -37,7 +37,7 @@ type AuthContextState = {
   needsEmailVerification: boolean;
 };
 
-const detailSteps = ["Personal", "Company", "Size", "Industry", "Goals", "Referral", "Plan", "Terms"];
+const detailSteps = ["Personal", "Company", "Size", "Industry", "Goals", "Referral", "Plan"];
 const totalSteps = detailSteps.length + 1;
 
 const goals = [
@@ -80,7 +80,7 @@ export default function SignupPage() {
     referralSource: "Google",
     referralCode: "",
     couponCode: "",
-    planType: "single_monthly",
+    planType: "trial",
     acceptTerms: false,
   });
 
@@ -256,7 +256,7 @@ export default function SignupPage() {
     if (stepIndex === 4 && form.businessGoals.length === 0) {
       return "Please select at least one business goal.";
     }
-    if (stepIndex === 7 && !form.acceptTerms) {
+    if (stepIndex === 5 && !form.acceptTerms) {
       return "Please accept Terms and Privacy Policy to continue.";
     }
     return null;
@@ -648,13 +648,20 @@ export default function SignupPage() {
 
               {step === 3 ? (
                 <select className="input" value={form.industry} onChange={(event) => updateForm("industry", event.target.value)}>
+                  <option>Real Estate</option>
                   <option>Agencies</option>
+                  <option>SaaS</option>
                   <option>E-commerce</option>
+                  <option>D2C Brands</option>
                   <option>Coaching</option>
+                  <option>Consulting</option>
                   <option>Service businesses</option>
+                  <option>Recruitment</option>
                   <option>Startups</option>
                   <option>Healthcare / Wellness</option>
                   <option>Education</option>
+                  <option>Legal Services</option>
+                  <option>Financial Services</option>
                 </select>
               ) : null}
 
@@ -701,11 +708,34 @@ export default function SignupPage() {
                   <p className="text-xs muted">
                     Use a valid referral code to unlock referral discount on the first paid billing cycle.
                   </p>
+                  <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
+                    <input
+                      className="mt-0.5 shrink-0"
+                      type="checkbox"
+                      checked={form.acceptTerms}
+                      onChange={(event) => updateForm("acceptTerms", event.target.checked)}
+                    />
+                    <span>
+                      I accept Terms and Privacy Policy, and agree to referral terms if a referral/coupon code is used.
+                      Referral terms: one code per new workspace, no self-referrals, and rewards apply only after
+                      successful paid conversion.
+                    </span>
+                  </label>
                 </div>
               ) : null}
 
               {step === 6 ? (
                 <div className="space-y-2">
+                  <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
+                    <input
+                      className="mt-0.5 shrink-0"
+                      type="radio"
+                      name="plan"
+                      checked={form.planType === "trial"}
+                      onChange={() => updateForm("planType", "trial")}
+                    />
+                    <span className="text-sm sm:text-base">Activate Free Trial - 7 days (No card required)</span>
+                  </label>
                   <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
                     <input
                       className="mt-0.5 shrink-0"
@@ -747,22 +777,6 @@ export default function SignupPage() {
                     <span className="text-sm sm:text-base">Full AI Team - INR 74,990 / year</span>
                   </label>
                 </div>
-              ) : null}
-
-              {step === 7 ? (
-                <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
-                  <input
-                    className="mt-0.5 shrink-0"
-                    type="checkbox"
-                    checked={form.acceptTerms}
-                    onChange={(event) => updateForm("acceptTerms", event.target.checked)}
-                  />
-                  <span>
-                    I accept Terms and Privacy Policy, and agree to referral terms if a referral/coupon code is used.
-                    Referral terms: one code per new workspace, no self-referrals, and rewards apply only after
-                    successful paid conversion.
-                  </span>
-                </label>
               ) : null}
             </div>
           )}
