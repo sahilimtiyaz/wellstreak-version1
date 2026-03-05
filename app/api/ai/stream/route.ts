@@ -8,6 +8,7 @@ import { buildManagerDirectiveRuntimeBrief } from "@/lib/manager-directives";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
+import { recordInboundOutboundExchange } from "@/lib/universal-inbox";
 import { buildWidgetCorsHeaders, parseWidgetAllowedOrigins, verifyWidgetToken } from "@/lib/widget-token";
 import {
   applyWorkforceFeedback,
@@ -756,6 +757,14 @@ export async function POST(request: Request) {
       analysis: executionPlan.analysis,
       leadProfile: executionPlan.extractedLeadProfile,
       candidateProfile: executionPlan.extractedCandidateProfile,
+    }),
+    recordInboundOutboundExchange({
+      companyId: scope.companyId,
+      platform: body.platform,
+      customerIdentifier: body.customerIdentifier,
+      userMessage: body.message,
+      aiMessage: finalText,
+      aiAgentId: roleContext.source === "ai_agent" ? roleContext.agentId : null,
     }),
   ]);
 

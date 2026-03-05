@@ -38,11 +38,15 @@ const navItems = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/agents/new", label: "Hire Employee" },
   { href: "/dashboard/agents/train", label: "Train Employee" },
+  { href: "/dashboard/automation", label: "Automation" },
+  { href: "/dashboard/inbox", label: "Inbox" },
+  { href: "/dashboard/contacts", label: "Contacts" },
   { href: "/dashboard/integrations", label: "Integrations" },
   { href: "/dashboard/referrals", label: "Referrals" },
   { href: "/dashboard/analytics", label: "Analytics" },
-  { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/reports", label: "Reports" },
+  { href: "/dashboard/ai-intelligence", label: "AI Intelligence" },
+  { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/settings", label: "Settings" },
 ];
 
@@ -72,6 +76,30 @@ const TOUR_STEPS: TourStep[] = [
     href: "/dashboard/agents/train",
   },
   {
+    key: "automation",
+    title: "Build Automation Flows",
+    description:
+      "Configure trigger-condition-action workflows with AI decision nodes so repetitive operations run automatically.",
+    valueNote: "Automation ensures consistent execution across every lead and support interaction.",
+    href: "/dashboard/automation",
+  },
+  {
+    key: "inbox",
+    title: "Run Omnichannel Inbox",
+    description:
+      "Manage WhatsApp, Instagram, Facebook, Telegram, and webchat conversations in one unified command center.",
+    valueNote: "Use AI mode controls and human takeover when risk or escalation appears.",
+    href: "/dashboard/inbox",
+  },
+  {
+    key: "contacts",
+    title: "Track Contact Intelligence",
+    description:
+      "Review customer profile, tags, lead score, purchase intent, and interaction memory across every channel.",
+    valueNote: "Better contact intelligence directly improves conversion probability.",
+    href: "/dashboard/contacts",
+  },
+  {
     key: "integrations",
     title: "Connect Real Channels",
     description:
@@ -94,6 +122,14 @@ const TOUR_STEPS: TourStep[] = [
       "Export stakeholder-ready reports for operations reviews, leadership updates, and growth decisions.",
     valueNote: "Use exports to align teams and defend strategic decisions.",
     href: "/dashboard/reports",
+  },
+  {
+    key: "ai-intelligence",
+    title: "Activate AI Intelligence",
+    description:
+      "Review employee performance, learning events, and apply system-generated improvement suggestions.",
+    valueNote: "This closes the loop between live conversations and continuous optimization.",
+    href: "/dashboard/ai-intelligence",
   },
   {
     key: "billing",

@@ -8,6 +8,7 @@ import { buildManagerDirectiveRuntimeBrief } from "@/lib/manager-directives";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
+import { recordInboundOutboundExchange } from "@/lib/universal-inbox";
 import {
   applyWorkforceFeedback,
   createWorkforceExecutionPlan,
@@ -365,6 +366,16 @@ export async function POST(request: Request) {
         analysis: executionPlan.analysis,
         leadProfile: executionPlan.extractedLeadProfile,
         candidateProfile: executionPlan.extractedCandidateProfile,
+      }),
+    );
+    persistenceTasks.push(
+      recordInboundOutboundExchange({
+        companyId: scope.companyId,
+        platform: body.platform,
+        customerIdentifier: body.customerIdentifier,
+        userMessage: body.message,
+        aiMessage: aiResponse,
+        aiAgentId: liveAgent.id,
       }),
     );
     await Promise.allSettled(persistenceTasks);
