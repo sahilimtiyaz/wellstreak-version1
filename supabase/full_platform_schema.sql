@@ -245,6 +245,7 @@ create table public.referrals (
 
 create index idx_users_company_id on public.users(company_id);
 create index idx_users_referral_code on public.users(referral_code);
+create index if not exists idx_users_id_role on public.users(id, role);
 
 create index idx_onboarding_profiles_user_id on public.onboarding_profiles(user_id);
 create index idx_onboarding_profiles_company_id on public.onboarding_profiles(company_id);
