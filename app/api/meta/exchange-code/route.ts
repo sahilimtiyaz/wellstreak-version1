@@ -4,6 +4,8 @@ import { supabaseServer } from "@/lib/supabase-server";
 import type { IntegrationPlatform } from "@/lib/types";
 import { enforceTrialIntegrationActivation } from "@/lib/trial-limits";
 
+const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION ?? "v21.0";
+
 type ExchangePayload = {
   code?: string;
 };
@@ -30,12 +32,18 @@ type WabaRecord = {
   name?: string;
 };
 
+type PhoneNumberRecord = {
+  id?: string;
+  display_phone_number?: string;
+  verified_name?: string;
+};
+
 async function graphGet<T extends Record<string, unknown>>(
   path: string,
   accessToken: string,
   query: Record<string, string> = {},
 ) {
-  const url = new URL(`https://graph.facebook.com/v19.0/${path.replace(/^\//, "")}`);
+  const url = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/${path.replace(/^\//, "")}`);
   Object.entries(query).forEach(([key, value]) => {
     if (value) {
       url.searchParams.set(key, value);
@@ -56,7 +64,7 @@ async function graphPost(
   accessToken: string,
   body: Record<string, string> = {},
 ) {
-  const response = await fetch(`https://graph.facebook.com/v19.0/${path.replace(/^\//, "")}`, {
+  const response = await fetch(`https://graph.facebook.com/${META_GRAPH_VERSION}/${path.replace(/^\//, "")}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -142,7 +150,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const tokenUrl = new URL("https://graph.facebook.com/v19.0/oauth/access_token");
+    const tokenUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token`);
     tokenUrl.searchParams.set("client_id", appId);
     tokenUrl.searchParams.set("client_secret", appSecret);
     tokenUrl.searchParams.set("redirect_uri", redirectUri);
@@ -160,9 +168,27 @@ export async function POST(request: Request) {
       expires_in?: number;
     };
 
-    const accessToken = tokenPayload.access_token ?? "";
+    let accessToken = tokenPayload.access_token ?? "";
+    let accessTokenExpiresIn = tokenPayload.expires_in;
     if (!accessToken) {
       return fail("Token exchange returned no access token.", 400);
+    }
+
+    const longLivedUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token`);
+    longLivedUrl.searchParams.set("grant_type", "fb_exchange_token");
+    longLivedUrl.searchParams.set("client_id", appId);
+    longLivedUrl.searchParams.set("client_secret", appSecret);
+    longLivedUrl.searchParams.set("fb_exchange_token", accessToken);
+
+    const longLivedResponse = await fetch(longLivedUrl.toString());
+    if (longLivedResponse.ok) {
+      const longLivedPayload = (await longLivedResponse.json().catch(() => null)) as
+        | { access_token?: string; expires_in?: number }
+        | null;
+      if (longLivedPayload?.access_token) {
+        accessToken = longLivedPayload.access_token;
+        accessTokenExpiresIn = longLivedPayload.expires_in;
+      }
     }
 
     const me = await graphGet<{ id?: string; name?: string }>("me", accessToken, {
@@ -180,9 +206,24 @@ export async function POST(request: Request) {
     const firstBusiness = (businesses.data ?? []).find((item) => item?.id)?.id ?? null;
     const firstPage = (accounts.data ?? []).find((item) => item?.id) ?? null;
     const facebookPageId = firstPage?.id ?? null;
+    const facebookPageName = firstPage?.name ?? null;
     const instagramBusinessId = firstPage?.connected_instagram_account?.id ?? null;
+    let instagramUsername: string | null = null;
+    if (instagramBusinessId) {
+      try {
+        const igProfile = await graphGet<{ username?: string }>(instagramBusinessId, accessToken, {
+          fields: "id,username",
+        });
+        instagramUsername = igProfile.username ?? null;
+      } catch {
+        instagramUsername = null;
+      }
+    }
 
     let wabaId: string | null = null;
+    let phoneNumberId: string | null = null;
+    let phoneNumberDisplay: string | null = null;
+    let phoneVerifiedName: string | null = null;
     if (firstBusiness) {
       const wabas = await graphGet<GraphListResponse<WabaRecord>>(
         `${firstBusiness}/owned_whatsapp_business_accounts`,
@@ -190,6 +231,17 @@ export async function POST(request: Request) {
         { fields: "id,name", limit: "25" },
       );
       wabaId = (wabas.data ?? []).find((item) => item?.id)?.id ?? null;
+      if (wabaId) {
+        const phoneNumbers = await graphGet<GraphListResponse<PhoneNumberRecord>>(
+          `${wabaId}/phone_numbers`,
+          accessToken,
+          { fields: "id,display_phone_number,verified_name", limit: "25" },
+        );
+        const firstPhone = (phoneNumbers.data ?? []).find((item) => item?.id) ?? null;
+        phoneNumberId = firstPhone?.id ?? null;
+        phoneNumberDisplay = firstPhone?.display_phone_number ?? null;
+        phoneVerifiedName = firstPhone?.verified_name ?? null;
+      }
     }
 
     let webhookSubscribed = false;
@@ -206,8 +258,8 @@ export async function POST(request: Request) {
     }
 
     const tokenExpiresAt =
-      typeof tokenPayload.expires_in === "number" && tokenPayload.expires_in > 0
-        ? new Date(Date.now() + tokenPayload.expires_in * 1000).toISOString()
+      typeof accessTokenExpiresIn === "number" && accessTokenExpiresIn > 0
+        ? new Date(Date.now() + accessTokenExpiresIn * 1000).toISOString()
         : null;
 
     const { error: metaUpsertError } = await supabaseServer.from("meta_integrations").upsert(
@@ -215,14 +267,20 @@ export async function POST(request: Request) {
         user_id: scope.userId,
         business_id: firstBusiness,
         waba_id: wabaId,
+        phone_number_id: phoneNumberId,
+        phone_number_display: phoneNumberDisplay,
+        phone_verified_name: phoneVerifiedName,
         facebook_page_id: facebookPageId,
         instagram_business_id: instagramBusinessId,
         access_token: encryptSecret(accessToken),
         token_expires_at: tokenExpiresAt,
+        status: "connected",
         metadata: {
           source: "embedded_signup",
           me_id: me.id ?? null,
           me_name: me.name ?? null,
+          facebook_page_name: facebookPageName,
+          instagram_username: instagramUsername,
           webhookSubscribed,
           webhookSubscriptionError,
         },
@@ -243,6 +301,7 @@ export async function POST(request: Request) {
         metadata: {
           businessId: firstBusiness,
           pageId: facebookPageId,
+          pageName: facebookPageName,
         },
       });
       activated.push("facebook");
@@ -255,6 +314,7 @@ export async function POST(request: Request) {
         metadata: {
           businessId: firstBusiness,
           instagramBusinessId,
+          instagramUsername,
         },
       });
       activated.push("instagram");
@@ -267,6 +327,9 @@ export async function POST(request: Request) {
         metadata: {
           businessId: firstBusiness,
           wabaId,
+          phoneNumberId,
+          phoneNumberDisplay,
+          phoneVerifiedName,
         },
       });
       activated.push("whatsapp");
@@ -276,8 +339,12 @@ export async function POST(request: Request) {
       success: true,
       businessId: firstBusiness,
       wabaId,
+      phoneNumberId,
+      phoneNumberDisplay,
       facebookPageId,
+      facebookPageName,
       instagramBusinessId,
+      instagramUsername,
       integrationsActivated: activated,
       webhookSubscribed,
       webhookSubscriptionError,
