@@ -35,25 +35,35 @@ type TourStep = {
 };
 
 const navItems = [
-  { href: "/dashboard", label: "Overview" },
+  { href: "/dashboard/command-center", label: "Command Center" },
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/chat", label: "AI Chat" },
   { href: "/dashboard/agents/new", label: "Hire Employee" },
   { href: "/dashboard/agents/train", label: "Train Employee" },
   { href: "/dashboard/automation", label: "Automation" },
   { href: "/dashboard/inbox", label: "Inbox" },
   { href: "/dashboard/contacts", label: "Contacts" },
   { href: "/dashboard/integrations", label: "Integrations" },
-  { href: "/dashboard/referrals", label: "Referrals" },
   { href: "/dashboard/analytics", label: "Analytics" },
   { href: "/dashboard/reports", label: "Reports" },
   { href: "/dashboard/ai-intelligence", label: "AI Intelligence" },
   { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/settings", label: "Settings" },
+  { href: "/dashboard/referrals", label: "Referrals" },
 ];
 
 const TOUR_STEPS: TourStep[] = [
   {
+    key: "command-center",
+    title: "Business Command Center",
+    description:
+      "Use executive-level intelligence to monitor opportunities, AI performance, and daily strategic recommendations.",
+    valueNote: "Start here for top-level operating visibility across sales, support, and growth.",
+    href: "/dashboard/command-center",
+  },
+  {
     key: "overview",
-    title: "Your AI Command Center",
+    title: "Workspace Dashboard",
     description:
       "Monitor active AI employees, live conversations, conversion quality, and operational health from one control surface.",
     valueNote: "Use this every morning to track real-time business momentum.",
