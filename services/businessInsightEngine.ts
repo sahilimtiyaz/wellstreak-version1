@@ -131,6 +131,28 @@ export type CommandCenterSnapshot = {
   }>;
 };
 
+type QueryErrorLike = {
+  code?: string | null;
+  message?: string | null;
+};
+
+type LegacyConversationRecord = {
+  id: string;
+  employee_id: string | null;
+  platform: string | null;
+  customer_identifier: string | null;
+  message: string | null;
+  sender: "user" | "ai" | "system";
+  created_at: string;
+};
+
+type LegacyEmployeeRow = {
+  id: string;
+  role: string;
+  tone: string | null;
+  is_active: boolean;
+};
+
 function startOfTodayIso() {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
@@ -208,6 +230,169 @@ function buildDailyReportText(params: {
   ].join("\n");
 }
 
+function isMissingRelationError(error: QueryErrorLike | null | undefined) {
+  const message = String(error?.message ?? "").toLowerCase();
+  return error?.code === "42P01" || (message.includes("relation") && message.includes("does not exist"));
+}
+
+function normalizeChannel(value: string | null | undefined): Channel {
+  const normalized = String(value ?? "").toLowerCase();
+  if (normalized === "whatsapp" || normalized === "instagram" || normalized === "facebook" || normalized === "telegram") {
+    return normalized;
+  }
+  return "webchat";
+}
+
+function buildFallbackContacts(messages: LegacyConversationRecord[]) {
+  const contacts = new Map<string, ContactRow>();
+  for (const row of messages) {
+    const identifier = normalizeText(row.customer_identifier);
+    if (!identifier || contacts.has(identifier)) {
+      continue;
+    }
+
+    contacts.set(identifier, {
+      id: identifier,
+      name: identifier.includes("@") ? identifier.split("@")[0] : null,
+      phone: identifier.includes("@") ? null : identifier,
+      email: identifier.includes("@") ? identifier : null,
+      channel_origin: normalizeChannel(row.platform),
+      tags: [],
+      lead_score: 0,
+      purchase_intent: "unknown",
+      last_seen: row.created_at,
+    });
+  }
+
+  return Array.from(contacts.values());
+}
+
+async function fetchFallbackAgents(companyId: string) {
+  const aiAgentsResult = await supabaseServer
+    .from("ai_agents")
+    .select("id,display_name,role_key,role_label,status,is_active")
+    .eq("company_id", companyId)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
+
+  if (!aiAgentsResult.error) {
+    return (aiAgentsResult.data ?? []) as AgentRow[];
+  }
+
+  if (!isMissingRelationError(aiAgentsResult.error)) {
+    throw new Error(aiAgentsResult.error.message ?? "Failed to fetch AI agents.");
+  }
+
+  const legacyEmployeesResult = await supabaseServer
+    .from("employees")
+    .select("id,role,tone,is_active")
+    .eq("company_id", companyId)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
+
+  if (legacyEmployeesResult.error) {
+    if (isMissingRelationError(legacyEmployeesResult.error)) {
+      return [];
+    }
+    throw new Error(legacyEmployeesResult.error.message ?? "Failed to fetch legacy employees.");
+  }
+
+  return ((legacyEmployeesResult.data ?? []) as LegacyEmployeeRow[]).map((row) => ({
+    id: row.id,
+    display_name: row.role === "hr" ? "HR AI" : row.role === "support" ? "Support AI" : "Sales AI",
+    role_key: row.role,
+    role_label: `${row.role.toUpperCase()} AI`,
+    status: row.is_active ? "online" : "offline",
+    is_active: row.is_active,
+  }));
+}
+
+async function fetchLegacyCommandData(companyId: string) {
+  const [legacyMessagesResult, agents, metricsResult] = await Promise.all([
+    supabaseServer
+      .from("conversations")
+      .select("id,employee_id,platform,customer_identifier,message,sender,created_at")
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: false })
+      .limit(6000),
+    fetchFallbackAgents(companyId),
+    supabaseServer
+      .from("employee_performance_metrics")
+      .select(
+        "ai_agent_id,conversations_handled,resolution_rate,escalations,satisfaction_score,response_time_ms,performance_score,period_end",
+      )
+      .eq("company_id", companyId)
+      .order("period_end", { ascending: false })
+      .limit(1200),
+  ]);
+
+  if (legacyMessagesResult.error) {
+    throw new Error(legacyMessagesResult.error.message ?? "Failed to fetch legacy conversations.");
+  }
+
+  const legacyMessages = (legacyMessagesResult.data ?? []) as LegacyConversationRecord[];
+  const messages = legacyMessages
+    .slice()
+    .reverse()
+    .map((row) => {
+      const identifier = normalizeText(row.customer_identifier) || "unknown-customer";
+      const channel = normalizeChannel(row.platform);
+      return {
+        id: row.id,
+        conversation_id: `legacy:${channel}:${identifier}`,
+        contact_id: identifier,
+        channel,
+        direction: row.sender === "user" ? "incoming" : row.sender === "ai" ? "outgoing" : "system",
+        content: row.message,
+        created_at: row.created_at,
+      } satisfies IncomingMessageRow;
+    });
+
+  const conversationsMap = new Map<string, ConversationRow>();
+  for (const row of legacyMessages) {
+    const identifier = normalizeText(row.customer_identifier) || "unknown-customer";
+    const channel = normalizeChannel(row.platform);
+    const conversationId = `legacy:${channel}:${identifier}`;
+    const current = conversationsMap.get(conversationId);
+    if (!current) {
+      conversationsMap.set(conversationId, {
+        id: conversationId,
+        contact_id: identifier,
+        channel,
+        assigned_ai_employee: null,
+        status: "open",
+        escalated_to_human: false,
+        updated_at: row.created_at,
+      });
+      continue;
+    }
+
+    if (row.created_at > current.updated_at) {
+      current.updated_at = row.created_at;
+    }
+  }
+
+  const metrics =
+    metricsResult.error && isMissingRelationError(metricsResult.error)
+      ? []
+      : metricsResult.error
+        ? (() => {
+            throw new Error(metricsResult.error.message ?? "Failed to fetch performance metrics.");
+          })()
+        : ((metricsResult.data ?? []) as PerformanceMetricRow[]);
+
+  const incomingToday = messages.filter((item) => item.direction === "incoming" && item.created_at >= startOfTodayIso());
+
+  return {
+    messages,
+    conversations: Array.from(conversationsMap.values()),
+    contacts: buildFallbackContacts(legacyMessages),
+    agents,
+    metrics,
+    incomingToday,
+  };
+}
+
 async function fetchCommandData(companyId: string) {
   const dayStart = startOfTodayIso();
   const [messagesResult, conversationsResult, contactsResult, agentsResult, metricsResult] = await Promise.all([
@@ -245,6 +430,14 @@ async function fetchCommandData(companyId: string) {
       .limit(1200),
   ]);
 
+  if (
+    isMissingRelationError(messagesResult.error) ||
+    isMissingRelationError(conversationsResult.error) ||
+    isMissingRelationError(contactsResult.error)
+  ) {
+    return fetchLegacyCommandData(companyId);
+  }
+
   if (messagesResult.error) {
     throw new Error(messagesResult.error.message);
   }
@@ -254,18 +447,18 @@ async function fetchCommandData(companyId: string) {
   if (contactsResult.error) {
     throw new Error(contactsResult.error.message);
   }
-  if (agentsResult.error) {
+  if (agentsResult.error && !isMissingRelationError(agentsResult.error)) {
     throw new Error(agentsResult.error.message);
   }
-  if (metricsResult.error) {
+  if (metricsResult.error && !isMissingRelationError(metricsResult.error)) {
     throw new Error(metricsResult.error.message);
   }
 
   const messages = ((messagesResult.data ?? []) as IncomingMessageRow[]).slice().reverse();
   const conversations = (conversationsResult.data ?? []) as ConversationRow[];
   const contacts = (contactsResult.data ?? []) as ContactRow[];
-  const agents = (agentsResult.data ?? []) as AgentRow[];
-  const metrics = (metricsResult.data ?? []) as PerformanceMetricRow[];
+  const agents = agentsResult.error ? await fetchFallbackAgents(companyId) : ((agentsResult.data ?? []) as AgentRow[]);
+  const metrics = metricsResult.error ? [] : ((metricsResult.data ?? []) as PerformanceMetricRow[]);
 
   const incomingToday = messages.filter((item) => item.direction === "incoming" && item.created_at >= dayStart);
   return { messages, conversations, contacts, agents, metrics, incomingToday };
@@ -629,110 +822,114 @@ async function persistSnapshot(companyId: string, snapshot: Omit<CommandCenterSn
   const today = todayDateKey();
   const now = new Date().toISOString();
 
-  await supabaseServer.from("command_center_reports").upsert(
-    {
-      company_id: companyId,
-      report_date: today,
-      report_text: snapshot.dailyReport.text,
-      executive_summary: snapshot.executiveOverview,
-      report_payload: {
-        executiveOverview: snapshot.executiveOverview,
-        strategicInsights: snapshot.strategicInsights,
-        hotLeads: snapshot.hotLeads,
-        trends: snapshot.trends,
+  try {
+    await supabaseServer.from("command_center_reports").upsert(
+      {
+        company_id: companyId,
+        report_date: today,
+        report_text: snapshot.dailyReport.text,
+        executive_summary: snapshot.executiveOverview,
+        report_payload: {
+          executiveOverview: snapshot.executiveOverview,
+          strategicInsights: snapshot.strategicInsights,
+          hotLeads: snapshot.hotLeads,
+          trends: snapshot.trends,
+        },
+        updated_at: now,
       },
-      updated_at: now,
-    },
-    { onConflict: "company_id,report_date" },
-  );
-
-  await supabaseServer.from("lead_intelligence").delete().eq("company_id", companyId).eq("detected_on", today);
-  if (snapshot.hotLeads.length > 0) {
-    await supabaseServer.from("lead_intelligence").insert(
-      snapshot.hotLeads.map((item) => ({
-        company_id: companyId,
-        contact_id: item.contactId,
-        conversation_id: item.conversationId,
-        channel: item.channel,
-        intent_score: item.intentScore,
-        signals: item.signals,
-        recommended_action: item.recommendedAction,
-        status: "open",
-        detected_on: today,
-        detected_at: now,
-        metadata: {
-          customer: item.customer,
-          lastSeen: item.lastSeen,
-        },
-      })),
+      { onConflict: "company_id,report_date" },
     );
-  }
 
-  await supabaseServer.from("employee_performance_reviews").delete().eq("company_id", companyId).eq("review_date", today);
-  if (snapshot.employeeReviews.length > 0) {
-    await supabaseServer.from("employee_performance_reviews").insert(
-      snapshot.employeeReviews.map((item) => ({
-        company_id: companyId,
-        ai_agent_id: item.agentId,
-        review_date: today,
-        conversations_handled: item.conversationsHandled,
-        lead_signals_detected: item.leadSignalsDetected,
-        resolution_rate: item.resolutionRate,
-        customer_satisfaction: item.customerSatisfaction,
-        escalations: item.escalations,
-        response_time_ms: item.responseTimeMs,
-        performance_score: item.performanceScore,
-        strength: item.strength,
-        weakness: item.weakness,
-        suggestion: item.suggestion,
-        metadata: {
-          role: item.role,
-          employeeName: item.employeeName,
-        },
-        updated_at: now,
-      })),
-    );
-  }
+    await supabaseServer.from("lead_intelligence").delete().eq("company_id", companyId).eq("detected_on", today);
+    if (snapshot.hotLeads.length > 0) {
+      await supabaseServer.from("lead_intelligence").insert(
+        snapshot.hotLeads.map((item) => ({
+          company_id: companyId,
+          contact_id: item.contactId,
+          conversation_id: item.conversationId,
+          channel: item.channel,
+          intent_score: item.intentScore,
+          signals: item.signals,
+          recommended_action: item.recommendedAction,
+          status: "open",
+          detected_on: today,
+          detected_at: now,
+          metadata: {
+            customer: item.customer,
+            lastSeen: item.lastSeen,
+          },
+        })),
+      );
+    }
 
-  await supabaseServer.from("business_insights").delete().eq("company_id", companyId).eq("insight_date", today);
-  if (snapshot.strategicInsights.length > 0) {
-    await supabaseServer.from("business_insights").insert(
-      snapshot.strategicInsights.map((item) => ({
-        company_id: companyId,
-        insight_type: item.type,
-        title: item.title,
-        body: item.recommendation,
-        signal_strength: Number((item.signalStrength * 100).toFixed(2)),
-        insight_date: today,
-        metadata: item.metadata ?? {},
-      })),
-    );
-  }
+    await supabaseServer.from("employee_performance_reviews").delete().eq("company_id", companyId).eq("review_date", today);
+    if (snapshot.employeeReviews.length > 0) {
+      await supabaseServer.from("employee_performance_reviews").insert(
+        snapshot.employeeReviews.map((item) => ({
+          company_id: companyId,
+          ai_agent_id: item.agentId,
+          review_date: today,
+          conversations_handled: item.conversationsHandled,
+          lead_signals_detected: item.leadSignalsDetected,
+          resolution_rate: item.resolutionRate,
+          customer_satisfaction: item.customerSatisfaction,
+          escalations: item.escalations,
+          response_time_ms: item.responseTimeMs,
+          performance_score: item.performanceScore,
+          strength: item.strength,
+          weakness: item.weakness,
+          suggestion: item.suggestion,
+          metadata: {
+            role: item.role,
+            employeeName: item.employeeName,
+          },
+          updated_at: now,
+        })),
+      );
+    }
 
-  const existingRecommendations = await supabaseServer
-    .from("automation_recommendations")
-    .select("title")
-    .eq("company_id", companyId)
-    .in("status", ["pending", "applied"]);
+    await supabaseServer.from("business_insights").delete().eq("company_id", companyId).eq("insight_date", today);
+    if (snapshot.strategicInsights.length > 0) {
+      await supabaseServer.from("business_insights").insert(
+        snapshot.strategicInsights.map((item) => ({
+          company_id: companyId,
+          insight_type: item.type,
+          title: item.title,
+          body: item.recommendation,
+          signal_strength: Number((item.signalStrength * 100).toFixed(2)),
+          insight_date: today,
+          metadata: item.metadata ?? {},
+        })),
+      );
+    }
 
-  const existingTitles = new Set((existingRecommendations.data ?? []).map((item) => item.title.trim().toLowerCase()));
-  const toInsert = snapshot.automationSeeds.filter((seed) => !existingTitles.has(seed.title.trim().toLowerCase()));
-  if (toInsert.length > 0) {
-    await supabaseServer.from("automation_recommendations").insert(
-      toInsert.map((seed) => ({
-        company_id: companyId,
-        source: "command_center",
-        title: seed.title,
-        description: seed.description,
-        trigger_config: seed.triggerConfig,
-        action_config: seed.actionConfig,
-        status: "pending",
-        metadata: {
-          signalStrength: seed.signalStrength,
-        },
-        updated_at: now,
-      })),
-    );
+    const existingRecommendations = await supabaseServer
+      .from("automation_recommendations")
+      .select("title")
+      .eq("company_id", companyId)
+      .in("status", ["pending", "applied"]);
+
+    const existingTitles = new Set((existingRecommendations.data ?? []).map((item) => item.title.trim().toLowerCase()));
+    const toInsert = snapshot.automationSeeds.filter((seed) => !existingTitles.has(seed.title.trim().toLowerCase()));
+    if (toInsert.length > 0) {
+      await supabaseServer.from("automation_recommendations").insert(
+        toInsert.map((seed) => ({
+          company_id: companyId,
+          source: "command_center",
+          title: seed.title,
+          description: seed.description,
+          trigger_config: seed.triggerConfig,
+          action_config: seed.actionConfig,
+          status: "pending",
+          metadata: {
+            signalStrength: seed.signalStrength,
+          },
+          updated_at: now,
+        })),
+      );
+    }
+  } catch (error) {
+    console.warn("Command center snapshot persistence skipped.", error);
   }
 }
 

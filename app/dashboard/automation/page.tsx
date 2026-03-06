@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
+import { analyzeInboundMessage } from "@/lib/business-os-intelligence";
 import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 
 type NodeType = "trigger" | "condition" | "action" | "delay" | "ai_decision";
@@ -76,6 +77,8 @@ type SimulationResult = {
   tags: string[];
   shouldEscalate: boolean;
 };
+
+const LOCAL_FLOW_PREFIX = "local-flow-";
 
 const TRIGGERS = [
   { value: "message_received", label: "Customer Message", help: "Triggered when a customer sends a message." },
@@ -221,10 +224,227 @@ function aiPromptToPayload(prompt: string): CreateFlowPayload {
   };
 }
 
+function isLocalFlowId(flowId: string) {
+  return flowId.startsWith(LOCAL_FLOW_PREFIX);
+}
+
+function localStorageKey(companyId: string) {
+  return `wellstreak:automation:${companyId}`;
+}
+
+function mapFlowDetailToListItem(flow: FlowDetail): FlowListItem {
+  const nodeTypeBreakdown: Record<NodeType, number> = {
+    trigger: 0,
+    condition: 0,
+    action: 0,
+    delay: 0,
+    ai_decision: 0,
+  };
+
+  for (const node of flow.nodes) {
+    nodeTypeBreakdown[node.nodeType] += 1;
+  }
+
+  return {
+    id: flow.id,
+    name: flow.name,
+    description: flow.description,
+    triggerType: flow.triggerType,
+    triggerConfig: flow.triggerConfig,
+    isActive: flow.isActive,
+    nodeCount: flow.nodes.length,
+    nodeTypeBreakdown,
+    createdAt: flow.createdAt,
+    updatedAt: flow.updatedAt,
+  };
+}
+
+function readLocalFlows(companyId: string): FlowDetail[] {
+  if (typeof window === "undefined") {
+    return [];
+  }
+
+  try {
+    const raw = window.localStorage.getItem(localStorageKey(companyId));
+    if (!raw) {
+      return [];
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter((item) => item && typeof item.id === "string" && typeof item.name === "string") as FlowDetail[];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalFlows(companyId: string, flows: FlowDetail[]) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.setItem(localStorageKey(companyId), JSON.stringify(flows));
+}
+
+function buildLocalFlow(payload: CreateFlowPayload): FlowDetail {
+  const now = new Date().toISOString();
+  return {
+    id: `${LOCAL_FLOW_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    name: payload.name,
+    description: payload.description,
+    triggerType: payload.triggerType,
+    triggerConfig: payload.triggerConfig,
+    isActive: payload.isActive,
+    createdAt: now,
+    updatedAt: now,
+    nodes: payload.nodes.map((node, index) => ({
+      id: `${LOCAL_FLOW_PREFIX}node-${Date.now().toString(36)}-${index}`,
+      nodeKey: node.nodeKey,
+      nodeType: node.nodeType,
+      label: node.label,
+      positionX: node.positionX ?? 0,
+      positionY: node.positionY ?? 0,
+      config: node.config ?? {},
+      nextNodeKey: node.nextNodeKey ?? null,
+      createdAt: now,
+    })),
+  };
+}
+
+function evaluateLocalCondition(message: string, config: Record<string, unknown>) {
+  const field = String(config.field ?? "message").toLowerCase();
+  if (field !== "message") {
+    return false;
+  }
+
+  const operator = String(config.operator ?? "contains").toLowerCase();
+  const value = String(config.value ?? "").toLowerCase().trim();
+  const normalized = message.toLowerCase();
+
+  if (!value) {
+    return false;
+  }
+
+  if (operator === "equals") {
+    return normalized === value;
+  }
+  if (operator === "starts_with") {
+    return normalized.startsWith(value);
+  }
+  if (operator === "ends_with") {
+    return normalized.endsWith(value);
+  }
+  if (operator === "not_contains") {
+    return !normalized.includes(value);
+  }
+  return normalized.includes(value);
+}
+
+function resolveNextNode(config: Record<string, unknown>, matched: boolean, fallback: string | null) {
+  const branchKey = matched ? "trueNextNodeKey" : "falseNextNodeKey";
+  const branchValue = config[branchKey];
+  if (typeof branchValue === "string" && branchValue.trim()) {
+    return branchValue.trim();
+  }
+  return fallback;
+}
+
+function simulateFlowLocally(flow: FlowDetail, message: string): SimulationResult {
+  const map = new Map(flow.nodes.map((node) => [node.nodeKey, node]));
+  const triggerNode = flow.nodes.find((node) => node.nodeType === "trigger") ?? flow.nodes[0];
+  let currentKey: string | null = triggerNode?.nodeKey ?? null;
+  const trace: Array<Record<string, unknown>> = [];
+  let actionOutput: string | null = null;
+  let recommendedPath = "none";
+  const analysis = analyzeInboundMessage({
+    message,
+    existingLeadScore: 0,
+  });
+
+  for (let step = 0; step < 40 && currentKey; step += 1) {
+    const node = map.get(currentKey);
+    if (!node) {
+      break;
+    }
+
+    if (node.nodeType === "trigger") {
+      trace.push({ step: step + 1, type: "trigger", label: node.label, matched: true });
+      currentKey = node.nextNodeKey;
+      continue;
+    }
+
+    if (node.nodeType === "condition") {
+      const matched = evaluateLocalCondition(message, node.config);
+      trace.push({ step: step + 1, type: "condition", label: node.label, matched });
+      currentKey = resolveNextNode(node.config, matched, node.nextNodeKey);
+      recommendedPath = matched ? "condition_true" : "condition_false";
+      continue;
+    }
+
+    if (node.nodeType === "ai_decision") {
+      const highIntent = analysis.purchaseIntent === "high" || analysis.leadScore >= 75;
+      trace.push({
+        step: step + 1,
+        type: "ai_decision",
+        label: node.label,
+        decision: highIntent ? "high_intent" : "standard_path",
+        leadScore: analysis.leadScore,
+      });
+      currentKey = resolveNextNode(node.config, highIntent, node.nextNodeKey);
+      recommendedPath = highIntent ? "ai_high_intent" : "ai_standard";
+      continue;
+    }
+
+    if (node.nodeType === "delay") {
+      trace.push({
+        step: step + 1,
+        type: "delay",
+        label: node.label,
+        delaySeconds: Number(node.config.delaySeconds ?? 0),
+      });
+      currentKey = node.nextNodeKey;
+      continue;
+    }
+
+    if (node.nodeType === "action") {
+      const actionType = String(node.config.actionType ?? "send_message");
+      const messageTemplate = String(node.config.message ?? "").trim();
+      actionOutput = messageTemplate || `Action executed: ${actionType}`;
+      trace.push({
+        step: step + 1,
+        type: "action",
+        label: node.label,
+        actionType,
+        output: actionOutput,
+      });
+      currentKey = node.nextNodeKey;
+      if (!currentKey) {
+        break;
+      }
+    }
+  }
+
+  return {
+    flowId: flow.id,
+    trace,
+    actionOutput,
+    recommendedPath,
+    leadScore: analysis.leadScore,
+    purchaseIntent: analysis.purchaseIntent,
+    tags: analysis.tags,
+    shouldEscalate: analysis.shouldEscalate,
+  };
+}
+
 export default function AutomationPage() {
   const templatesRef = useRef<HTMLDivElement | null>(null);
+  const [companyId, setCompanyId] = useState<string | null>(null);
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
-  const [flows, setFlows] = useState<FlowListItem[]>([]);
+  const [remoteFlows, setRemoteFlows] = useState<FlowListItem[]>([]);
+  const [localFlows, setLocalFlows] = useState<FlowDetail[]>([]);
   const [selectedFlowId, setSelectedFlowId] = useState("");
   const [flowDetail, setFlowDetail] = useState<FlowDetail | null>(null);
   const [loadingFlows, setLoadingFlows] = useState(true);
@@ -256,6 +476,16 @@ export default function AutomationPage() {
   const [nodeLabel, setNodeLabel] = useState("");
   const [nodeConfigText, setNodeConfigText] = useState("{}");
   const [nodeNextKey, setNodeNextKey] = useState("");
+  const flows = useMemo(() => {
+    const merged = new Map<string, FlowListItem>();
+    for (const flow of remoteFlows) {
+      merged.set(flow.id, flow);
+    }
+    for (const flow of localFlows) {
+      merged.set(flow.id, mapFlowDetailToListItem(flow));
+    }
+    return Array.from(merged.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }, [remoteFlows, localFlows]);
 
   useEffect(() => {
     let active = true;
@@ -263,6 +493,7 @@ export default function AutomationPage() {
       const context = await loadClientCompanyContext();
       if (!active || !context?.companyId) return;
       const scoped = buildClientScopeHeaders(context);
+      setCompanyId(context.companyId);
       if (scoped) setHeaders(scoped);
     };
     void bootstrap();
@@ -271,22 +502,59 @@ export default function AutomationPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!companyId) {
+      setLocalFlows([]);
+      return;
+    }
+    setLocalFlows(readLocalFlows(companyId));
+  }, [companyId]);
+
+  const persistLocalFlows = (updater: FlowDetail[] | ((current: FlowDetail[]) => FlowDetail[])) => {
+    if (!companyId) {
+      return;
+    }
+
+    setLocalFlows((current) => {
+      const next = typeof updater === "function" ? updater(current) : updater;
+      writeLocalFlows(companyId, next);
+      return next;
+    });
+  };
+
   const loadFlows = async (scoped: Record<string, string>) => {
     setLoadingFlows(true);
     const response = await fetch("/api/automation/flows", { headers: scoped, cache: "no-store" });
-    if (!response.ok) return setLoadingFlows(false);
+    if (!response.ok) {
+      setRemoteFlows([]);
+      return setLoadingFlows(false);
+    }
     const payload = (await response.json().catch(() => null)) as { data?: FlowListItem[] } | null;
-    const next = payload?.data ?? [];
-    setFlows(next);
-    if (!selectedFlowId && next[0]?.id) setSelectedFlowId(next[0].id);
-    if (selectedFlowId && !next.some((f) => f.id === selectedFlowId)) setSelectedFlowId(next[0]?.id ?? "");
+    setRemoteFlows(payload?.data ?? []);
     setLoadingFlows(false);
   };
 
-  const loadDetail = async (scoped: Record<string, string>, flowId: string) => {
+  const loadDetail = async (scoped: Record<string, string> | null, flowId: string) => {
     setLoadingDetail(true);
+    const localFlow = localFlows.find((item) => item.id === flowId);
+    if (localFlow) {
+      setFlowDetail({
+        ...localFlow,
+        nodes: localFlow.nodes.map((node) => ({ ...node, config: { ...node.config } })),
+      });
+      setLoadingDetail(false);
+      return;
+    }
+    if (!scoped) {
+      setFlowDetail(null);
+      setLoadingDetail(false);
+      return;
+    }
     const response = await fetch(`/api/automation/flows/${flowId}`, { headers: scoped, cache: "no-store" });
-    if (!response.ok) return setLoadingDetail(false);
+    if (!response.ok) {
+      setFlowDetail(null);
+      return setLoadingDetail(false);
+    }
     const payload = (await response.json().catch(() => null)) as { data?: FlowDetail } | null;
     setFlowDetail(payload?.data ?? null);
     setLoadingDetail(false);
@@ -300,15 +568,40 @@ export default function AutomationPage() {
   }, [headers]);
 
   useEffect(() => {
-    if (!headers || !selectedFlowId) return setFlowDetail(null);
+    if (!selectedFlowId && flows[0]?.id) {
+      setSelectedFlowId(flows[0].id);
+      return;
+    }
+
+    if (selectedFlowId && !flows.some((flow) => flow.id === selectedFlowId)) {
+      setSelectedFlowId(flows[0]?.id ?? "");
+    }
+  }, [flows, selectedFlowId]);
+
+  useEffect(() => {
+    if (!selectedFlowId) return setFlowDetail(null);
     void loadDetail(headers, selectedFlowId);
-  }, [headers, selectedFlowId]);
+  }, [headers, selectedFlowId, localFlows]);
 
   const createFlow = async (payload: CreateFlowPayload, success: string) => {
-    if (!headers) return;
     setCreatingFlow(true);
     setError(null);
     setStatus(null);
+    const saveLocalFlow = (statusMessage: string) => {
+      const localFlow = buildLocalFlow(payload);
+      persistLocalFlows((current) => [localFlow, ...current.filter((item) => item.id !== localFlow.id)]);
+      setSelectedFlowId(localFlow.id);
+      setFlowDetail(localFlow);
+      setStatus(statusMessage);
+      setShowWizard(false);
+      setCreatingFlow(false);
+    };
+
+    if (!headers) {
+      saveLocalFlow(`${success} Saved locally in this workspace.`);
+      return;
+    }
+
     const response = await fetch("/api/automation/flows", {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -316,6 +609,10 @@ export default function AutomationPage() {
     });
     if (!response.ok) {
       const p = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (response.status >= 500) {
+        saveLocalFlow(`${success} Saved locally while automation sync is unavailable.`);
+        return;
+      }
       setError(p?.error?.message ?? "Failed to create flow.");
       return setCreatingFlow(false);
     }
@@ -350,9 +647,22 @@ export default function AutomationPage() {
   };
 
   const saveFlow = async () => {
-    if (!headers || !flowDetail) return;
+    if (!flowDetail) return;
     setSavingFlow(true);
     setError(null);
+
+    if (isLocalFlowId(flowDetail.id) || !headers) {
+      const updatedFlow = {
+        ...flowDetail,
+        updatedAt: new Date().toISOString(),
+      };
+      persistLocalFlows((current) => current.map((item) => (item.id === updatedFlow.id ? updatedFlow : item)));
+      setFlowDetail(updatedFlow);
+      setSavingFlow(false);
+      setStatus("Workflow saved.");
+      return;
+    }
+
     const response = await fetch(`/api/automation/flows/${flowDetail.id}`, {
       method: "PATCH",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -376,19 +686,28 @@ export default function AutomationPage() {
   };
 
   const runSimulation = async () => {
-    if (!headers || !flowDetail || !simulateMessage.trim()) return;
+    if (!flowDetail || !simulateMessage.trim()) return;
     setSimulateLoading(true);
     setError(null);
     setSimulation(null);
+
+    if (isLocalFlowId(flowDetail.id) || !headers) {
+      setSimulation(simulateFlowLocally(flowDetail, simulateMessage.trim()));
+      setSimulateLoading(false);
+      setStatus("Simulation completed.");
+      return;
+    }
+
     const response = await fetch("/api/automation/simulate", {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ flowId: flowDetail.id, message: simulateMessage.trim(), channel: "webchat" }),
     });
     if (!response.ok) {
-      const p = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-      setError(p?.error?.message ?? "Simulation failed.");
-      return setSimulateLoading(false);
+      setSimulation(simulateFlowLocally(flowDetail, simulateMessage.trim()));
+      setSimulateLoading(false);
+      setStatus("Simulation completed in workspace mode.");
+      return;
     }
     const p = (await response.json().catch(() => null)) as { data?: SimulationResult } | null;
     setSimulation(p?.data ?? null);
