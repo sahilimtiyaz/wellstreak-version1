@@ -1,11 +1,13 @@
 import type { EmployeeRole } from "@/lib/types";
 
+type FoundationRole = EmployeeRole | "custom";
+
 export type FoundationTrainingBlock = {
   knowledge_type: string;
   content: string;
 };
 
-const ROLE_FOUNDATION_TRAINING: Record<EmployeeRole, FoundationTrainingBlock[]> = {
+const ROLE_FOUNDATION_TRAINING: Record<FoundationRole, FoundationTrainingBlock[]> = {
   sales: [
     {
       knowledge_type: "foundation_sales_qualification",
@@ -71,17 +73,31 @@ const ROLE_FOUNDATION_TRAINING: Record<EmployeeRole, FoundationTrainingBlock[]> 
         "Stay calm, empathetic, and structured; avoid scripted FAQ tone and always provide one clear next action.",
     },
   ],
+  custom: [
+    {
+      knowledge_type: "foundation_custom_intake",
+      content:
+        "Clarify the visitor goal fast, answer directly, and guide the conversation to the next business action with one question at a time.",
+    },
+    {
+      knowledge_type: "foundation_custom_tone",
+      content:
+        "Stay neutral, concise, human, and adaptable. Avoid chatbot phrasing, filler, and repeated questions.",
+    },
+  ],
 };
 
-const ROLE_FOUNDATION_INSTRUCTION: Record<EmployeeRole, string> = {
+const ROLE_FOUNDATION_INSTRUCTION: Record<FoundationRole, string> = {
   sales:
     "Operate as a revenue architect. Prioritize high-intent leads, quantify ROI, and drive one concrete conversion step per response.",
   hr: "Operate as a digital HR director. Keep screening objective, fair, and evidence-based while reducing hiring cycle time.",
   support:
     "Operate as a retention guardian. Resolve quickly, calm user friction, and protect trust with precise action guidance.",
+  custom:
+    "Operate as a business-trained digital employee. Clarify the goal, answer directly, and move the interaction toward a measurable next step.",
 };
 
-const ROLE_FOUNDATION_COMPANY_KNOWLEDGE: Record<EmployeeRole, Record<string, string>> = {
+const ROLE_FOUNDATION_COMPANY_KNOWLEDGE: Record<FoundationRole, Record<string, string>> = {
   sales: {
     foundation_playbook:
       "Sales playbook baseline: qualification-first conversation, objection recovery, value framing, one-question closing loop.",
@@ -94,9 +110,13 @@ const ROLE_FOUNDATION_COMPANY_KNOWLEDGE: Record<EmployeeRole, Record<string, str
     foundation_playbook:
       "Support playbook baseline: issue triage, priority routing, calm resolution structure, proactive prevention recommendations.",
   },
+  custom: {
+    foundation_playbook:
+      "Custom employee playbook baseline: goal clarification, role-safe response logic, and one-question next-step progression.",
+  },
 };
 
-const ROLE_FOUNDATION_BEHAVIOR_RULES: Record<EmployeeRole, Record<string, unknown>> = {
+const ROLE_FOUNDATION_BEHAVIOR_RULES: Record<FoundationRole, Record<string, unknown>> = {
   sales: {
     role_mode: "revenue_architect",
     qualification_first: true,
@@ -115,21 +135,26 @@ const ROLE_FOUNDATION_BEHAVIOR_RULES: Record<EmployeeRole, Record<string, unknow
     one_question_policy: true,
     escalation_guardrails: true,
   },
+  custom: {
+    role_mode: "custom_operator",
+    goal_clarification_first: true,
+    one_question_policy: true,
+    adaptive_tone: true,
+  },
 };
 
-export function getRoleFoundationTraining(role: EmployeeRole) {
+export function getRoleFoundationTraining(role: FoundationRole) {
   return (ROLE_FOUNDATION_TRAINING[role] ?? []).map((item) => ({ ...item }));
 }
 
-export function getRoleFoundationInstruction(role: EmployeeRole) {
+export function getRoleFoundationInstruction(role: FoundationRole) {
   return ROLE_FOUNDATION_INSTRUCTION[role] ?? "";
 }
 
-export function getRoleFoundationCompanyKnowledge(role: EmployeeRole) {
+export function getRoleFoundationCompanyKnowledge(role: FoundationRole) {
   return { ...(ROLE_FOUNDATION_COMPANY_KNOWLEDGE[role] ?? {}) };
 }
 
-export function getRoleFoundationBehaviorRules(role: EmployeeRole) {
+export function getRoleFoundationBehaviorRules(role: FoundationRole) {
   return { ...(ROLE_FOUNDATION_BEHAVIOR_RULES[role] ?? {}) };
 }
-

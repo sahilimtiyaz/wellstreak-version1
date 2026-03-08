@@ -266,9 +266,13 @@ export async function POST(request: Request) {
             route: "/api/ai/message",
             role: body.employeeRole,
             platform: body.platform,
+            intent: executionPlan.analysis.primaryIntent,
+            conversationLanguage: executionPlan.analysis.conversationLanguage,
             complexity: executionPlan.analysis.complexity,
             riskLevel: executionPlan.analysis.riskLevel,
             shouldEscalate: executionPlan.analysis.shouldEscalate,
+            policyIntent: executionPlan.analysis.policyIntent,
+            rawMessageLength: body.message.length,
           },
         });
     let aiResponse = refineWorkforceResponse({
@@ -390,6 +394,8 @@ export async function POST(request: Request) {
       fallbackUsed: aiResult.fallbackUsed,
       estimatedCostUsd: aiResult.estimatedCostUsd,
       intelligence: {
+        intent: executionPlan.analysis.primaryIntent,
+        conversationLanguage: executionPlan.analysis.conversationLanguage,
         complexity: executionPlan.analysis.complexity,
         riskLevel: executionPlan.analysis.riskLevel,
         shouldEscalate: executionPlan.analysis.shouldEscalate,

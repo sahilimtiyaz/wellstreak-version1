@@ -34,6 +34,8 @@ type RouteInput = {
   metadata?: Record<string, unknown>;
 };
 
+type RoutingComplexity = "low" | "medium" | "high";
+
 export type RouteOutput = {
   text: string;
   provider: AiProvider | "none";
@@ -389,14 +391,14 @@ function buildProviderOrder(mode: AiOptimizationMode, pinned?: {
   primaryProvider: AiProvider | null;
   backupProvider: AiProvider | null;
   freeProvider: AiProvider | null;
-}): AiProvider[] {
+}, taskSeed?: AiProvider[]): AiProvider[] {
   const byMode: Record<AiOptimizationMode, AiProvider[]> = {
     accuracy_optimized: ["openai", "anthropic", "gemini", "groq"],
     speed_optimized: ["groq", "gemini", "openai", "anthropic"],
     cost_optimized: ["groq", "gemini", "openai", "anthropic"],
   };
 
-  const ordered: AiProvider[] = [];
+  const ordered: AiProvider[] = [...(taskSeed ?? [])];
   if (mode === "accuracy_optimized") {
     if (pinned?.primaryProvider) {
       ordered.push(pinned.primaryProvider);
@@ -430,6 +432,61 @@ function buildProviderOrder(mode: AiOptimizationMode, pinned?: {
     "gemini",
     ...unique.filter((provider) => provider !== "groq" && provider !== "gemini"),
   ] as AiProvider[];
+}
+
+function readMetadataString(metadata: Record<string, unknown> | undefined, key: string) {
+  const value = metadata?.[key];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function readMetadataBoolean(metadata: Record<string, unknown> | undefined, key: string) {
+  const value = metadata?.[key];
+  return typeof value === "boolean" ? value : false;
+}
+
+function readMetadataNumber(metadata: Record<string, unknown> | undefined, key: string) {
+  const value = metadata?.[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function inferRoutingComplexity(input: RouteInput): RoutingComplexity | null {
+  const complexity = readMetadataString(input.metadata, "complexity");
+  if (complexity === "low" || complexity === "medium" || complexity === "high") {
+    return complexity;
+  }
+  return null;
+}
+
+function buildTaskAwareProviderSeed(input: RouteInput): AiProvider[] {
+  const complexity = inferRoutingComplexity(input);
+  const rawMessageLength = readMetadataNumber(input.metadata, "rawMessageLength") ?? 0;
+  const intent = (readMetadataString(input.metadata, "intent") ?? "").toLowerCase();
+  const shouldEscalate = readMetadataBoolean(input.metadata, "shouldEscalate");
+  const policyIntent = readMetadataBoolean(input.metadata, "policyIntent");
+  const reasoningRequired =
+    shouldEscalate ||
+    policyIntent ||
+    readMetadataBoolean(input.metadata, "reasoningRequired") ||
+    complexity === "high" ||
+    rawMessageLength > 280;
+
+  if (reasoningRequired) {
+    return ["anthropic", "openai", "gemini", "groq"];
+  }
+
+  const mediumIntent =
+    complexity === "medium" ||
+    rawMessageLength >= 150 ||
+    intent === "customer_support_issue" ||
+    intent === "complaint" ||
+    intent === "hiring_inquiry" ||
+    intent === "product_information";
+
+  if (mediumIntent) {
+    return ["gemini", "groq", "openai", "anthropic"];
+  }
+
+  return ["groq", "gemini", "openai", "anthropic"];
 }
 
 async function callOpenAI(input: RouteInput, model: string, timeoutMs: number): Promise<ProviderResult> {
@@ -726,11 +783,12 @@ export async function routeAiResponse(input: RouteInput): Promise<RouteOutput> {
   const cacheEnabled = resolveResponseCacheEnabled();
   const cacheKeys = buildCacheKeys(runtimeInput, mode);
   const providerModels = resolveProviderModels();
+  const taskAwareSeed = buildTaskAwareProviderSeed(runtimeInput);
   const providers = buildProviderOrder(mode, {
     primaryProvider: preference.primaryProvider,
     backupProvider: preference.backupProvider,
     freeProvider: preference.freeProvider,
-  });
+  }, taskAwareSeed);
   const runnableProviders = providers.filter(
     (provider) => isProviderConfigured(provider) && !isProviderOnCooldown(provider),
   );

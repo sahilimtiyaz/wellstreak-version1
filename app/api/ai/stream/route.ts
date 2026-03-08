@@ -15,6 +15,7 @@ import {
   createWorkforceExecutionPlan,
   refineWorkforceResponse,
   type WorkforceHistoryMessage,
+  type WorkforceRole,
   type WorkforceTrainingBlock,
 } from "@/lib/workforce-os";
 
@@ -28,7 +29,7 @@ type StreamPayload = {
 
 type RoleContext = {
   agentId: string | null;
-  role: EmployeeRole;
+  role: WorkforceRole;
   source: "ai_agent" | "employee";
   companyName: string;
   industry: string | null;
@@ -76,9 +77,12 @@ function normalizeRole(role?: EmployeeRole): EmployeeRole {
   return "sales";
 }
 
-function mapAgentRoleToEmployeeRole(roleKey: string | null | undefined, fallback: EmployeeRole): EmployeeRole {
+function mapAgentRoleToEmployeeRole(roleKey: string | null | undefined, fallback: EmployeeRole): WorkforceRole {
   if (roleKey === "support" || roleKey === "hr" || roleKey === "sales") {
     return roleKey;
+  }
+  if (roleKey === "custom") {
+    return "custom";
   }
   return fallback;
 }
@@ -672,10 +676,13 @@ export async function POST(request: Request) {
           role: roleContext.role,
           platform: body.platform,
           agentId: roleContext.agentId,
+          intent: executionPlan.analysis.primaryIntent,
+          conversationLanguage: executionPlan.analysis.conversationLanguage,
           complexity: executionPlan.analysis.complexity,
           riskLevel: executionPlan.analysis.riskLevel,
           shouldEscalate: executionPlan.analysis.shouldEscalate,
           policyIntent: executionPlan.analysis.policyIntent,
+          rawMessageLength: body.message.length,
         },
       });
   let finalText = refineWorkforceResponse({

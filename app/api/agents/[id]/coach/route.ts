@@ -10,12 +10,13 @@ import {
 } from "@/lib/manager-directives";
 import { checkRateLimit, isSameOriginRequest, logAuditEvent } from "@/lib/security";
 import { supabaseServer } from "@/lib/supabase-server";
-import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
+import type { IntegrationPlatform } from "@/lib/types";
 import {
   applyWorkforceFeedback,
   createWorkforceExecutionPlan,
   refineWorkforceResponse,
   type WorkforceHistoryMessage,
+  type WorkforceRole,
 } from "@/lib/workforce-os";
 
 type CoachPayload = {
@@ -39,9 +40,12 @@ type ChatRow = {
   customer_identifier: string;
 };
 
-function toRole(roleKey: string | null | undefined): EmployeeRole {
+function toRole(roleKey: string | null | undefined): WorkforceRole {
   if (roleKey === "support" || roleKey === "hr" || roleKey === "sales") {
     return roleKey;
+  }
+  if (roleKey === "custom") {
+    return "custom";
   }
   return "sales";
 }
@@ -365,9 +369,13 @@ export async function POST(request: Request, context: RouteContext) {
           role: agent.role_key,
           mode,
           platform,
+          intent: executionPlan.analysis.primaryIntent,
+          conversationLanguage: executionPlan.analysis.conversationLanguage,
           complexity: executionPlan.analysis.complexity,
           riskLevel: executionPlan.analysis.riskLevel,
           shouldEscalate: executionPlan.analysis.shouldEscalate,
+          policyIntent: executionPlan.analysis.policyIntent,
+          rawMessageLength: message.length,
         },
       });
   const responseText = refineWorkforceResponse({
