@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getAllBlogPosts } from "@/lib/blog";
+import { getDistributionDynamicRoutes, getDistributionStaticRoutes } from "@/lib/growth-distribution";
 import { getAllSeoLandingPages, getSeoToolPages } from "@/lib/seo-expansion";
 
 const baseUrl = "https://wellstreakai.com";
@@ -30,6 +31,7 @@ const publicRoutes = [
   "/tools/deep/ai-readiness",
   "/tools/deep/sales-efficiency",
   "/demo",
+  "/demo-transcripts",
   "/contact",
   "/support",
   "/security",
@@ -46,12 +48,14 @@ const publicRoutes = [
   "/meta-demo",
   "/meta-review",
   "/meta-review/deletion-status",
+  ...getDistributionStaticRoutes(),
 ];
 
 function buildSitemapEntries(): MetadataRoute.Sitemap {
   const now = new Date();
+  const uniqueStaticRoutes = Array.from(new Set(publicRoutes));
 
-  const staticEntries: MetadataRoute.Sitemap = publicRoutes.map((route) => ({
+  const staticEntries: MetadataRoute.Sitemap = uniqueStaticRoutes.map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: now,
     changeFrequency: route === "/" ? "daily" : "weekly",
@@ -79,7 +83,14 @@ function buildSitemapEntries(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  return [...staticEntries, ...blogEntries, ...seoLandingEntries, ...toolEntries];
+  const distributionEntries: MetadataRoute.Sitemap = getDistributionDynamicRoutes().map((route) => ({
+    url: `${baseUrl}${route}`,
+    lastModified: now,
+    changeFrequency: "weekly",
+    priority: 0.76,
+  }));
+
+  return [...staticEntries, ...blogEntries, ...seoLandingEntries, ...toolEntries, ...distributionEntries];
 }
 
 const ALL_ENTRIES = buildSitemapEntries();

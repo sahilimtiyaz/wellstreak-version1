@@ -140,6 +140,12 @@ export default function ToolsHubPage() {
           >
             Chat on WhatsApp
           </a>
+          <Link href="/automation-templates" className="btn-ghost px-4 py-2 text-sm font-semibold">
+            Browse Automation Templates
+          </Link>
+          <Link href="/embed-ai-employee-widget" className="btn-ghost px-4 py-2 text-sm font-semibold">
+            Embed AI Widget
+          </Link>
         </div>
       </section>
     </ToolsShell>

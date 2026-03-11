@@ -52,6 +52,9 @@
     ".ws-widget-msg-user{margin-left:auto;background:rgba(30,167,255,.24);border:1px solid rgba(79,209,255,.24)}" +
     ".ws-widget-msg-ai{margin-right:auto;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}" +
     ".ws-widget-foot{padding:10px;border-top:1px solid rgba(255,255,255,.1);display:flex;gap:8px;background:#0A0F1C}" +
+    ".ws-widget-meta{padding:0 10px 10px;background:#0A0F1C}" +
+    ".ws-widget-powered{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:rgba(255,255,255,.62);text-decoration:none}" +
+    ".ws-widget-powered:hover{color:#9EE6FF}" +
     ".ws-widget-input{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:9px 10px;font-size:13px}" +
     ".ws-widget-send{border:0;border-radius:10px;padding:0 14px;background:linear-gradient(135deg,#1EA7FF,#4FD1FF);color:#fff;cursor:pointer;font-weight:700}" +
     ".ws-widget-typing{font-size:11px;color:rgba(255,255,255,.68);padding:0 12px 10px}";
@@ -84,6 +87,15 @@
 
   var foot = document.createElement("div");
   foot.className = "ws-widget-foot";
+  var meta = document.createElement("div");
+  meta.className = "ws-widget-meta";
+  var powered = document.createElement("a");
+  powered.className = "ws-widget-powered";
+  powered.href = widgetOrigin;
+  powered.target = "_blank";
+  powered.rel = "noreferrer";
+  powered.textContent = "Powered by Well Streak AI";
+  meta.appendChild(powered);
 
   var input = document.createElement("input");
   input.className = "ws-widget-input";
@@ -101,6 +113,7 @@
   panel.appendChild(body);
   panel.appendChild(typing);
   panel.appendChild(foot);
+  panel.appendChild(meta);
   shell.appendChild(panel);
 
   document.body.appendChild(shell);

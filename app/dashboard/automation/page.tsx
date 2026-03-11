@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { analyzeInboundMessage } from "@/lib/business-os-intelligence";
 import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
+import { PENDING_TEMPLATE_INSTALL_KEY } from "@/lib/growth-distribution";
 
 type NodeType = "trigger" | "condition" | "action" | "delay" | "ai_decision";
 type TemplateId = "lead_capture" | "support_routing" | "discount_offer" | "follow_up" | "appointment_booking";
@@ -201,6 +202,15 @@ function templatePayload(templateId: TemplateId): CreateFlowPayload {
       { nodeKey: "act_slots", nodeType: "action", label: "Send available slots", config: { actionType: "send_slots", message: "Available: 11:00, 2:30, 5:00. Reply with your preferred slot." } },
     ]),
   };
+}
+
+function templateIdFromPublicSlug(slug: string): TemplateId | null {
+  if (slug === "lead-follow-up-automation") return "lead_capture";
+  if (slug === "whatsapp-support-automation") return "support_routing";
+  if (slug === "instagram-dm-responder") return "discount_offer";
+  if (slug === "inactive-lead-follow-up") return "follow_up";
+  if (slug === "appointment-booking-automation") return "appointment_booking";
+  return null;
 }
 
 function aiPromptToPayload(prompt: string): CreateFlowPayload {
@@ -441,6 +451,7 @@ function simulateFlowLocally(flow: FlowDetail, message: string): SimulationResul
 
 export default function AutomationPage() {
   const templatesRef = useRef<HTMLDivElement | null>(null);
+  const installedTemplateRef = useRef(false);
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [remoteFlows, setRemoteFlows] = useState<FlowListItem[]>([]);
@@ -626,6 +637,33 @@ export default function AutomationPage() {
       await loadDetail(headers, p.data.id);
     }
   };
+
+  useEffect(() => {
+    if (installedTemplateRef.current || !companyId || typeof window === "undefined") {
+      return;
+    }
+
+    const raw = window.localStorage.getItem(PENDING_TEMPLATE_INSTALL_KEY);
+    if (!raw) {
+      return;
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as { slug?: string } | null;
+      const templateId = templateIdFromPublicSlug(parsed?.slug ?? "");
+      window.localStorage.removeItem(PENDING_TEMPLATE_INSTALL_KEY);
+      installedTemplateRef.current = true;
+
+      if (!templateId) {
+        return;
+      }
+
+      void createFlow(templatePayload(templateId), "Marketplace template installed.");
+    } catch {
+      window.localStorage.removeItem(PENDING_TEMPLATE_INSTALL_KEY);
+      installedTemplateRef.current = true;
+    }
+  }, [companyId, headers]);
 
   const addDraftNode = (input: FlowNodeInput) => {
     if (!flowDetail) return;

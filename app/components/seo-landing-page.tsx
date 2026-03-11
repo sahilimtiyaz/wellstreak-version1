@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PublicShareBar } from "@/app/components/public-share-bar";
 import { SiteHeader } from "@/app/components/site-header";
 import {
   buildLandingSchemas,
@@ -95,6 +96,12 @@ export function SeoLandingPageView({ page }: { page: SeoLandingPage }) {
                 </a>
               </div>
             </article>
+
+            <PublicShareBar
+              title={page.h1}
+              url={canonicalUrl}
+              text={page.metaDescription}
+            />
           </div>
 
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
@@ -127,6 +134,8 @@ export function SeoLandingPageView({ page }: { page: SeoLandingPage }) {
                 <Link href="/ai-hr-automation" className="text-cyan-200 hover:text-cyan-100">AI HR Automation</Link>
                 <Link href="/ai-support-automation" className="text-cyan-200 hover:text-cyan-100">AI Support Automation</Link>
                 <Link href="/ai-employee-roi-calculator" className="text-cyan-200 hover:text-cyan-100">AI Employee ROI Calculator</Link>
+                <Link href="/automation-templates" className="text-cyan-200 hover:text-cyan-100">Automation Templates</Link>
+                <Link href="/use-cases" className="text-cyan-200 hover:text-cyan-100">Use Cases</Link>
               </div>
             </section>
           </aside>
