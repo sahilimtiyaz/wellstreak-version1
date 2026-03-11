@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ToolsShell } from "@/components/tools/ToolsShell";
+import { getSeoToolPages } from "@/lib/seo-expansion";
 
 const FAST_TOOLS = [
   {
@@ -56,28 +57,27 @@ const DEEP_TOOLS = [
 export const metadata: Metadata = {
   title: "AI Operations Intelligence Tools | Well Streak AI",
   description:
-    "Explore fast calculators and deep diagnostics for AI revenue leakage, AI readiness, and sales efficiency.",
+    "Explore fast calculators, deep diagnostics, and free AI generators for revenue leakage, AI readiness, and sales efficiency.",
   alternates: {
     canonical: "/tools",
   },
   openGraph: {
     title: "AI Operations Intelligence Tools",
     description:
-      "Structured diagnostics for growth-stage businesses: fast simple tools and deep professional AI operations audits.",
+      "Structured diagnostics for growth-stage businesses: fast tools, deep audits, and free AI generators.",
     url: "https://wellstreakai.com/tools",
     type: "website",
   },
 };
 
 export default function ToolsHubPage() {
+  const generatorTools = getSeoToolPages();
+
   return (
-    <ToolsShell
-      title="AI Operations Intelligence Tools"
-      subtitle="Structured diagnostics for growth-stage businesses."
-    >
+    <ToolsShell title="AI Operations Intelligence Tools" subtitle="Structured diagnostics for growth-stage businesses.">
       <section id="fast" className="glass-card p-6 sm:p-7">
         <p className="text-xs font-semibold tracking-[0.16em] text-cyan-200">FAST SIMPLE TOOLS</p>
-        <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">⚡ Fast Simple Tools</h2>
+        <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">Fast Simple Tools</h2>
         <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {FAST_TOOLS.map((tool) => (
             <article key={tool.href} className="glass-card-soft rounded-xl p-4">
@@ -93,13 +93,29 @@ export default function ToolsHubPage() {
 
       <section id="deep" className="mt-6 glass-card p-6 sm:p-7">
         <p className="text-xs font-semibold tracking-[0.16em] text-cyan-200">DEEP PROFESSIONAL TOOLS</p>
-        <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">🏆 Deep Professional Tools</h2>
+        <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">Deep Professional Tools</h2>
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           {DEEP_TOOLS.map((tool) => (
             <article key={tool.href} className="glass-card-soft rounded-xl p-4">
               <h3 className="font-[var(--font-space-grotesk)] text-xl font-semibold">{tool.title}</h3>
               <p className="mt-2 text-sm muted">{tool.description}</p>
               <Link href={tool.href} className="btn-ghost mt-4 inline-flex px-3 py-2 text-xs font-semibold">
+                Open Tool
+              </Link>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-6 glass-card p-6 sm:p-7">
+        <p className="text-xs font-semibold tracking-[0.16em] text-cyan-200">FREE AI GENERATOR TOOLS</p>
+        <h2 className="mt-2 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">AI Generator Tools</h2>
+        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {generatorTools.map((tool) => (
+            <article key={tool.slug} className="glass-card-soft rounded-xl p-4">
+              <h3 className="font-[var(--font-space-grotesk)] text-xl font-semibold">{tool.title}</h3>
+              <p className="mt-2 text-sm muted">{tool.description}</p>
+              <Link href={`/tools/generators/${tool.slug}`} className="btn-ghost mt-4 inline-flex px-3 py-2 text-xs font-semibold">
                 Open Tool
               </Link>
             </article>
@@ -129,4 +145,3 @@ export default function ToolsHubPage() {
     </ToolsShell>
   );
 }
-
