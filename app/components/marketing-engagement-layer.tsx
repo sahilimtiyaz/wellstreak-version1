@@ -67,6 +67,7 @@ function isMarketingPath(pathname: string) {
     "/signup",
     "/auth",
     "/admin",
+    "/founder",
     "/payment",
     "/api",
   ];
