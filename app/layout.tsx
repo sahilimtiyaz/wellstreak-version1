@@ -82,9 +82,9 @@ export const metadata: Metadata = {
     "Hire, train, and deploy Sales, Support, and HR AI employees across web and messaging platforms.",
   applicationName: "Well Streak AI",
   icons: {
-    icon: [{ url: "/favicon.ico" }],
-    shortcut: ["/favicon.ico"],
-    apple: [{ url: "/apple-touch-icon.png" }],
+    icon: [{ url: "/favicon.png", type: "image/png" }],
+    shortcut: ["/favicon.png"],
+    apple: [{ url: "/favicon.png" }],
   },
   alternates: {
     canonical: "/",

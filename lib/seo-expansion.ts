@@ -842,7 +842,7 @@ export function buildLandingSchemas(page: SeoLandingPage) {
       name: "Well Streak AI",
       logo: {
         "@type": "ImageObject",
-        url: `${BASE_URL}/favicon.ico`,
+        url: `${BASE_URL}/favicon.png`,
       },
     },
     dateModified: new Date().toISOString(),

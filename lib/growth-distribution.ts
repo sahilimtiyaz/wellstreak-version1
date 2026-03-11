@@ -576,7 +576,7 @@ export function buildInsightSchema(insight: PublicInsight) {
       name: "Well Streak AI",
       logo: {
         "@type": "ImageObject",
-        url: `${BASE_URL}/favicon.ico`,
+        url: `${BASE_URL}/favicon.png`,
       },
     },
   };
