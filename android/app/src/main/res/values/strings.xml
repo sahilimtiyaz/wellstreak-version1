@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Well Streak AI</string>
+    <string name="title_activity_main">Well Streak AI</string>
+    <string name="package_name">com.wellstreak.ai</string>
+    <string name="custom_url_scheme">com.wellstreak.ai</string>
+</resources>
