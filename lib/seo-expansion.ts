@@ -90,6 +90,16 @@ const TOOL_PAGES: SeoToolPage[] = [
       `Reply: Thanks for the message. ${input || "I can help with that."} The fastest next step is to confirm what you want to automate first, then I can share the most relevant option.`,
   },
   {
+    slug: "ai-whatsapp-reply-generator",
+    title: "AI WhatsApp Reply Generator",
+    description: "Generate concise WhatsApp replies for leads, support conversations, and follow-up scenarios.",
+    shortLabel: "WhatsApp Reply",
+    promptLabel: "Paste the incoming WhatsApp message or describe the scenario",
+    placeholder: "Example: Customer asked for pricing and wants a quick answer on WhatsApp",
+    generator: (input) =>
+      `WhatsApp reply: Thanks for reaching out on WhatsApp. ${input || "I can help with that."} The quickest next step is to confirm exactly what you need so I can share the right option without delay.`,
+  },
+  {
     slug: "ai-customer-support-reply-generator",
     title: "AI Customer Support Reply Generator",
     description: "Generate calm, structured support replies that acknowledge the issue and move toward resolution.",

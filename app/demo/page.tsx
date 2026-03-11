@@ -28,6 +28,9 @@ export default function DemoPage() {
             <Link href="/signup" className="btn-ghost px-4 py-2 text-sm font-semibold">
               Start Free Trial
             </Link>
+            <Link href="/ai-employee-demo" className="btn-ghost px-4 py-2 text-sm font-semibold">
+              Try Interactive Demo
+            </Link>
             <Link href="/demo-transcripts" className="btn-ghost px-4 py-2 text-sm font-semibold">
               View Demo Transcripts
             </Link>

@@ -64,6 +64,9 @@ export default async function ToolGeneratorPage(props: ToolGeneratorPageProps) {
           <Link href="/#ai-revenue-leakage-audit" className="btn-brand px-4 py-2 text-sm font-semibold">
             Run Revenue Audit
           </Link>
+          <Link href="/ai-employee-demo" className="btn-ghost px-4 py-2 text-sm font-semibold">
+            Try AI Employee Demo
+          </Link>
           <Link href="/signup" className="btn-ghost px-4 py-2 text-sm font-semibold">
             Start Free Trial
           </Link>
