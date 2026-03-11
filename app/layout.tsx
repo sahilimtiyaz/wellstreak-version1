@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { CookieConsentPopup } from "@/app/components/cookie-consent-popup";
 import { FooterGate } from "@/app/components/footer-gate";
+import { MarketingEngagementLayer } from "@/app/components/marketing-engagement-layer";
 import { SupportAssistant } from "@/app/components/support-assistant";
 import Providers from "@/app/providers";
 import "./globals.css";
@@ -190,6 +191,7 @@ export default function RootLayout({
         </div>
 
         <Providers>
+          <MarketingEngagementLayer />
           <div className="app-shell">
             {children}
             <FooterGate />

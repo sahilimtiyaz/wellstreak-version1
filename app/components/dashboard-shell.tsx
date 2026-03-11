@@ -187,6 +187,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
   const [context, setContext] = useState<ClientCompanyContext | null>(null);
   const [countdown, setCountdown] = useState<CountdownPayload | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [themeLight, setThemeLight] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
@@ -237,6 +238,22 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     setTourStep(resolvedStep);
     setShowGuide(true);
   }, [ready]);
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) {
+      document.body.style.removeProperty("overflow");
+      return;
+    }
+
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.removeProperty("overflow");
+    };
+  }, [mobileNavOpen]);
 
   useEffect(() => {
     if (!ready || !showGuide || showWelcome) {
@@ -527,6 +544,14 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  className="btn-ghost px-3 py-2 text-xs font-semibold md:hidden"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Open dashboard navigation"
+                >
+                  <PanelLeftOpen size={16} />
+                </button>
+                <button
+                  type="button"
                   className="btn-ghost px-3 py-2 text-xs font-semibold"
                   onClick={() => setThemeLight((prev) => !prev)}
                 >
@@ -577,6 +602,54 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
                 Skip for Now
               </button>
             </div>
+          </div>
+        </aside>
+      ) : null}
+
+      {mobileNavOpen ? (
+        <aside
+          className="fixed inset-0 z-[70] bg-[#040913]/72 md:hidden"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setMobileNavOpen(false);
+            }
+          }}
+        >
+          <div className="absolute inset-y-0 left-0 flex w-[min(300px,82vw)] flex-col border-r border-white/10 bg-[linear-gradient(180deg,rgba(7,15,34,0.98),rgba(4,10,23,0.98))] shadow-[0_24px_80px_rgba(2,8,22,0.66)] backdrop-blur-xl">
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
+              <div>
+                <p className="text-[10px] font-semibold tracking-[0.18em] text-cyan-200">WORKSPACE MENU</p>
+                <p className="mt-1 font-[var(--font-space-grotesk)] text-lg font-bold text-white">
+                  Well Streak AI
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-ghost px-3 py-2 text-xs font-semibold"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Close dashboard navigation"
+              >
+                <PanelLeftClose size={16} />
+              </button>
+            </div>
+            <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+              {navItems.map((item) => {
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`block rounded-lg px-3 py-2.5 text-sm transition ${
+                      active
+                        ? "bg-[rgba(30,167,255,0.24)] text-white shadow-[0_0_16px_rgba(79,209,255,0.2)]"
+                        : "text-white/75 hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
         </aside>
       ) : null}

@@ -1181,6 +1181,10 @@ a {
   background: rgba(var(--brand-dark-rgb), 0.25);
 }
 
+body.has-app-download-banner .scroll-progress-shell {
+  top: 46px;
+}
+
 .scroll-progress-bar {
   height: 100%;
   width: 100%;
@@ -1204,6 +1208,10 @@ a {
 
 .header-shell {
   position: sticky;
+}
+
+body.has-app-download-banner .header-shell {
+  top: 46px;
 }
 
 .header-glow-line {
