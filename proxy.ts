@@ -31,9 +31,9 @@ function buildCsp(request: NextRequest) {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://www.googletagmanager.com https://cdn.jsdelivr.net",
-    "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com",
-    "child-src 'self' https://checkout.razorpay.com https://api.razorpay.com",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://www.googletagmanager.com https://cdn.jsdelivr.net https://connect.facebook.net https://www.facebook.com",
+    "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://www.facebook.com https://web.facebook.com",
+    "child-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://www.facebook.com https://web.facebook.com",
     [
       "connect-src",
       self,

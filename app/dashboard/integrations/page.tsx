@@ -159,6 +159,26 @@ export default function IntegrationsPage() {
     if (typeof window === "undefined") {
       return;
     }
+
+    if (window.FB) {
+      setSdkReady(true);
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (window.FB) {
+        setSdkReady(true);
+        window.clearInterval(interval);
+      }
+    }, 300);
+
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
     if (!widgetOriginInput) {
       setWidgetOriginInput(window.location.origin);
     }
@@ -413,6 +433,7 @@ export default function IntegrationsPage() {
     xfbml: true,
     version: 'v21.0'
   });
+  window.__wsMetaSdkReady = true;
 };`}
           </Script>
           <Script
@@ -420,7 +441,15 @@ export default function IntegrationsPage() {
             src="https://connect.facebook.net/en_US/sdk.js"
             strategy="afterInteractive"
             crossOrigin="anonymous"
-            onLoad={() => setSdkReady(true)}
+            onLoad={() => {
+              if (window.FB) {
+                setSdkReady(true);
+              }
+            }}
+            onError={() => {
+              setError("Failed to load Meta SDK script.");
+              setSdkReady(false);
+            }}
           />
         </>
       ) : null}
