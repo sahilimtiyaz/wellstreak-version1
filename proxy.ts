@@ -33,6 +33,7 @@ function buildCsp(request: NextRequest) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://www.googletagmanager.com https://cdn.jsdelivr.net",
     "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com",
+    "child-src 'self' https://checkout.razorpay.com https://api.razorpay.com",
     [
       "connect-src",
       self,
@@ -60,9 +61,9 @@ function withSecurityHeaders(request: NextRequest, response: NextResponse) {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  response.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   response.headers.set("Cross-Origin-Resource-Policy", "same-site");
-  response.headers.set("Cross-Origin-Embedder-Policy", "credentialless");
+  response.headers.set("Cross-Origin-Embedder-Policy", "unsafe-none");
   response.headers.set("X-DNS-Prefetch-Control", "off");
   response.headers.set("X-Permitted-Cross-Domain-Policies", "none");
   response.headers.set("Content-Security-Policy", buildCsp(request));
