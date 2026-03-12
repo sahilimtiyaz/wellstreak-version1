@@ -3,6 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import Script from "next/script";
+import { useSearchParams } from "next/navigation";
 import { Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { TelegramIcon, WebchatIcon, WhatsappIcon, InstagramIcon, FacebookIcon } from "@/app/components/brand-icons";
@@ -58,6 +59,7 @@ declare global {
 }
 
 export default function IntegrationsPage() {
+  const searchParams = useSearchParams();
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [companyId, setCompanyId] = useState("");
   const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
@@ -77,6 +79,9 @@ export default function IntegrationsPage() {
 
   const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID ?? "";
   const metaConfigId = process.env.NEXT_PUBLIC_META_CONFIG_ID ?? "";
+  const metaRedirectUri =
+    process.env.NEXT_PUBLIC_META_REDIRECT_URI ??
+    "https://wellstreakai.com/dashboard/integrations";
   const metaHelpUrl =
     "https://wa.me/919625203491?text=Hello%20WellStreak%20AI,%20I%20need%20help%20with%20Meta%20Integration.";
 
@@ -250,6 +255,36 @@ export default function IntegrationsPage() {
     integrations.filter((row) => row.is_active).map((row) => row.platform),
   );
 
+  const isMobileBrowser = () => {
+    if (typeof window === "undefined") {
+      return false;
+    }
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(window.navigator.userAgent);
+  };
+
+  const buildMetaRedirectUrl = () => {
+    const redirect = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+    redirect.searchParams.set("client_id", metaAppId);
+    redirect.searchParams.set("redirect_uri", metaRedirectUri);
+    redirect.searchParams.set("response_type", "code");
+    redirect.searchParams.set("config_id", metaConfigId);
+    redirect.searchParams.set("override_default_response_type", "true");
+    redirect.searchParams.set(
+      "scope",
+      [
+        "business_management",
+        "pages_show_list",
+        "pages_read_engagement",
+        "pages_messaging",
+        "instagram_basic",
+        "instagram_manage_messages",
+        "whatsapp_business_management",
+        "whatsapp_business_messaging",
+      ].join(","),
+    );
+    return redirect.toString();
+  };
+
   const sendCodeToBackend = async (code: string) => {
     if (!headers) {
       setError("Workspace headers missing. Please refresh.");
@@ -276,7 +311,37 @@ export default function IntegrationsPage() {
     setStatus("Meta embedded signup completed. Channels connected.");
     await Promise.allSettled([loadIntegrations(headers), loadMetaStatus(headers)]);
     setMetaConnecting(false);
+
+    if (typeof window !== "undefined") {
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.delete("code");
+      currentUrl.searchParams.delete("state");
+      currentUrl.searchParams.delete("error");
+      currentUrl.searchParams.delete("error_code");
+      currentUrl.searchParams.delete("error_message");
+      currentUrl.searchParams.delete("error_description");
+      window.history.replaceState({}, "", currentUrl.toString());
+    }
   };
+
+  useEffect(() => {
+    const code = searchParams.get("code");
+    const returnedError =
+      searchParams.get("error_message") ??
+      searchParams.get("error_description") ??
+      searchParams.get("error");
+
+    if (returnedError) {
+      setError(returnedError);
+      return;
+    }
+
+    if (!code || !headers || metaConnecting) {
+      return;
+    }
+
+    void sendCodeToBackend(code);
+  }, [headers, metaConnecting, searchParams]);
 
   const launchEmbeddedSignup = () => {
     if (integrationTempMode) {
@@ -305,6 +370,11 @@ export default function IntegrationsPage() {
       (response: EmbeddedSignupResponse) => {
         const code = response?.authResponse?.code ?? response?.code ?? "";
         if (!code) {
+          if (isMobileBrowser()) {
+            setStatus("Redirecting to Meta login...");
+            window.location.assign(buildMetaRedirectUrl());
+            return;
+          }
           setMetaConnecting(false);
           setError("Embedded signup cancelled or authorization code missing.");
           return;
