@@ -259,8 +259,20 @@ export default function BillingPage() {
     });
 
     if (!response.ok) {
-      const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Unable to create payment order.");
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string; details?: unknown };
+      };
+      const detail =
+        typeof payload.error?.details === "string"
+          ? payload.error.details
+          : payload.error?.details
+            ? JSON.stringify(payload.error.details)
+            : "";
+      setError(
+        [payload.error?.message ?? "Unable to create payment order.", detail]
+          .filter(Boolean)
+          .join(" "),
+      );
       setLoadingPlan(null);
       return;
     }

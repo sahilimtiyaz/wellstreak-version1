@@ -32,6 +32,7 @@ function buildCsp(request: NextRequest) {
     "font-src 'self' data:",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://www.googletagmanager.com https://cdn.jsdelivr.net",
+    "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com",
     [
       "connect-src",
       self,
