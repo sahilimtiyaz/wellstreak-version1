@@ -9,6 +9,12 @@ type CreateOrderPayload = {
   planType: PlanType;
 };
 
+function buildRazorpayReceipt(companyId: string) {
+  const compactCompanyId = companyId.replace(/-/g, "").slice(0, 12);
+  const compactTime = Date.now().toString().slice(-10);
+  return `ws_${compactCompanyId}_${compactTime}`.slice(0, 40);
+}
+
 function formatRazorpayError(error: unknown) {
   if (!error) {
     return "Unknown payment provider error.";
@@ -130,7 +136,7 @@ export async function POST(request: Request) {
     const order = await razorpay.orders.create({
       amount: discountedAmountInPaise,
       currency: "INR",
-      receipt: `wellstreak_${scope.companyId}_${Date.now()}`,
+      receipt: buildRazorpayReceipt(scope.companyId),
       notes: {
         company_id: scope.companyId,
         plan_type: body.planType,
