@@ -9,6 +9,61 @@ type CreateOrderPayload = {
   planType: PlanType;
 };
 
+function formatRazorpayError(error: unknown) {
+  if (!error) {
+    return "Unknown payment provider error.";
+  }
+
+  if (typeof error === "string") {
+    return error;
+  }
+
+  if (error instanceof Error) {
+    return error.message || "Unknown payment provider error.";
+  }
+
+  if (typeof error === "object") {
+    const candidate = error as {
+      error?: { description?: string; reason?: string; code?: string; source?: string; step?: string };
+      description?: string;
+      reason?: string;
+      code?: string;
+      source?: string;
+      step?: string;
+      message?: string;
+      statusCode?: number;
+    };
+
+    const nested = candidate.error;
+    const parts = [
+      nested?.description,
+      candidate.description,
+      nested?.reason,
+      candidate.reason,
+      candidate.message,
+      nested?.code,
+      candidate.code,
+      nested?.source,
+      candidate.source,
+      nested?.step,
+      candidate.step,
+      candidate.statusCode ? `status:${candidate.statusCode}` : null,
+    ].filter(Boolean);
+
+    if (parts.length > 0) {
+      return parts.join(" | ");
+    }
+
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return "Unknown payment provider error.";
+    }
+  }
+
+  return "Unknown payment provider error.";
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return fail("Invalid request origin.", 403);
@@ -115,6 +170,6 @@ export async function POST(request: Request) {
       finalAmountInInr: discountedAmountInInr,
     });
   } catch (error) {
-    return fail("Failed to create payment order.", 500, String(error));
+    return fail("Failed to create payment order.", 500, formatRazorpayError(error));
   }
 }
