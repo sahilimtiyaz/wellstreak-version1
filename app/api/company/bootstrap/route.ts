@@ -9,6 +9,7 @@ import { isSameOriginRequest } from "@/lib/security";
 import { ensureCompanySubscriptionRecord } from "@/lib/subscription";
 import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
+import { sendWorkspaceWelcomeEmail } from "@/lib/workspace-email";
 
 type BootstrapPayload = {
   userId?: string;
@@ -352,6 +353,19 @@ export async function POST(request: Request) {
       referral_source: null,
       completed_at: null,
     });
+
+    if (createdCompany) {
+      void sendWorkspaceWelcomeEmail({
+        userId,
+        companyId,
+        email: body.email ?? null,
+        fullName: body.fullName ?? null,
+      }).then((result) => {
+        if (!result.ok) {
+          console.error("[workspace-welcome-email]", result.error);
+        }
+      });
+    }
 
     return ok({
       userId,

@@ -267,6 +267,8 @@ export async function POST(request: Request) {
             role: body.employeeRole,
             platform: body.platform,
             intent: executionPlan.analysis.primaryIntent,
+            nextAction: executionPlan.analysis.nextAction,
+            conversationStage: executionPlan.analysis.conversationStage,
             conversationLanguage: executionPlan.analysis.conversationLanguage,
             complexity: executionPlan.analysis.complexity,
             riskLevel: executionPlan.analysis.riskLevel,

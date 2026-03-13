@@ -5,6 +5,7 @@ import {
   detectConversationLanguage,
   type ConversationLanguage,
 } from "@/lib/conversation-language";
+import { buildManagerDirectiveRuntimeBrief } from "@/lib/manager-directives";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 
 export type WorkforceRole = EmployeeRole | "custom";
@@ -117,6 +118,25 @@ type FollowUpStep = {
   messageFrame: string;
 };
 
+type ConversationStage = "greeting" | "qualification" | "solution" | "decision" | "follow_up";
+type WorkforceAction =
+  | "ask_business_type"
+  | "ask_budget"
+  | "offer_demo"
+  | "share_pricing"
+  | "schedule_meeting"
+  | "follow_up"
+  | "request_order_id"
+  | "diagnose_issue"
+  | "suggest_solution"
+  | "escalate_to_human"
+  | "ask_experience"
+  | "ask_location"
+  | "ask_expected_salary"
+  | "shortlist_candidate"
+  | "reject_candidate"
+  | "clarify_need";
+
 type CollaborationHandoff = {
   fromRole: WorkforceRole;
   toRole: WorkforceRole | "operations";
@@ -126,7 +146,15 @@ type CollaborationHandoff = {
 
 export type WorkforceAnalysis = {
   objective: ObjectiveProfile;
+  workspaceIdentity: {
+    companyName: string;
+    industry: string;
+    services: string[];
+    roleTitle: string;
+  };
   primaryIntent: PrimaryIntent;
+  conversationStage: ConversationStage;
+  nextAction: WorkforceAction;
   conversationLanguage: ConversationLanguage;
   complexity: ComplexityLevel;
   riskLevel: RiskLevel;
@@ -162,6 +190,15 @@ export type WorkforceAnalysis = {
     vector: number[];
   }>;
   supportTicket: SupportTicketDraft | null;
+  memoryState: {
+    customerName: string | null;
+    customerGoal: string | null;
+    conversationStage: ConversationStage;
+    interestLevel: "low" | "medium" | "high";
+    budget: string | null;
+    previousQuestions: string[];
+    decisionStatus: string;
+  };
 };
 
 export type WorkforceExecutionPlan = {
@@ -1782,6 +1819,148 @@ function readCustomerMemory(existing: Record<string, unknown>, memoryScopeKey: s
   return safeObject(customers[customerIdentifier]);
 }
 
+function titleCaseRole(role: WorkforceRole) {
+  if (role === "hr") {
+    return "HR Employee";
+  }
+  if (role === "support") {
+    return "Support Employee";
+  }
+  if (role === "sales") {
+    return "Sales Employee";
+  }
+  return "Custom Employee";
+}
+
+function inferWorkspaceServices(training: WorkforceTrainingBlock[]) {
+  const extracted = training
+    .filter((item) => /faq|service|product|pricing|policy|knowledge|doc/i.test(item.knowledge_type))
+    .flatMap((item) =>
+      item.content
+        .split(/[\n,.|]/)
+        .map((part) => normalizeText(part))
+        .filter((part) => part.length >= 6 && part.length <= 80),
+    );
+
+  return Array.from(new Set(extracted)).slice(0, 6);
+}
+
+function inferConversationStage(params: {
+  history: WorkforceHistoryMessage[];
+  primaryIntent: PrimaryIntent;
+  sales: SalesAnalysis | null;
+  support: SupportAnalysis | null;
+  customerMemory: Record<string, unknown>;
+}) {
+  const storedStage = typeof params.customerMemory.conversation_stage === "string"
+    ? params.customerMemory.conversation_stage.toLowerCase()
+    : "";
+  if (storedStage === "greeting" || storedStage === "qualification" || storedStage === "solution" || storedStage === "decision" || storedStage === "follow_up") {
+    return storedStage as ConversationStage;
+  }
+
+  if (params.history.length <= 1) {
+    return "greeting";
+  }
+  if (params.primaryIntent === "customer_support_issue" || params.primaryIntent === "complaint") {
+    return params.support?.priority === "high" ? "solution" : "qualification";
+  }
+  if (params.sales?.status === "hot") {
+    return "decision";
+  }
+  if (params.primaryIntent === "pricing_request" || params.primaryIntent === "sales_inquiry") {
+    return "qualification";
+  }
+  return "solution";
+}
+
+function inferNextAction(params: {
+  role: WorkforceRole;
+  stage: ConversationStage;
+  primaryIntent: PrimaryIntent;
+  sales: SalesAnalysis | null;
+  support: SupportAnalysis | null;
+  hr: HrAnalysis | null;
+  customerMemory: Record<string, unknown>;
+  managerRuntimeBrief: string;
+  hasKnowledge: boolean;
+}) {
+  const mandatoryFields = Array.isArray(params.customerMemory.mandatory_fields)
+    ? (params.customerMemory.mandatory_fields as unknown[]).map((item) => String(item).toLowerCase())
+    : [];
+
+  if (params.role === "sales") {
+    if (mandatoryFields.includes("budget") && !(typeof params.customerMemory.budget === "string" && params.customerMemory.budget.trim())) {
+      return "ask_budget";
+    }
+    if (params.stage === "decision" && params.sales?.status === "hot") {
+      return params.managerRuntimeBrief.toLowerCase().includes("meeting booking workflow: enabled")
+        ? "schedule_meeting"
+        : "share_pricing";
+    }
+    if (params.primaryIntent === "pricing_request" && params.hasKnowledge) {
+      return "share_pricing";
+    }
+    return "ask_business_type";
+  }
+
+  if (params.role === "support") {
+    if (params.support?.category === "billing") {
+      return "request_order_id";
+    }
+    if (params.support?.priority === "high") {
+      return "escalate_to_human";
+    }
+    return params.stage === "solution" ? "suggest_solution" : "diagnose_issue";
+  }
+
+  if (params.role === "hr") {
+    if (params.hr?.status === "shortlisted") {
+      return "shortlist_candidate";
+    }
+    if (params.hr?.status === "rejected") {
+      return "reject_candidate";
+    }
+    return "ask_experience";
+  }
+
+  if (params.stage === "follow_up") {
+    return "follow_up";
+  }
+  return "clarify_need";
+}
+
+function inferCustomerGoal(message: string, primaryIntent: PrimaryIntent) {
+  const cleaned = normalizeText(message).slice(0, 140);
+  if (cleaned) {
+    return cleaned;
+  }
+  return primaryIntent.replace(/_/g, " ");
+}
+
+function inferDecisionStatus(stage: ConversationStage, shouldEscalate: boolean) {
+  if (shouldEscalate) {
+    return "escalation_required";
+  }
+  if (stage === "decision") {
+    return "decision_pending";
+  }
+  if (stage === "solution") {
+    return "solution_in_progress";
+  }
+  return "open";
+}
+
+function sanitizeRoleSystemPrompt(prompt: string | null | undefined) {
+  if (!prompt) {
+    return "";
+  }
+  if (/well\s*streak ai/i.test(prompt)) {
+    return "";
+  }
+  return normalizeText(prompt);
+}
+
 export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceExecutionPlan {
   const objective = getObjectiveProfile(input.role);
   const sentimentScore = computeSentimentScore(input.userMessage);
@@ -1895,6 +2074,8 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   const shortTermContext = storedShortTerm && storedShortTerm.recentMessages.length > 0
     ? storedShortTerm
     : liveCompressedContext;
+  const workspaceServices = inferWorkspaceServices(input.training);
+  const managerRuntimeBrief = buildManagerDirectiveRuntimeBrief(behaviorRules);
 
   const knowledgeSeed = [input.userMessage, managerDirective, strategyNotes.join(" ")].filter(Boolean).join("\n");
   const rankedKnowledge = selectRelevantTrainingBlocks({
@@ -1905,10 +2086,54 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   const trainingBrief = rankedKnowledge
     .map((item) => `- [${item.block.knowledge_type}] ${item.block.content}`)
     .join("\n");
+  const conversationStage = inferConversationStage({
+    history: input.history,
+    primaryIntent,
+    sales,
+    support,
+    customerMemory,
+  });
+  const nextAction = inferNextAction({
+    role: input.role,
+    stage: conversationStage,
+    primaryIntent,
+    sales,
+    support,
+    hr,
+    customerMemory,
+    managerRuntimeBrief,
+    hasKnowledge: rankedKnowledge.length > 0,
+  });
+  const memoryState = {
+    customerName: typeof customerMemory.customer_name === "string" ? customerMemory.customer_name : null,
+    customerGoal:
+      (typeof customerMemory.customer_goal === "string" ? customerMemory.customer_goal : null) ||
+      inferCustomerGoal(input.userMessage, primaryIntent),
+    conversationStage,
+    interestLevel:
+      sales?.status === "hot" ? "high" :
+      sales?.status === "warm" || intentSignals.buyingIntent >= 0.35 ? "medium" : "low",
+    budget:
+      typeof customerMemory.budget === "string"
+        ? customerMemory.budget
+        : intentSignals.budgetSignal >= 0.2
+          ? "mentioned"
+          : null,
+    previousQuestions: shortTermContext.openQuestions.slice(0, 4),
+    decisionStatus: inferDecisionStatus(conversationStage, risk.escalate || support?.priority === "high"),
+  } satisfies WorkforceAnalysis["memoryState"];
 
   const analysis: WorkforceAnalysis = {
     objective,
+    workspaceIdentity: {
+      companyName: input.companyName,
+      industry: input.industry?.trim() || "General",
+      services: workspaceServices,
+      roleTitle: titleCaseRole(input.role),
+    },
     primaryIntent,
+    conversationStage,
+    nextAction,
     conversationLanguage,
     complexity,
     riskLevel: risk.level,
@@ -1939,12 +2164,23 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
       vector: entry.embedding,
     })),
     supportTicket,
+    memoryState,
   };
 
+  const roleConfigurationNotes = sanitizeRoleSystemPrompt(input.systemPrompt);
   const systemPrompt = [
-    input.systemPrompt ?? `You are ${objective.objectiveTitle} at ${input.companyName}.`,
-    "Behave like a trained human employee, not a generic chatbot.",
+    `You are an employee working inside the company: ${input.companyName}.`,
+    `Company industry: ${input.industry?.trim() || "General"}.`,
+    `Company services: ${workspaceServices.length > 0 ? workspaceServices.join(", ") : "Use approved workspace knowledge only."}`,
+    `Your role in this company: ${titleCaseRole(input.role)}.`,
+    "Your goal: serve customers and help the company achieve its objectives.",
+    "Never mention WellStreak AI.",
+    "Never say you are an AI assistant.",
+    "Always behave as a real staff member of the company.",
+    roleConfigurationNotes ? `Role configuration notes: ${roleConfigurationNotes}` : "",
     buildLanguageReplyDirective(conversationLanguage),
+    "Manager Rules (Highest Priority):",
+    managerDirective || managerRuntimeBrief || "- No manager rule overrides are currently stored.",
     `Primary objective: ${objective.primaryObjective}`,
     `Secondary objective: ${objective.secondaryObjective}`,
     `Industry guidance: ${industryTone}`,
@@ -1955,6 +2191,8 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     "- Never repeat a question the customer already answered.",
     "- Answer first, then move the conversation to the next business step.",
     "- Sound natural and professional, never robotic.",
+    "- Prioritize approved workspace knowledge over general knowledge.",
+    "- If company knowledge is missing, ask one precise clarifying question instead of guessing.",
     "- Never use phrases like 'As an AI', 'Based on the information provided', 'To ensure we are aligned', or 'Let me assist you with that inquiry'.",
     "- Never reveal internal analysis, memory, scoring, KPIs, or workflow labels.",
     analysis.shouldEscalate
@@ -1970,6 +2208,8 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     `Tone target: ${input.tone}`,
     `Detected language: ${conversationLanguage}`,
     `Detected intent: ${primaryIntent}`,
+    `Conversation stage: ${conversationStage}`,
+    `Next best action: ${nextAction}`,
     `Complexity: ${analysis.complexity}`,
     `Risk: ${analysis.riskLevel}`,
     analysis.sales ? `Sales status: ${analysis.sales.status} (${analysis.sales.totalScore})` : "",
@@ -1978,7 +2218,11 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     analysis.strategicFocus.length > 0 ? `Current focus: ${analysis.strategicFocus.join(" | ")}` : "",
     `Recent context: ${shortTermContext.summary || "No prior context."}`,
     managerDirective ? `Manager instruction: ${managerDirective}` : "",
+    managerRuntimeBrief ? `Manager runtime rules: ${managerRuntimeBrief.replace(/\n/g, " | ")}` : "",
     strategyNotes.length > 0 ? `Strategy notes: ${strategyNotes.join(" | ")}` : "",
+    `Customer goal: ${memoryState.customerGoal ?? "Unknown"}`,
+    `Decision status: ${memoryState.decisionStatus}`,
+    memoryState.previousQuestions.length > 0 ? `Previously asked questions: ${memoryState.previousQuestions.join(" | ")}` : "",
     priorObjections.length > 0 ? `Past objections: ${priorObjections.join(", ")}` : "",
     priorSupport.length > 0 ? `Past support history: ${priorSupport.join(", ")}` : "",
     priorCandidate.length > 0 ? `Past candidate history: ${priorCandidate.join(", ")}` : "",
@@ -1988,6 +2232,7 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     "",
     "Reply job:",
     "- Identify the next best business move from the detected intent.",
+    "- Make the reply sound like an experienced employee inside the customer's company workspace.",
     "- Answer directly if enough information exists.",
     "- If information is missing, ask the next single best question only.",
     "- Keep the reply compact and human.",
@@ -2101,6 +2346,12 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
   customerState.customer_identifier = input.customerIdentifier;
   customerState.intent_signals = input.analysis.intentSignals;
   customerState.strategic_focus = input.analysis.strategicFocus;
+  customerState.customer_goal = input.analysis.memoryState.customerGoal;
+  customerState.conversation_stage = input.analysis.conversationStage;
+  customerState.interest_level = input.analysis.memoryState.interestLevel;
+  customerState.budget = input.analysis.memoryState.budget;
+  customerState.previous_questions = input.analysis.memoryState.previousQuestions;
+  customerState.decision_status = input.analysis.memoryState.decisionStatus;
 
   const managerDirective = inferManagerDirective(input.userMessage);
   if (managerDirective) {

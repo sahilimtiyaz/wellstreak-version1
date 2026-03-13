@@ -11,6 +11,7 @@ import { isSameOriginRequest } from "@/lib/security";
 import { ensureCompanySubscriptionRecord } from "@/lib/subscription";
 import { assertSupabaseServerConfig, supabaseServer } from "@/lib/supabase-server";
 import { buildUserProfilePayload, isUsersEmailColumnMissing } from "@/lib/user-profile";
+import { sendWorkspaceWelcomeEmail } from "@/lib/workspace-email";
 
 type CompanyCreatePayload = {
   companyName: string;
@@ -349,6 +350,17 @@ export async function POST(request: Request) {
       return fail("Missing x-user-id header.", 401);
     }
 
+    let authUserEmail: string | null = null;
+    let authUserName: string | null = null;
+    if (bearerToken) {
+      const authResult = await supabaseServer.auth.getUser(bearerToken);
+      authUserEmail = authResult.data.user?.email ?? null;
+      authUserName =
+        typeof authResult.data.user?.user_metadata?.full_name === "string"
+          ? authResult.data.user.user_metadata.full_name
+          : null;
+    }
+
     const body = (await request.json()) as CompanyCreatePayload;
     if (!body.companyName || !body.industry || !body.size || !body.country || !body.selectedPlan) {
       return fail("Missing required onboarding fields.", 400);
@@ -365,7 +377,7 @@ export async function POST(request: Request) {
 
     const { data: userRecord, error: userRecordError } = await supabaseServer
       .from("users")
-      .select("id, company_id")
+      .select("id, company_id, email, full_name")
       .eq("id", userId)
       .maybeSingle();
 
@@ -528,6 +540,17 @@ export async function POST(request: Request) {
     if (!referralResult.ok) {
       return fail("Company created but referral apply failed.", 500, referralResult.error);
     }
+
+    void sendWorkspaceWelcomeEmail({
+      userId,
+      companyId: company.id,
+      email: authUserEmail ?? (typeof userRecord?.email === "string" ? userRecord.email : null),
+      fullName: authUserName ?? (typeof userRecord?.full_name === "string" ? userRecord.full_name : null),
+    }).then((result) => {
+      if (!result.ok) {
+        console.error("[workspace-welcome-email]", result.error);
+      }
+    });
 
     return ok(toCompanyResponse(company), 201);
   } catch (error) {

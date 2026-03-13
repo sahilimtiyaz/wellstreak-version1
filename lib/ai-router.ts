@@ -461,9 +461,16 @@ function buildTaskAwareProviderSeed(input: RouteInput): AiProvider[] {
   const complexity = inferRoutingComplexity(input);
   const rawMessageLength = readMetadataNumber(input.metadata, "rawMessageLength") ?? 0;
   const intent = (readMetadataString(input.metadata, "intent") ?? "").toLowerCase();
+  const nextAction = (readMetadataString(input.metadata, "nextAction") ?? "").toLowerCase();
+  const route = (readMetadataString(input.metadata, "route") ?? "").toLowerCase();
   const shouldEscalate = readMetadataBoolean(input.metadata, "shouldEscalate");
   const policyIntent = readMetadataBoolean(input.metadata, "policyIntent");
+  const strategicConversation =
+    route.includes("/coach") ||
+    nextAction === "schedule_meeting" ||
+    nextAction === "shortlist_candidate";
   const reasoningRequired =
+    strategicConversation ||
     shouldEscalate ||
     policyIntent ||
     readMetadataBoolean(input.metadata, "reasoningRequired") ||
@@ -477,6 +484,8 @@ function buildTaskAwareProviderSeed(input: RouteInput): AiProvider[] {
   const mediumIntent =
     complexity === "medium" ||
     rawMessageLength >= 150 ||
+    intent === "sales_inquiry" ||
+    intent === "pricing_request" ||
     intent === "customer_support_issue" ||
     intent === "complaint" ||
     intent === "hiring_inquiry" ||
