@@ -104,10 +104,10 @@ export async function POST(request: Request) {
     const raw = await request.text();
     const params = new URLSearchParams(raw);
     const signedRequest = params.get("signed_request") ?? "";
-    const appSecret = process.env.FACEBOOK_APP_SECRET ?? "";
+    const appSecret = process.env.META_APP_SECRET ?? process.env.FACEBOOK_APP_SECRET ?? "";
 
     if (!signedRequest || !appSecret) {
-      return fail("signed_request or FACEBOOK_APP_SECRET is missing.", 400);
+      return fail("signed_request or Meta app secret is missing.", 400);
     }
 
     const payload = verifySignedRequest(signedRequest, appSecret);

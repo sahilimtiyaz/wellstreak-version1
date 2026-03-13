@@ -10,69 +10,62 @@ type PermissionUsage = {
 
 const permissionUsage: PermissionUsage[] = [
   {
-    permission: "public_profile",
-    purpose: "Identify reviewer account in OAuth session before workspace integration is stored.",
-    apiCalls: ["/me"],
-    uiPath: "Login -> Dashboard -> Integrations",
-  },
-  {
     permission: "pages_show_list",
-    purpose: "List the pages the reviewer manages and attach selected page to company workspace.",
+    purpose: "List the Facebook Pages the business owner manages during Meta connection.",
     apiCalls: ["/me/accounts"],
-    uiPath: "Dashboard -> Integrations -> Connect Facebook",
+    uiPath: "Login -> Dashboard -> Integrations -> Connect Meta Business",
   },
   {
     permission: "pages_read_engagement",
-    purpose: "Read page details used for channel health status and analytics context.",
+    purpose: "Read Page details required to confirm the correct business Page and attach it to the workspace.",
     apiCalls: ["/{page-id}?fields=id,name,fan_count"],
-    uiPath: "Dashboard -> Integrations + Analytics",
-  },
-  {
-    permission: "pages_messaging",
-    purpose: "Receive and send customer messages using AI employees for support and sales automation.",
-    apiCalls: ["/{page-id}/conversations", "/{page-id}/messages"],
-    uiPath: "Chat Console + Integration Flow",
-  },
-  {
-    permission: "pages_manage_metadata",
-    purpose: "Configure subscriptions and metadata for messaging/webhook connectivity.",
-    apiCalls: ["/{page-id}/subscribed_apps"],
     uiPath: "Dashboard -> Integrations",
   },
   {
-    permission: "pages_utility_messaging",
-    purpose: "Enable utility follow-up delivery for approved support communication cases.",
-    apiCalls: ["/me/messages (utility delivery)"],
-    uiPath: "Chat Console (support workflows)",
+    permission: "pages_messaging",
+    purpose: "Read and respond to Messenger conversations after a business owner connects their Page.",
+    apiCalls: ["/{page-id}/conversations", "/{page-id}/messages"],
+    uiPath: "Dashboard -> Integrations -> Connected Meta Channels",
   },
   {
     permission: "business_management",
-    purpose: "Read business asset context for company-level integration ownership.",
+    purpose: "Read business asset context so connected Facebook, Instagram, and WhatsApp assets are linked to the correct workspace.",
     apiCalls: ["/me/businesses"],
     uiPath: "Dashboard -> Integrations",
   },
   {
+    permission: "instagram_basic",
+    purpose: "Read the connected Instagram business account profile so the platform can identify and display the linked account.",
+    apiCalls: ["/{instagram-business-id}?fields=id,username"],
+    uiPath: "Dashboard -> Integrations -> Connected Meta Channels",
+  },
+  {
+    permission: "instagram_manage_messages",
+    purpose: "Read and respond to Instagram Direct messages for the connected business account.",
+    apiCalls: ["/{instagram-business-id}/messages"],
+    uiPath: "Dashboard -> Integrations -> Connected Meta Channels",
+  },
+  {
     permission: "whatsapp_business_management",
-    purpose: "Validate WhatsApp business phone assets before activation.",
-    apiCalls: ["/{phone-number-id}"],
-    uiPath: "Dashboard -> Integrations -> WhatsApp",
+    purpose: "Read and validate connected WhatsApp Business assets such as WABA and phone number information.",
+    apiCalls: ["/{business-id}/owned_whatsapp_business_accounts", "/{waba-id}/phone_numbers"],
+    uiPath: "Dashboard -> Integrations -> Connect Meta Business",
   },
   {
     permission: "whatsapp_business_messaging",
-    purpose: "Send and receive WhatsApp messages through AI routing.",
+    purpose: "Send and receive WhatsApp customer messages through the connected business account.",
     apiCalls: ["/{phone-number-id}/messages"],
-    uiPath: "Chat Console + Integrations",
+    uiPath: "Dashboard -> Integrations -> Connected Meta Channels",
   },
 ];
 
 const reviewerChecklist = [
-  "Login with the reviewer test account and complete workspace bootstrap.",
-  "Open Dashboard > Integrations and connect Facebook or Instagram via OAuth.",
-  "Validate webhook by setting callback URL and verify token in Meta.",
-  "Run an integration connection test and confirm status changes to Connected.",
-  "Open Chat Console and send a test message through connected channel context.",
-  "Call data deletion callback endpoint and verify confirmation response.",
-  "Call deauthorize callback endpoint and verify request is logged.",
+  "Open wellstreakai.com/login and sign in with the reviewer test account.",
+  "Open Dashboard > Integrations.",
+  "Click Connect Meta Business and complete the Meta embedded signup flow.",
+  "Return to Integrations and confirm the connected business, Page, Instagram account, and WhatsApp details are displayed.",
+  "Call the data deletion endpoint and confirm the deletion status page returns a confirmation code.",
+  "Call the deauthorize endpoint and confirm the callback returns a received response.",
 ];
 
 export default function MetaReviewPage() {
@@ -106,12 +99,20 @@ export default function MetaReviewPage() {
             <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Required Endpoints</h2>
             <div className="mt-3 space-y-2 text-sm">
               <p>
-                OAuth callback:{" "}
-                <code className="rounded bg-white/10 px-1 py-0.5">{baseUrl}/api/integrations/oauth/callback</code>
+                Review entry page:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">{baseUrl}/meta-review</code>
               </p>
               <p>
-                Webhook callback:{" "}
-                <code className="rounded bg-white/10 px-1 py-0.5">{baseUrl}/api/integrations/webhook</code>
+                Demo page:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">{baseUrl}/meta-demo</code>
+              </p>
+              <p>
+                Redirect URI:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">{baseUrl}/dashboard/integrations</code>
+              </p>
+              <p>
+                Meta webhook callback:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">{baseUrl}/api/meta/webhook</code>
               </p>
               <p>
                 Data deletion:{" "}
@@ -136,6 +137,10 @@ export default function MetaReviewPage() {
 
         <section className="mt-6 glass-card p-5 sm:p-6">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Permission Usage Matrix</h2>
+          <p className="mt-2 text-sm muted">
+            This matrix matches the current Meta App Review submission for the embedded signup flow used on the live
+            integrations page.
+          </p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse text-left text-sm">
               <thead>
@@ -169,4 +174,3 @@ export default function MetaReviewPage() {
     </div>
   );
 }
-

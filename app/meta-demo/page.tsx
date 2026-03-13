@@ -26,8 +26,9 @@ export default function MetaDemoPage() {
             <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Reviewer Steps</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm muted">
               <li>Open login and authenticate with test reviewer credentials.</li>
-              <li>Go to integrations and run Facebook/Instagram OAuth connection.</li>
-              <li>Verify connected status and webhook-ready flow.</li>
+              <li>Go to Dashboard -&gt; Integrations and click Connect Meta Business.</li>
+              <li>Complete the Meta embedded signup flow and return to Integrations.</li>
+              <li>Verify connected Meta asset details are shown in the status panel.</li>
               <li>Submit deletion request via data deletion endpoint.</li>
             </ol>
           </article>
@@ -40,16 +41,12 @@ export default function MetaDemoPage() {
                 <code className="rounded bg-white/10 px-1 py-0.5">/api/meta/data-deletion</code>
               </p>
               <p>
-                OAuth start:{" "}
-                <code className="rounded bg-white/10 px-1 py-0.5">/api/integrations/oauth/start</code>
+                Redirect URI:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">/dashboard/integrations</code>
               </p>
               <p>
-                OAuth callback:{" "}
-                <code className="rounded bg-white/10 px-1 py-0.5">/api/integrations/oauth/callback</code>
-              </p>
-              <p>
-                Webhook callback:{" "}
-                <code className="rounded bg-white/10 px-1 py-0.5">/api/integrations/webhook</code>
+                Meta webhook callback:{" "}
+                <code className="rounded bg-white/10 px-1 py-0.5">/api/meta/webhook</code>
               </p>
               <p>
                 Deauthorize callback:{" "}
