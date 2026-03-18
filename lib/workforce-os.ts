@@ -6,6 +6,7 @@ import {
   type ConversationLanguage,
 } from "@/lib/conversation-language";
 import { buildManagerDirectiveRuntimeBrief } from "@/lib/manager-directives";
+import { resolveNicheProfile, resolveNicheKey, type NicheKey } from "@/lib/niche-intelligence";
 import type { EmployeeRole, IntegrationPlatform } from "@/lib/types";
 
 export type WorkforceRole = EmployeeRole | "custom";
@@ -122,16 +123,20 @@ type ConversationStage = "greeting" | "qualification" | "solution" | "decision" 
 type WorkforceAction =
   | "ask_business_type"
   | "ask_budget"
+  | "ask_location"
   | "offer_demo"
   | "share_pricing"
   | "schedule_meeting"
+  | "suggest_property"
+  | "schedule_visit"
   | "follow_up"
   | "request_order_id"
+  | "track_shipment"
   | "diagnose_issue"
   | "suggest_solution"
+  | "handle_refund"
   | "escalate_to_human"
   | "ask_experience"
-  | "ask_location"
   | "ask_expected_salary"
   | "shortlist_candidate"
   | "reject_candidate"
@@ -149,8 +154,22 @@ export type WorkforceAnalysis = {
   workspaceIdentity: {
     companyName: string;
     industry: string;
+    niche: NicheKey;
     services: string[];
     roleTitle: string;
+  };
+  nicheProfile: {
+    key: NicheKey;
+    label: string;
+    summary: string;
+    tone: string;
+    goals: string[];
+    baselineKnowledge: string[];
+    commonIntentPatterns: string[];
+    openingQuestion: string;
+    flow: string[];
+    commonQuestions: string[];
+    allowedActions: string[];
   };
   primaryIntent: PrimaryIntent;
   conversationStage: ConversationStage;
@@ -198,6 +217,13 @@ export type WorkforceAnalysis = {
     budget: string | null;
     previousQuestions: string[];
     decisionStatus: string;
+  };
+  learningSignals: {
+    workspacePatternsUsed: number;
+    managerCorrectionsUsed: number;
+    bestResponseCandidates: number;
+    employeeScore: number;
+    recentOutcome: string;
   };
 };
 
@@ -1845,12 +1871,94 @@ function inferWorkspaceServices(training: WorkforceTrainingBlock[]) {
   return Array.from(new Set(extracted)).slice(0, 6);
 }
 
+function toStringArray(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [] as string[];
+  }
+  return value.map((item) => String(item).trim()).filter(Boolean);
+}
+
+function normalizeIntentLabel(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+function safeEntriesArray(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [] as Record<string, unknown>[];
+  }
+  return value.filter((item) => item && typeof item === "object" && !Array.isArray(item)) as Record<string, unknown>[];
+}
+
+function readWorkspaceLearning(params: {
+  behaviorRules: Record<string, unknown>;
+  companyId?: string;
+  role: WorkforceRole;
+  nicheKey: NicheKey;
+  primaryIntent: PrimaryIntent;
+}) {
+  const learningRoot = safeObject(params.behaviorRules.workforce_learning);
+  const workspaces = safeObject(learningRoot.workspaces);
+  const workspaceKey = params.companyId || "global";
+  const workspaceLearning = safeObject(workspaces[workspaceKey]);
+  const byRole = safeObject(workspaceLearning.by_role);
+  const roleLearning = safeObject(byRole[params.role]);
+  const byIntent = safeObject(roleLearning.by_intent);
+  const intentKey = normalizeIntentLabel(params.primaryIntent);
+  const intentLearning = safeObject(byIntent[intentKey]);
+  const byNiche = safeObject(roleLearning.by_niche);
+  const nicheLearning = safeObject(byNiche[params.nicheKey]);
+  const bestResponses = safeEntriesArray(roleLearning.best_responses)
+    .filter((item) => !item.intent || normalizeIntentLabel(String(item.intent)) === intentKey)
+    .slice(-4);
+  const managerCorrections = safeEntriesArray(roleLearning.manager_corrections).slice(-4);
+  const highPatterns = toStringArray(intentLearning.high_conversion_patterns).slice(-5);
+  const lowPatterns = toStringArray(intentLearning.low_performance_patterns).slice(-5);
+  const scoreRaw =
+    Number(roleLearning.employee_score ?? workspaceLearning.employee_score ?? learningRoot.employee_score ?? 76);
+
+  return {
+    workspaceKey,
+    highPatterns,
+    lowPatterns,
+    bestResponses,
+    managerCorrections,
+    recentOutcomes: toStringArray(roleLearning.recent_outcomes).slice(-6),
+    decisionBias: typeof roleLearning.decision_bias === "string" ? roleLearning.decision_bias : "",
+    nichePatterns: toStringArray(nicheLearning.high_conversion_patterns).slice(-4),
+    employeeScore: clamp(Number.isFinite(scoreRaw) ? scoreRaw : 76, 45, 99),
+  };
+}
+
+function inferOutcomeType(params: {
+  role: WorkforceRole;
+  nextAction: WorkforceAction;
+  aiResponse: string;
+  userMessage: string;
+  analysis: WorkforceAnalysis;
+}) {
+  const combined = normalizeText(`${params.userMessage} ${params.aiResponse}`);
+  if (messageContainsAny(combined, ["meeting booked", "call booked", "site visit", "demo booked", "schedule confirmed"])) {
+    return "meeting_booked";
+  }
+  if (messageContainsAny(combined, ["order resolved", "issue fixed", "resolved", "done for you", "refund initiated"])) {
+    return "issue_resolved";
+  }
+  if (messageContainsAny(combined, ["phone", "email", "contact me", "send details", "share your number"])) {
+    return "lead_captured";
+  }
+  if (params.analysis.riskLevel === "high" || params.nextAction === "escalate_to_human") {
+    return "customer_lost";
+  }
+  return "no_response";
+}
+
 function inferConversationStage(params: {
   history: WorkforceHistoryMessage[];
   primaryIntent: PrimaryIntent;
   sales: SalesAnalysis | null;
   support: SupportAnalysis | null;
   customerMemory: Record<string, unknown>;
+  nicheFlow: string[];
 }) {
   const storedStage = typeof params.customerMemory.conversation_stage === "string"
     ? params.customerMemory.conversation_stage.toLowerCase()
@@ -1861,6 +1969,9 @@ function inferConversationStage(params: {
 
   if (params.history.length <= 1) {
     return "greeting";
+  }
+  if (params.nicheFlow.length > 0 && params.history.length <= 2) {
+    return "qualification";
   }
   if (params.primaryIntent === "customer_support_issue" || params.primaryIntent === "complaint") {
     return params.support?.priority === "high" ? "solution" : "qualification";
@@ -1884,14 +1995,32 @@ function inferNextAction(params: {
   customerMemory: Record<string, unknown>;
   managerRuntimeBrief: string;
   hasKnowledge: boolean;
+  nicheAllowedActions: string[];
+  learningDecisionBias: string;
 }) {
   const mandatoryFields = Array.isArray(params.customerMemory.mandatory_fields)
     ? (params.customerMemory.mandatory_fields as unknown[]).map((item) => String(item).toLowerCase())
     : [];
+  const allowed = new Set(params.nicheAllowedActions);
+  const budgetKnown = typeof params.customerMemory.budget === "string" && params.customerMemory.budget.trim();
+  const locationKnown = typeof params.customerMemory.preferred_location === "string" && params.customerMemory.preferred_location.trim();
+  const shouldDelayBudget = /budget_after_context/i.test(params.learningDecisionBias);
 
   if (params.role === "sales") {
-    if (mandatoryFields.includes("budget") && !(typeof params.customerMemory.budget === "string" && params.customerMemory.budget.trim())) {
+    if (allowed.has("ask_location") && !locationKnown) {
+      return "ask_location";
+    }
+    if (mandatoryFields.includes("budget") && !budgetKnown) {
       return "ask_budget";
+    }
+    if (!shouldDelayBudget && allowed.has("ask_budget") && !budgetKnown && params.stage !== "greeting") {
+      return "ask_budget";
+    }
+    if (allowed.has("suggest_property") && locationKnown && budgetKnown) {
+      return "suggest_property";
+    }
+    if (allowed.has("schedule_visit") && params.stage === "decision" && params.sales?.status !== "cold") {
+      return "schedule_visit";
     }
     if (params.stage === "decision" && params.sales?.status === "hot") {
       return params.managerRuntimeBrief.toLowerCase().includes("meeting booking workflow: enabled")
@@ -1905,6 +2034,12 @@ function inferNextAction(params: {
   }
 
   if (params.role === "support") {
+    if (allowed.has("track_shipment") && params.support?.category === "delivery") {
+      return "track_shipment";
+    }
+    if (allowed.has("handle_refund") && params.support?.category === "refund") {
+      return "handle_refund";
+    }
     if (params.support?.category === "billing") {
       return "request_order_id";
     }
@@ -1915,6 +2050,9 @@ function inferNextAction(params: {
   }
 
   if (params.role === "hr") {
+    if (allowed.has("ask_location") && typeof params.customerMemory.location !== "string") {
+      return "ask_location";
+    }
     if (params.hr?.status === "shortlisted") {
       return "shortlist_candidate";
     }
@@ -1997,6 +2135,8 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   });
 
   const industryTone = detectIndustryTone(input.industry, input.training);
+  const nicheProfile = resolveNicheProfile(input.industry);
+  const nicheKey = resolveNicheKey(input.industry);
   const followUpPlan = buildFollowUpPlan(input.role, sales);
   const supportTicket = makeSupportTicketDraft(support, risk.level);
   const collaboration = inferCollaboration(input.role, input.userMessage, sales, support);
@@ -2076,6 +2216,14 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     : liveCompressedContext;
   const workspaceServices = inferWorkspaceServices(input.training);
   const managerRuntimeBrief = buildManagerDirectiveRuntimeBrief(behaviorRules);
+  const nicheRoleProfile = nicheProfile.roleFlows[input.role];
+  const workspaceLearning = readWorkspaceLearning({
+    behaviorRules,
+    companyId: input.companyId,
+    role: input.role,
+    nicheKey,
+    primaryIntent,
+  });
 
   const knowledgeSeed = [input.userMessage, managerDirective, strategyNotes.join(" ")].filter(Boolean).join("\n");
   const rankedKnowledge = selectRelevantTrainingBlocks({
@@ -2086,12 +2234,49 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
   const trainingBrief = rankedKnowledge
     .map((item) => `- [${item.block.knowledge_type}] ${item.block.content}`)
     .join("\n");
+  const nicheKnowledgeBrief = [
+    `- Niche summary: ${nicheProfile.summary}`,
+    `- Conversation tone: ${nicheProfile.tone}`,
+    `- Business goals: ${nicheProfile.goals.join(", ")}`,
+    `- Common intent patterns: ${nicheProfile.commonIntentPatterns.join(", ")}`,
+    `- Recommended flow: ${nicheRoleProfile.flow.join(" -> ")}`,
+    `- Common questions: ${nicheRoleProfile.commonQuestions.join(" | ")}`,
+    `- Baseline knowledge: ${nicheProfile.baselineKnowledge.join(", ")}`,
+    `- Objection handling: ${nicheProfile.objectionHandling.join(" | ")}`,
+  ].join("\n");
+  const learningBrief = [
+    workspaceLearning.highPatterns.length > 0
+      ? `- High-performing workspace patterns: ${workspaceLearning.highPatterns.join(" | ")}`
+      : "",
+    workspaceLearning.lowPatterns.length > 0
+      ? `- Avoid these low-performing patterns: ${workspaceLearning.lowPatterns.join(" | ")}`
+      : "",
+    workspaceLearning.nichePatterns.length > 0
+      ? `- Successful niche-specific patterns in this workspace: ${workspaceLearning.nichePatterns.join(" | ")}`
+      : "",
+    workspaceLearning.bestResponses.length > 0
+      ? `- Best prior responses: ${workspaceLearning.bestResponses
+          .map((item) => String(item.response ?? item.aiResponse ?? ""))
+          .filter(Boolean)
+          .join(" | ")}`
+      : "",
+    workspaceLearning.managerCorrections.length > 0
+      ? `- Manager-corrected response style to imitate: ${workspaceLearning.managerCorrections
+          .map((item) => String(item.corrected_response ?? item.correctedResponse ?? item.agentReply ?? ""))
+          .filter(Boolean)
+          .join(" | ")}`
+      : "",
+    workspaceLearning.decisionBias ? `- Adaptive decision bias: ${workspaceLearning.decisionBias}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
   const conversationStage = inferConversationStage({
     history: input.history,
     primaryIntent,
     sales,
     support,
     customerMemory,
+    nicheFlow: nicheRoleProfile.flow,
   });
   const nextAction = inferNextAction({
     role: input.role,
@@ -2103,6 +2288,8 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     customerMemory,
     managerRuntimeBrief,
     hasKnowledge: rankedKnowledge.length > 0,
+    nicheAllowedActions: nicheRoleProfile.allowedActions,
+    learningDecisionBias: workspaceLearning.decisionBias,
   });
   const memoryState = {
     customerName: typeof customerMemory.customer_name === "string" ? customerMemory.customer_name : null,
@@ -2128,8 +2315,22 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     workspaceIdentity: {
       companyName: input.companyName,
       industry: input.industry?.trim() || "General",
+      niche: nicheKey,
       services: workspaceServices,
       roleTitle: titleCaseRole(input.role),
+    },
+    nicheProfile: {
+      key: nicheProfile.key,
+      label: nicheProfile.label,
+      summary: nicheProfile.summary,
+      tone: nicheProfile.tone,
+      goals: nicheProfile.goals,
+      baselineKnowledge: nicheProfile.baselineKnowledge,
+      commonIntentPatterns: nicheProfile.commonIntentPatterns,
+      openingQuestion: nicheRoleProfile.openingQuestion,
+      flow: nicheRoleProfile.flow,
+      commonQuestions: nicheRoleProfile.commonQuestions,
+      allowedActions: nicheRoleProfile.allowedActions,
     },
     primaryIntent,
     conversationStage,
@@ -2165,12 +2366,20 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     })),
     supportTicket,
     memoryState,
+    learningSignals: {
+      workspacePatternsUsed: workspaceLearning.highPatterns.length + workspaceLearning.nichePatterns.length,
+      managerCorrectionsUsed: workspaceLearning.managerCorrections.length,
+      bestResponseCandidates: workspaceLearning.bestResponses.length,
+      employeeScore: workspaceLearning.employeeScore,
+      recentOutcome: workspaceLearning.recentOutcomes.at(-1) ?? "none",
+    },
   };
 
   const roleConfigurationNotes = sanitizeRoleSystemPrompt(input.systemPrompt);
   const systemPrompt = [
     `You are an employee working inside the company: ${input.companyName}.`,
     `Company industry: ${input.industry?.trim() || "General"}.`,
+    `You are working in the ${nicheProfile.label} industry.`,
     `Company services: ${workspaceServices.length > 0 ? workspaceServices.join(", ") : "Use approved workspace knowledge only."}`,
     `Your role in this company: ${titleCaseRole(input.role)}.`,
     "Your goal: serve customers and help the company achieve its objectives.",
@@ -2184,6 +2393,11 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     `Primary objective: ${objective.primaryObjective}`,
     `Secondary objective: ${objective.secondaryObjective}`,
     `Industry guidance: ${industryTone}`,
+    `Niche behavior: ${nicheProfile.summary}`,
+    `Niche conversation flow: ${nicheRoleProfile.flow.join(" -> ")}`,
+    `Niche goals: ${nicheProfile.goals.join(", ")}`,
+    `Niche opening question style: ${nicheRoleProfile.openingQuestion}`,
+    `Workspace employee score: ${workspaceLearning.employeeScore}/100`,
     "Rules:",
     "- Keep replies short, clear, and action-oriented.",
     "- Usually use 1-2 sentences, maximum 3 short sentences.",
@@ -2199,6 +2413,14 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
       ? "- If risk remains after one precise clarification, guide toward escalation."
       : "- Escalate only when policy or risk requires it.",
     "- Do not invent pricing, policy, legal, or compliance facts not present in company knowledge.",
+    "- Prefer workspace knowledge first, then niche baseline knowledge, then a single clarifying question.",
+    "- Use the niche-specific flow so the conversation feels like an experienced staff member in that industry.",
+    workspaceLearning.lowPatterns.length > 0
+      ? `- Avoid these weak patterns seen in this workspace: ${workspaceLearning.lowPatterns.join(" | ")}.`
+      : "",
+    workspaceLearning.highPatterns.length > 0
+      ? `- Reuse these strong patterns seen in this workspace when relevant: ${workspaceLearning.highPatterns.join(" | ")}.`
+      : "",
   ].join("\n");
 
   const userPrompt = [
@@ -2208,6 +2430,7 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     `Tone target: ${input.tone}`,
     `Detected language: ${conversationLanguage}`,
     `Detected intent: ${primaryIntent}`,
+    `Resolved niche: ${nicheProfile.label}`,
     `Conversation stage: ${conversationStage}`,
     `Next best action: ${nextAction}`,
     `Complexity: ${analysis.complexity}`,
@@ -2222,10 +2445,17 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     strategyNotes.length > 0 ? `Strategy notes: ${strategyNotes.join(" | ")}` : "",
     `Customer goal: ${memoryState.customerGoal ?? "Unknown"}`,
     `Decision status: ${memoryState.decisionStatus}`,
+    `Niche opening question: ${nicheRoleProfile.openingQuestion}`,
     memoryState.previousQuestions.length > 0 ? `Previously asked questions: ${memoryState.previousQuestions.join(" | ")}` : "",
     priorObjections.length > 0 ? `Past objections: ${priorObjections.join(", ")}` : "",
     priorSupport.length > 0 ? `Past support history: ${priorSupport.join(", ")}` : "",
     priorCandidate.length > 0 ? `Past candidate history: ${priorCandidate.join(", ")}` : "",
+    "",
+    "Niche intelligence:",
+    nicheKnowledgeBrief,
+    "",
+    "Workspace learning signals:",
+    learningBrief || "- No workspace-specific learning patterns available yet.",
     "",
     "Approved business knowledge:",
     trainingBrief || "- No training records available.",
@@ -2233,6 +2463,7 @@ export function createWorkforceExecutionPlan(input: ExecutionInput): WorkforceEx
     "Reply job:",
     "- Identify the next best business move from the detected intent.",
     "- Make the reply sound like an experienced employee inside the customer's company workspace.",
+    "- Ask the next industry-specific question instead of a generic one whenever information is missing.",
     "- Answer directly if enough information exists.",
     "- If information is missing, ask the next single best question only.",
     "- Keep the reply compact and human.",
@@ -2457,6 +2688,113 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
   memoryRoot.customers = customers;
   next.workforce_memory = memoryRoot;
 
+  const learningRoot = safeObject(next.workforce_learning);
+  const workspaceKey = input.companyId || "global";
+  const workspaces = safeObject(learningRoot.workspaces);
+  const workspaceLearning = safeObject(workspaces[workspaceKey]);
+  const byRoleLearning = safeObject(workspaceLearning.by_role);
+  const roleLearning = safeObject(byRoleLearning[input.role]);
+  const byIntentLearning = safeObject(roleLearning.by_intent);
+  const intentKey = normalizeIntentLabel(input.analysis.primaryIntent);
+  const intentLearning = safeObject(byIntentLearning[intentKey]);
+  const byNicheLearning = safeObject(roleLearning.by_niche);
+  const nicheLearning = safeObject(byNicheLearning[input.analysis.nicheProfile.key]);
+  const outcomeType = inferOutcomeType({
+    role: input.role,
+    nextAction: input.analysis.nextAction,
+    aiResponse: input.aiResponse,
+    userMessage: input.userMessage,
+    analysis: input.analysis,
+  });
+  const successFlag = outcomeType === "lead_captured" || outcomeType === "meeting_booked" || outcomeType === "issue_resolved";
+  const conversationLogs = safeEntriesArray(roleLearning.conversation_logs);
+  conversationLogs.push({
+    at: now,
+    niche: input.analysis.nicheProfile.key,
+    intent: input.analysis.primaryIntent,
+    user_message: input.userMessage,
+    ai_response: input.aiResponse,
+    outcome: outcomeType,
+    success_flag: successFlag,
+    next_action: input.analysis.nextAction,
+    stage: input.analysis.conversationStage,
+  });
+  roleLearning.conversation_logs = conversationLogs.slice(-120);
+
+  const bestResponses = safeEntriesArray(roleLearning.best_responses);
+  if (successFlag) {
+    bestResponses.push({
+      at: now,
+      intent: input.analysis.primaryIntent,
+      response: input.aiResponse,
+      success_rate: "high",
+      action: input.analysis.nextAction,
+      niche: input.analysis.nicheProfile.key,
+    });
+  }
+  roleLearning.best_responses = bestResponses.slice(-24);
+
+  const highPatterns = toStringArray(intentLearning.high_conversion_patterns);
+  const lowPatterns = toStringArray(intentLearning.low_performance_patterns);
+  const patternLabel = `${input.analysis.nextAction}:${input.analysis.conversationStage}`;
+  if (successFlag) {
+    highPatterns.push(patternLabel);
+  } else {
+    lowPatterns.push(patternLabel);
+  }
+  intentLearning.high_conversion_patterns = Array.from(new Set(highPatterns)).slice(-12);
+  intentLearning.low_performance_patterns = Array.from(new Set(lowPatterns)).slice(-12);
+  intentLearning.last_updated_at = now;
+  byIntentLearning[intentKey] = intentLearning;
+
+  const nichePatterns = toStringArray(nicheLearning.high_conversion_patterns);
+  if (successFlag) {
+    nichePatterns.push(patternLabel);
+    nicheLearning.high_conversion_patterns = Array.from(new Set(nichePatterns)).slice(-12);
+  }
+  nicheLearning.last_updated_at = now;
+  byNicheLearning[input.analysis.nicheProfile.key] = nicheLearning;
+
+  const managerMemories = safeEntriesArray(existing.manager_memories).slice(-10);
+  const managerCorrections = managerMemories
+    .map((memory) => {
+      const managerMessage = typeof memory.managerMessage === "string" ? memory.managerMessage : "";
+      const correctedResponse =
+        typeof memory.correctedResponse === "string"
+          ? memory.correctedResponse
+          : typeof memory.agentReply === "string"
+            ? memory.agentReply
+            : "";
+      if (!managerMessage || !correctedResponse) {
+        return null;
+      }
+      return {
+        at: typeof memory.createdAt === "string" ? memory.createdAt : now,
+        trigger: managerMessage,
+        corrected_response: correctedResponse,
+      };
+    })
+    .filter(Boolean) as Array<Record<string, unknown>>;
+  roleLearning.manager_corrections = managerCorrections.slice(-12);
+  roleLearning.by_intent = byIntentLearning;
+  roleLearning.by_niche = byNicheLearning;
+  roleLearning.recent_outcomes = [...toStringArray(roleLearning.recent_outcomes), outcomeType].slice(-20);
+  roleLearning.decision_bias =
+    lowPatterns.includes("ask_budget:qualification") && !highPatterns.includes("ask_budget:qualification")
+      ? "budget_after_context"
+      : "";
+  const currentScore = Number(roleLearning.employee_score ?? 76);
+  const nextScore = clamp(currentScore + (successFlag ? 1.2 : -0.8), 45, 99);
+  roleLearning.employee_score = Number(nextScore.toFixed(1));
+  roleLearning.last_updated_at = now;
+  byRoleLearning[input.role] = roleLearning;
+  workspaceLearning.by_role = byRoleLearning;
+  workspaceLearning.employee_score = Number(nextScore.toFixed(1));
+  workspaceLearning.last_updated_at = now;
+  workspaces[workspaceKey] = workspaceLearning;
+  learningRoot.workspaces = workspaces;
+  next.workforce_learning = learningRoot;
+
   const optimizationAllowed = isAggregateOptimizationAllowed(existing);
   if (optimizationAllowed) {
     const perf = safeObject(next.workforce_performance);
@@ -2574,6 +2912,7 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
   next.last_runtime_analysis = {
     at: now,
     primaryIntent: input.analysis.primaryIntent,
+    niche: input.analysis.nicheProfile.key,
     conversationLanguage: input.analysis.conversationLanguage,
     riskLevel: input.analysis.riskLevel,
     complexity: input.analysis.complexity,
@@ -2604,6 +2943,7 @@ export function applyWorkforceFeedback(input: FeedbackInput) {
       : null,
     productivityImpact: input.analysis.productivityImpact,
     knowledgeSignals: input.analysis.knowledgeSignals,
+    learningSignals: input.analysis.learningSignals,
   };
 
   return next;
