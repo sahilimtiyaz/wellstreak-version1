@@ -83,7 +83,7 @@ export default function AnalyticsPage() {
 
   return (
     <DashboardShell
-      title="Analytics"
+      title="Performance Insights"
       description="Monitor channel performance, conversion momentum, response speed, and AI employee throughput."
     >
       {loading ? (

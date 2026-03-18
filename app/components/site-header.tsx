@@ -57,8 +57,8 @@ export function SiteHeader() {
         { href: "/dashboard/agents/train", label: "Train Employee" },
         { href: "/dashboard/integrations", label: "Integrations" },
         { href: "/dashboard/referrals", label: "Referrals" },
-        { href: "/dashboard/analytics", label: "Analytics" },
-        { href: "/dashboard/reports", label: "Reports" },
+        { href: "/dashboard/analytics", label: "Performance Insights" },
+        { href: "/dashboard/reports", label: "Business Reports" },
         { href: "/dashboard/billing", label: "Billing" },
         { href: "/dashboard/settings", label: "Settings" },
       ];
@@ -152,7 +152,6 @@ export function SiteHeader() {
     invalidateClientCompanyContextCache();
     setContext(null);
     router.push("/");
-    router.refresh();
   };
 
   const dashboardHref = hasWorkspace

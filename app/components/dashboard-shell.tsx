@@ -40,12 +40,12 @@ const navItems = [
   { href: "/chat", label: "AI Chat" },
   { href: "/dashboard/agents/new", label: "Hire Employee" },
   { href: "/dashboard/agents/train", label: "Train Employee" },
-  { href: "/dashboard/automation", label: "Automation" },
+  { href: "/dashboard/automation", label: "Workflow Automation" },
   { href: "/dashboard/inbox", label: "Inbox" },
   { href: "/dashboard/contacts", label: "Contacts" },
   { href: "/dashboard/integrations", label: "Integrations" },
-  { href: "/dashboard/analytics", label: "Analytics" },
-  { href: "/dashboard/reports", label: "Reports" },
+  { href: "/dashboard/analytics", label: "Performance Insights" },
+  { href: "/dashboard/reports", label: "Business Reports" },
   { href: "/dashboard/ai-intelligence", label: "AI Intelligence" },
   { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/settings", label: "Settings" },
@@ -87,7 +87,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     key: "automation",
-    title: "Build Automation Flows",
+    title: "Build Workflow Automation",
     description:
       "Configure trigger-condition-action workflows with AI decision nodes so repetitive operations run automatically.",
     valueNote: "Automation ensures consistent execution across every lead and support interaction.",
@@ -127,7 +127,7 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     key: "reports",
-    title: "Generate Executive Reports",
+    title: "Generate Business Reports",
     description:
       "Export stakeholder-ready reports for operations reviews, leadership updates, and growth decisions.",
     valueNote: "Use exports to align teams and defend strategic decisions.",
@@ -399,7 +399,7 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
     }
 
     if (daysLeft <= 3) {
-      const message = `Trial reminder: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left. Upgrade in Billing to avoid interruption.`;
+      const message = `Trial reminder: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left. Unlock Full AI Team in Billing to avoid interruption.`;
       setTrialReminder(message);
 
       const reminderKey = `ws-trial-reminder:${context.companyId}:${daysLeft}`;
@@ -426,12 +426,12 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
 
   const countdownText = useMemo(() => {
     if (!countdown) {
-      return "Loading subscription clock...";
+      return "Preparing your workspace clock...";
     }
     if (countdown.mode === "trial") {
       const seconds = countdown.trialSecondsRemaining ?? 0;
       if (seconds <= 0) {
-        return "Trial ended. Open Billing to continue.";
+        return "Trial ended. Open Billing to keep your AI workforce active.";
       }
       const daysLeft = Math.max(0, Math.ceil(seconds / 86_400));
       return `Trial: ${daysLeft} day${daysLeft === 1 ? "" : "s"} left (${formatClock(seconds)})`;
@@ -591,8 +591,8 @@ export function DashboardShell({ title, description, children, actions }: Dashbo
               {`Welcome${context?.fullName ? `, ${context.fullName.split(" ")[0]}` : ""}. Your AI workforce is ready.`}
             </h3>
             <p className="mt-3 text-sm muted sm:text-base">
-              You now have a structured AI operations platform for hiring, training, and deploying AI Employees across channels.
-              Take a guided tour to launch faster with confidence.
+              Your AI workforce is ready. Get started in 4 simple steps: Hire - Train - Connect - Go Live.
+              AI operates only within your business context. Take a guided tour to launch faster with confidence.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <button type="button" className="btn-brand px-4 py-2 text-sm font-semibold" onClick={() => void startTour()}>

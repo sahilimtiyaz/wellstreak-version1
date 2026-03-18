@@ -106,14 +106,14 @@ export default function ReportsPage() {
 
   return (
     <DashboardShell
-      title="Reports & Exports"
-      description="Generate enterprise reports and export in PDF, CSV, Excel, or Google Sheet format."
+      title="Business Reports"
+      description="Generate business-ready reports and export in PDF, CSV, Excel, or Google Sheet format."
     >
       <section className="grid gap-4 lg:grid-cols-4">
-        <ExportCard icon={<FileText size={16} />} title="PDF Export" description="Executive summary in printable format." onClick={() => void openExport("pdf")} />
-        <ExportCard icon={<Download size={16} />} title="CSV Export" description="Raw tabular analytics for BI tooling." onClick={() => void openExport("csv")} />
-        <ExportCard icon={<FileSpreadsheet size={16} />} title="Excel Export" description="Spreadsheet-ready export for operations." onClick={() => void openExport("excel")} />
-        <ExportCard icon={<Sheet size={16} />} title="Google Sheet" description="Open import link directly in Sheets." onClick={() => void openExport("gsheet")} />
+        <ExportCard icon={<FileText size={16} />} title="PDF Report" description="Business summary in printable format." onClick={() => void openExport("pdf")} />
+        <ExportCard icon={<Download size={16} />} title="CSV Report" description="Raw performance insights for BI tooling." onClick={() => void openExport("csv")} />
+        <ExportCard icon={<FileSpreadsheet size={16} />} title="Excel Report" description="Spreadsheet-ready export for operations." onClick={() => void openExport("excel")} />
+        <ExportCard icon={<Sheet size={16} />} title="Google Sheet" description="Open business report import link directly in Sheets." onClick={() => void openExport("gsheet")} />
       </section>
 
       {status ? <p className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{status}</p> : null}
@@ -123,7 +123,7 @@ export default function ReportsPage() {
         <article className="glass-card p-4 sm:p-6">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Billing History</h2>
           <div className="mt-3 space-y-2">
-            {(history?.subscriptions ?? []).length === 0 ? <p className="text-sm muted">No subscription records found.</p> : null}
+            {(history?.subscriptions ?? []).length === 0 ? <p className="text-sm muted">No subscription records available yet.</p> : null}
             {(history?.subscriptions ?? []).slice(0, 10).map((item) => (
               <div key={item.id} className="glass-card-soft rounded-xl px-3 py-2 text-sm">
                 <p className="font-semibold uppercase">{item.plan_type}</p>

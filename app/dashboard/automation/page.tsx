@@ -776,14 +776,14 @@ export default function AutomationPage() {
   }, [simulation]);
 
   return (
-    <DashboardShell title="Automation" description="Beginner-friendly automation with templates, guided setup, and simulation.">
+    <DashboardShell title="Workflow Automation" description="Build workflow automation with templates, guided setup, and fast simulation.">
       <section ref={templatesRef} className="glass-card p-4 sm:p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Quick Start Automation Templates</h2>
-            <p className="mt-1 text-sm text-white/70">Pick a template and deploy instantly.</p>
+            <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Quick Start Workflow Templates</h2>
+            <p className="mt-1 text-sm text-white/70">Get started in 4 simple steps: Hire - Train - Connect - Go Live.</p>
           </div>
-          <button type="button" className="btn-ghost px-3 py-2 text-sm" onClick={() => { setShowWizard(true); setWizardStep(1); }}>Create Custom Automation</button>
+          <button type="button" className="btn-ghost px-3 py-2 text-sm" onClick={() => { setShowWizard(true); setWizardStep(1); }}>Launch Custom Workflow</button>
         </div>
 
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
@@ -791,23 +791,23 @@ export default function AutomationPage() {
             <article key={tpl.id} className="glass-card-soft p-3">
               <h3 className="text-sm font-semibold">{tpl.title}</h3>
               <p className="mt-2 min-h-[56px] text-xs text-white/70">{tpl.description}</p>
-              <button type="button" className="btn-brand mt-3 w-full px-3 py-2 text-xs" disabled={creatingFlow} onClick={() => void createFlow(templatePayload(tpl.id), "Template workflow created.")}>{creatingFlow ? "Creating..." : "Use Template"}</button>
+              <button type="button" className="btn-brand mt-3 w-full px-3 py-2 text-xs" disabled={creatingFlow} onClick={() => void createFlow(templatePayload(tpl.id), "Workflow template activated.")}>{creatingFlow ? "Setting things up..." : "Add & Activate"}</button>
             </article>
           ))}
         </div>
 
         <div className="mt-4 rounded-xl border border-white/10 bg-[#0c1529] p-3">
-          <p className="text-sm font-semibold">Generate Automation With AI</p>
+          <p className="text-sm font-semibold">Generate Workflow Automation With AI</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
             <input className="input" value={assistantPrompt} onChange={(e) => setAssistantPrompt(e.target.value)} placeholder="When customer asks price send price list and tag lead" />
-            <button type="button" className="btn-brand px-4 py-2 text-sm" disabled={creatingFlow} onClick={() => void createFlow(aiPromptToPayload(assistantPrompt), "AI-generated workflow created.")}>Generate</button>
+            <button type="button" className="btn-brand px-4 py-2 text-sm" disabled={creatingFlow} onClick={() => void createFlow(aiPromptToPayload(assistantPrompt), "AI-generated workflow activated.")}>Start Now</button>
           </div>
         </div>
       </section>
 
       {showWizard ? (
         <section className="glass-card mt-4 p-4">
-          <div className="flex items-center justify-between"><h3 className="text-lg font-bold">Guided Automation Builder</h3><button type="button" className="btn-ghost px-3 py-1 text-xs" onClick={() => setShowWizard(false)}>Close</button></div>
+          <div className="flex items-center justify-between"><h3 className="text-lg font-bold">Guided Workflow Builder</h3><button type="button" className="btn-ghost px-3 py-1 text-xs" onClick={() => setShowWizard(false)}>Proceed Later</button></div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className={`rounded-full border px-3 py-1 ${wizardStep === 1 ? "border-cyan-300/70 bg-cyan-500/10 text-cyan-100" : "border-white/20 text-white/70"}`}>Step 1 - Goal</span>
             <span className="text-white/40">-&gt;</span>
@@ -818,7 +818,7 @@ export default function AutomationPage() {
               {WIZARD_GOALS.map((goal) => (
                 <button key={goal} type="button" className={`rounded-xl border p-3 text-left ${wizardGoal === goal ? "border-cyan-300/70 bg-[#12203b]" : "border-white/10 bg-[#0c1529]"}`} onClick={() => setWizardGoal(goal)}>{goal.replace("_", " ")}</button>
               ))}
-              <button type="button" className="btn-brand md:col-span-2 xl:col-span-5 px-4 py-2 text-sm" onClick={() => setWizardStep(2)}>Continue</button>
+              <button type="button" className="btn-brand md:col-span-2 xl:col-span-5 px-4 py-2 text-sm" onClick={() => setWizardStep(2)}>Proceed</button>
             </div>
           ) : (
             <div className="mt-3 space-y-3">
@@ -848,7 +848,7 @@ export default function AutomationPage() {
               ) : null}
 
               <div className="flex gap-2">
-                <button type="button" className="btn-ghost px-3 py-2 text-sm" onClick={() => setWizardStep(1)}>Back</button>
+                <button type="button" className="btn-ghost px-3 py-2 text-sm" onClick={() => setWizardStep(1)}>Proceed Back</button>
                 <button
                   type="button"
                   className="btn-brand px-4 py-2 text-sm"
@@ -897,10 +897,10 @@ export default function AutomationPage() {
                         };
                       }
                     }
-                    void createFlow(payload, "Guided workflow created.");
+                    void createFlow(payload, "Guided workflow activated.");
                   }}
                 >
-                  {creatingFlow ? "Creating..." : "Create Workflow"}
+                  {creatingFlow ? "Setting things up..." : "Launch Workflow"}
                 </button>
               </div>
             </div>
@@ -910,16 +910,16 @@ export default function AutomationPage() {
 
       <section className="mt-4 grid gap-4 xl:grid-cols-12">
         <article className="glass-card xl:col-span-4">
-          <div className="border-b border-white/10 p-4"><h2 className="text-lg font-bold">Automation Flows</h2></div>
+          <div className="border-b border-white/10 p-4"><h2 className="text-lg font-bold">Workflow Automation</h2></div>
           <div className="max-h-[620px] overflow-y-auto p-3">
-            {loadingFlows ? <p className="text-sm muted">Loading flows...</p> : null}
+            {loadingFlows ? <p className="text-sm muted">Preparing your workspace...</p> : null}
             {!loadingFlows && flows.length === 0 ? (
               <div className="rounded-xl border border-dashed border-cyan-300/40 bg-[#0c1529] p-4 text-sm">
-                <p className="font-semibold">Create your first automation in seconds.</p>
-                <p className="mt-1 text-xs text-white/70">Start with a template or generate using AI.</p>
+                <p className="font-semibold">Your AI workforce is ready. Start your first interaction to activate your system.</p>
+                <p className="mt-1 text-xs text-white/70">Test your AI employee or connect a channel to begin.</p>
                 <div className="mt-3 flex gap-2">
-                  <button type="button" className="btn-brand px-3 py-2 text-xs" onClick={() => templatesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>Use Template</button>
-                  <button type="button" className="btn-ghost px-3 py-2 text-xs" onClick={() => setShowWizard(true)}>Create Custom Automation</button>
+                  <button type="button" className="btn-brand px-3 py-2 text-xs" onClick={() => templatesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>Add & Activate</button>
+                  <button type="button" className="btn-ghost px-3 py-2 text-xs" onClick={() => setShowWizard(true)}>Launch Custom Workflow</button>
                 </div>
               </div>
             ) : null}
@@ -934,10 +934,10 @@ export default function AutomationPage() {
         </article>
 
         <article className="glass-card xl:col-span-5">
-          <div className="border-b border-white/10 p-4"><h2 className="text-lg font-bold">Workflow Builder</h2><p className="mt-1 text-xs text-white/70">[1 Trigger] ? [2 Condition] ? [3 Action] ? [4 Delay] ? [5 Activate]</p></div>
+          <div className="border-b border-white/10 p-4"><h2 className="text-lg font-bold">Workflow Builder</h2><p className="mt-1 text-xs text-white/70">Built for real business workflows. Move from trigger to action without breaking momentum.</p></div>
           <div className="space-y-3 p-4">
-            {loadingDetail ? <p className="text-sm muted">Loading flow...</p> : null}
-            {!loadingDetail && !flowDetail ? <p className="text-sm muted">Select a flow to edit.</p> : null}
+            {loadingDetail ? <p className="text-sm muted">Preparing your workspace...</p> : null}
+            {!loadingDetail && !flowDetail ? <p className="text-sm muted">Select a workflow to review and activate.</p> : null}
             {flowDetail ? (
               <>
                 <div className="grid gap-2 sm:grid-cols-2"><input className="input" value={flowDetail.name} onChange={(e) => setFlowDetail({ ...flowDetail, name: e.target.value })} /><input className="input" value={flowDetail.description ?? ""} onChange={(e) => setFlowDetail({ ...flowDetail, description: e.target.value })} /></div>

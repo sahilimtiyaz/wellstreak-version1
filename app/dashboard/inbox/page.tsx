@@ -123,12 +123,20 @@ export default function InboxPage() {
   const [senderType, setSenderType] = useState<"human" | "customer">("human");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [controlState, setControlState] = useState<{
     status: "open" | "pending" | "resolved" | "closed";
     aiMode: "active" | "paused" | "human_takeover";
     escalatedToHuman: boolean;
     assignedAiEmployeeId: string | null;
   } | null>(null);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 350);
+    return () => clearTimeout(timeout);
+  }, [search]);
 
   useEffect(() => {
     let active = true;
@@ -206,12 +214,12 @@ export default function InboxPage() {
     if (!headers) {
       return;
     }
-    void Promise.all([loadConversations(headers, search), loadAgents(headers)]);
+    void Promise.all([loadConversations(headers, debouncedSearch), loadAgents(headers)]);
     const interval = setInterval(() => {
-      void loadConversations(headers, search);
-    }, 12_000);
+      void loadConversations(headers, debouncedSearch);
+    }, 5_000);
     return () => clearInterval(interval);
-  }, [headers]);
+  }, [headers, debouncedSearch]);
 
   useEffect(() => {
     if (!headers || !selectedId) {
@@ -291,9 +299,35 @@ export default function InboxPage() {
     const payload = {
       conversationId: selectedId,
       content: composer.trim(),
-      direction: senderType === "customer" ? "incoming" : "outgoing",
+      direction: (senderType === "customer" ? "incoming" : "outgoing") as "incoming" | "outgoing",
       senderType,
     };
+    const optimisticMessage: MessageItem = {
+      id: `optimistic-${Date.now()}`,
+      conversationId: selectedId,
+      direction: payload.direction,
+      senderType,
+      senderId: null,
+      content: payload.content,
+      metadata: { optimistic: true },
+      createdAt: new Date().toISOString(),
+    };
+    const previousMessages = messages;
+    const previousConversations = conversations;
+    setMessages((prev) => [...prev, optimisticMessage]);
+    setConversations((prev) =>
+      prev.map((item) =>
+        item.id === selectedId
+          ? {
+              ...item,
+              lastMessage: payload.content,
+              lastMessageAt: optimisticMessage.createdAt,
+              updatedAt: optimisticMessage.createdAt,
+            }
+          : item,
+      ),
+    );
+    setComposer("");
 
     const response = await fetch("/api/inbox/messages", {
       method: "POST",
@@ -308,7 +342,9 @@ export default function InboxPage() {
       const messagePayload = (await response.json().catch(() => null)) as
         | { error?: { message?: string } }
         | null;
-      setError(messagePayload?.error?.message ?? "Failed to send message.");
+      setError(messagePayload?.error?.message ?? "Something didn't go as expected. Please try again.");
+      setMessages(previousMessages);
+      setConversations(previousConversations);
       setSending(false);
       return;
     }
@@ -317,13 +353,12 @@ export default function InboxPage() {
       | { data?: { deliveredBy?: string; response?: string } }
       | null;
     if (result?.data?.deliveredBy === "ai" && result.data.response) {
-      setStatus("AI auto-replied to the customer message.");
+      setStatus("Your AI employee responded automatically.");
     } else {
-      setStatus("Message sent.");
+      setStatus("Conversation updated instantly.");
     }
-    setComposer("");
     setSending(false);
-    await Promise.all([loadConversations(headers, search), fetch(`/api/inbox/messages?conversationId=${selectedId}&markRead=1`, { headers, cache: "no-store" }).then(async (res) => {
+    await Promise.all([loadConversations(headers, debouncedSearch), fetch(`/api/inbox/messages?conversationId=${selectedId}&markRead=1`, { headers, cache: "no-store" }).then(async (res) => {
       if (!res.ok) {
         return;
       }
@@ -348,11 +383,11 @@ export default function InboxPage() {
     });
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-      setError(payload?.error?.message ?? "Failed to update conversation controls.");
+      setError(payload?.error?.message ?? "Something didn't go as expected. Please try again.");
       return;
     }
-    setStatus("Conversation controls updated.");
-    await Promise.all([loadConversations(headers, search), fetch(`/api/inbox/conversations/${selectedId}`, { headers, cache: "no-store" }).then(async (res) => {
+    setStatus("Conversation settings applied.");
+    await Promise.all([loadConversations(headers, debouncedSearch), fetch(`/api/inbox/conversations/${selectedId}`, { headers, cache: "no-store" }).then(async (res) => {
       if (!res.ok) {
         return;
       }
@@ -366,7 +401,7 @@ export default function InboxPage() {
   return (
     <DashboardShell
       title="Inbox"
-      description="Unified omnichannel command center for WhatsApp, Instagram, Messenger, Telegram, and website chat."
+      description="Unified business conversations across WhatsApp, Instagram, Messenger, Telegram, and website chat."
     >
       <section className="grid gap-4 xl:grid-cols-12">
         <article className="glass-card xl:col-span-4">
@@ -375,21 +410,24 @@ export default function InboxPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search contact or message"
+              placeholder="Search conversations or customer messages"
               className="input mt-3"
             />
             <button
               type="button"
               className="btn-ghost mt-2 px-3 py-1 text-xs"
-              onClick={() => headers && void loadConversations(headers, search)}
+              onClick={() => headers && void loadConversations(headers, debouncedSearch)}
             >
-              Refresh
+              Proceed
             </button>
           </div>
           <div className="max-h-[640px] overflow-y-auto p-2">
-            {loadingList ? <p className="px-2 py-3 text-sm muted">Loading conversations...</p> : null}
+            {loadingList ? <p className="px-2 py-3 text-sm muted">Preparing your workspace...</p> : null}
             {!loadingList && filteredConversations.length === 0 ? (
-              <p className="px-2 py-3 text-sm muted">No conversations yet.</p>
+              <div className="px-2 py-3 text-sm muted">
+                <p>Your AI workforce is ready. Start your first interaction to activate your system.</p>
+                <p className="mt-1 text-xs">Test your AI employee or connect a channel to begin.</p>
+              </div>
             ) : null}
             {filteredConversations.map((item) => (
               <button
@@ -411,7 +449,7 @@ export default function InboxPage() {
                     <span className="rounded-full bg-cyan-500/25 px-2 py-0.5 text-[11px] text-cyan-100">{item.unreadCount}</span>
                   ) : null}
                 </div>
-                <p className="mt-1 line-clamp-1 text-xs text-white/70">{item.lastMessage ?? "No messages yet"}</p>
+                <p className="mt-1 line-clamp-1 text-xs text-white/70">{item.lastMessage ?? "No conversation activity yet"}</p>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-white/50">
                   <span>{item.status}</span>
                   <span>{formatDate(item.lastMessageAt)}</span>
@@ -429,13 +467,13 @@ export default function InboxPage() {
                 {details.contact?.name ?? "Unknown"} • {details.channel} • {details.aiMode}
               </p>
             ) : (
-              <p className="mt-1 text-xs text-white/70">Select a conversation to view thread.</p>
+              <p className="mt-1 text-xs text-white/70">Select a conversation to review your AI workflow in real time.</p>
             )}
           </div>
 
           <div className="max-h-[560px] flex-1 space-y-3 overflow-y-auto p-4">
-            {loadingThread ? <p className="text-sm muted">Loading messages...</p> : null}
-            {!loadingThread && messages.length === 0 ? <p className="text-sm muted">No messages in this thread.</p> : null}
+            {loadingThread ? <p className="text-sm muted">Preparing your workspace...</p> : null}
+            {!loadingThread && messages.length === 0 ? <p className="text-sm muted">Your AI workforce is ready. Start your first interaction to activate your system.</p> : null}
             {messages.map((message) => (
               <div
                 key={message.id}
@@ -468,7 +506,7 @@ export default function InboxPage() {
                 className="input flex-1"
                 value={composer}
                 onChange={(event) => setComposer(event.target.value)}
-                placeholder={senderType === "customer" ? "Simulate inbound customer message..." : "Type your reply..."}
+                placeholder={senderType === "customer" ? "Simulate an inbound customer message..." : "Start a conversation... your AI will handle it intelligently."}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -477,7 +515,7 @@ export default function InboxPage() {
                 }}
               />
               <button type="button" className="btn-brand px-4 py-2 text-sm" disabled={sending || !selectedId} onClick={() => void sendMessage()}>
-                {sending ? "Sending..." : "Send"}
+                {sending ? "AI is thinking..." : "Start Now"}
               </button>
             </div>
             {status ? <p className="mt-2 text-xs text-emerald-300">{status}</p> : null}
@@ -488,10 +526,10 @@ export default function InboxPage() {
         <article className="glass-card xl:col-span-3">
           <div className="border-b border-white/10 p-4">
             <h2 className="font-[var(--font-space-grotesk)] text-lg font-bold">Conversation Control</h2>
-            <p className="mt-1 text-xs text-white/70">Manage AI mode, assignment, escalation, and status.</p>
+            <p className="mt-1 text-xs text-white/70">AI operates only within your business context. Manage assignment, escalation, and live status here.</p>
           </div>
           <div className="space-y-3 p-4">
-            {!details || !controlState ? <p className="text-sm muted">Select a conversation first.</p> : null}
+            {!details || !controlState ? <p className="text-sm muted">Select a conversation to activate controls.</p> : null}
             {details && controlState ? (
               <>
                 <label className="text-xs text-white/75">Status</label>
@@ -564,7 +602,7 @@ export default function InboxPage() {
                 </label>
 
                 <button type="button" className="btn-brand w-full px-4 py-2 text-sm" onClick={() => void saveControls()}>
-                  Save Control Settings
+                  Apply Changes
                 </button>
 
                 <div className="rounded-xl border border-white/15 bg-[#0d172b] p-3 text-xs text-white/75">
@@ -583,4 +621,3 @@ export default function InboxPage() {
     </DashboardShell>
   );
 }
-

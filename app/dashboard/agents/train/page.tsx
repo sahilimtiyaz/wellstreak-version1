@@ -123,10 +123,10 @@ export default function TrainEmployeesIndexPage() {
   return (
     <DashboardShell
       title="Train Employees"
-      description="Open each AI employee training workspace to update company knowledge, FAQs, and instructions."
+      description="Upload your business knowledge so your AI understands your services."
       actions={
         <Link href="/dashboard/agents/new" className="btn-brand px-3 py-2 text-xs font-semibold">
-          Hire Employee
+          Add & Activate Employee
         </Link>
       }
     >
@@ -139,9 +139,10 @@ export default function TrainEmployeesIndexPage() {
 
         {!loading && agents.length === 0 ? (
           <article className="glass-card p-6 md:col-span-2 xl:col-span-3">
-            <p className="text-sm muted">No AI employees found yet.</p>
+            <p className="text-sm muted">Your AI workforce is ready. Start your first interaction to activate your system.</p>
+            <p className="mt-2 text-xs muted">Test your AI employee or connect a channel to begin.</p>
             <Link href="/dashboard/agents/new" className="btn-brand mt-4 inline-flex px-4 py-2 text-sm">
-              Hire First Employee
+              Add & Activate Employee
             </Link>
           </article>
         ) : null}

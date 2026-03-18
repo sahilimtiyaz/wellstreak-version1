@@ -125,7 +125,7 @@ export default function TrainAgentPage() {
         if (!active) {
           return;
         }
-        setError(payload.error?.message ?? "Failed to load training profile.");
+        setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
         setLoading(false);
         return;
       }
@@ -201,7 +201,7 @@ export default function TrainAgentPage() {
       }
       if (!response.ok) {
         const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-        setCoachError(payload.error?.message ?? "Failed to load coaching history.");
+        setCoachError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
         setCoachLoading(false);
         return;
       }
@@ -246,12 +246,12 @@ export default function TrainAgentPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to save training profile.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setSaving(false);
       return;
     }
 
-    setStatus("Training profile saved.");
+    setStatus("Training updates applied.");
     setSaving(false);
   };
 
@@ -281,7 +281,7 @@ export default function TrainAgentPage() {
 
     if (!response.ok) {
       const data = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(data.error?.message ?? "Knowledge upload failed.");
+      setError(data.error?.message ?? "Something didn't go as expected. Please try again.");
       setUploading(false);
       return;
     }
@@ -291,7 +291,7 @@ export default function TrainAgentPage() {
       const trainPayload = (await trainRes.json()) as { data: AgentPayload };
       setKnowledgeAssets(trainPayload.data.knowledgeAssets ?? []);
     }
-    setStatus("Knowledge uploaded successfully.");
+    setStatus("Knowledge added to your AI operations system.");
     setUploading(false);
   };
 
@@ -388,7 +388,7 @@ export default function TrainAgentPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setCoachError(payload.error?.message ?? "Failed to send message.");
+      setCoachError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setCoachMessages((prev) => prev.filter((item) => item.id !== localAiId));
       setCoachSending(false);
       return;
@@ -412,7 +412,7 @@ export default function TrainAgentPage() {
   return (
     <DashboardShell
       title={`Train ${agentName}`}
-      description={`Configure knowledge, FAQs, and behavior rules for ${agentRole}.`}
+      description="Upload your business knowledge so your AI understands your services."
     >
       <section className="glass-card p-4 sm:p-6">
         <div className="flex flex-wrap gap-2">
@@ -473,7 +473,7 @@ export default function TrainAgentPage() {
               </div>
             ))}
             <button type="button" className="btn-ghost px-3 py-2 text-sm" onClick={() => setFaqs((prev) => [...prev, { question: "", answer: "" }])}>
-              Add FAQ
+              Add & Activate FAQ
             </button>
           </div>
         ) : null}
@@ -530,7 +530,7 @@ export default function TrainAgentPage() {
                   })
                 }
               >
-                Save Text Knowledge
+                Apply Changes
               </button>
             </article>
 
@@ -553,7 +553,7 @@ export default function TrainAgentPage() {
           <div className="mt-5 grid gap-3">
             <textarea
               className="input h-32"
-              placeholder="How should this employee perform?"
+              placeholder="Describe how this employee should operate inside your business."
               value={instruction}
               onChange={(event) => setInstruction(event.target.value)}
             />
@@ -603,9 +603,12 @@ export default function TrainAgentPage() {
             </div>
 
             <div className="chat-scroll flex max-h-[420px] min-h-[280px] flex-col gap-2 overflow-y-auto rounded-xl border border-[#2a3f66] bg-[#081227] p-3">
-              {coachLoading ? <p className="text-sm muted">Loading chat history...</p> : null}
+              {coachLoading ? <p className="text-sm muted">Preparing your workspace...</p> : null}
               {!coachLoading && coachMessages.length === 0 ? (
-                <p className="text-sm muted">No messages yet. Start training this employee.</p>
+                <div className="text-sm muted">
+                  <p>Your AI workforce is ready. Start your first interaction to activate your system.</p>
+                  <p className="mt-1 text-xs">Test your AI employee or connect a channel to begin.</p>
+                </div>
               ) : null}
               {coachMessages.map((message) => (
                 <div
@@ -655,7 +658,7 @@ export default function TrainAgentPage() {
         {status ? <p className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{status}</p> : null}
 
         <button type="button" onClick={() => void saveTraining()} disabled={saving || loading} className="btn-brand mt-5 px-5 py-3 text-sm">
-          {saving ? "Saving..." : "Save Training"}
+          {saving ? "Setting things up..." : "Apply Changes"}
         </button>
       </section>
     </DashboardShell>

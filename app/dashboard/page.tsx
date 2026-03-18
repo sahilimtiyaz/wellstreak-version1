@@ -126,14 +126,14 @@ export default function DashboardHomePage() {
   return (
     <DashboardShell
       title="Dashboard Overview"
-      description="Live enterprise operations across AI employees, leads, channel routing, and subscription health."
+      description="Your AI operations system is live across lead flow, conversations, channels, and workspace health."
       actions={
         <div className="flex flex-wrap gap-2">
           <Link href="/dashboard/agents/new" className="btn-brand px-3 py-2 text-xs font-semibold">
-            Hire Employee
+            Add & Activate Employee
           </Link>
           <Link href="/dashboard/integrations" className="btn-ghost px-3 py-2 text-xs font-semibold">
-            Connect Integration
+            Add & Activate Integration
           </Link>
           <Link href="/dashboard/referrals" className="btn-ghost px-3 py-2 text-xs font-semibold">
             Referral Program
@@ -155,7 +155,7 @@ export default function DashboardHomePage() {
           <div className="flex items-center justify-between">
             <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Channel Performance</h2>
             <Link href="/dashboard/analytics" className="text-xs text-cyan-200">
-              Open Full Analytics
+              Open Full Performance Insights
             </Link>
           </div>
           <div className="mt-4 space-y-3">
@@ -184,13 +184,13 @@ export default function DashboardHomePage() {
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Quick Actions</h2>
           <div className="mt-3 grid gap-2">
             <Link href="/dashboard/agents/new" className="btn-ghost px-3 py-2 text-left text-sm">
-              Hire Employee
+              Add & Activate Employee
             </Link>
             <Link href="/dashboard/integrations" className="btn-ghost px-3 py-2 text-left text-sm">
-              Connect Integration
+              Add & Activate Integration
             </Link>
             <Link href="/dashboard/reports" className="btn-ghost px-3 py-2 text-left text-sm">
-              Export Report
+              Open Business Reports
             </Link>
             <Link href="/dashboard/referrals" className="btn-ghost px-3 py-2 text-left text-sm">
               Referral Dashboard
@@ -208,7 +208,10 @@ export default function DashboardHomePage() {
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Messages by Agent</h2>
           <div className="mt-3 space-y-2">
             {(analytics?.messagesPerAgent ?? []).length === 0 ? (
-              <p className="text-sm muted">No messages processed yet.</p>
+              <>
+                <p className="text-sm muted">Your AI workforce is ready. Start your first interaction to activate your system.</p>
+                <p className="mt-2 text-xs muted">Test your AI employee or connect a channel to begin.</p>
+              </>
             ) : (
               analytics?.messagesPerAgent.slice(0, 6).map((item) => (
                 <div key={item.agent} className="glass-card-soft flex items-center justify-between rounded-xl px-3 py-2 text-sm">
@@ -223,7 +226,7 @@ export default function DashboardHomePage() {
         <article className="glass-card p-4 sm:p-5">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Recently Hired AI Employees</h2>
           <div className="mt-3 space-y-2">
-            {agents.length === 0 ? <p className="text-sm muted">No AI employees hired yet.</p> : null}
+            {agents.length === 0 ? <p className="text-sm muted">Create your first AI staff member to start handling conversations.</p> : null}
             {agents.slice(0, 6).map((agent) => (
               <Link
                 key={agent.id}

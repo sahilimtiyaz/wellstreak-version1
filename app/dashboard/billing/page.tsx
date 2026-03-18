@@ -3,6 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/app/components/dashboard-shell";
 import { buildClientScopeHeaders, loadClientCompanyContext } from "@/lib/client-context";
 import { PLAN_CONFIG } from "@/lib/constants";
@@ -70,6 +71,7 @@ function toDaysLeft(totalSeconds: number | null) {
 }
 
 export default function BillingPage() {
+  const router = useRouter();
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   const [history, setHistory] = useState<BillingHistoryPayload | null>(null);
   const [countdown, setCountdown] = useState<CountdownPayload | null>(null);
@@ -159,7 +161,7 @@ export default function BillingPage() {
       }
 
       if (!historyRes.ok || !countdownRes.ok) {
-        setError("Failed to load billing data.");
+        setError("Something didn't go as expected. Please try again.");
         setLoading(false);
         return;
       }
@@ -206,7 +208,7 @@ export default function BillingPage() {
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
     script.onload = () => setRazorpayReady(true);
-    script.onerror = () => setError("Failed to load Razorpay checkout SDK.");
+    script.onerror = () => setError("Something didn't go as expected. Please try again.");
     document.body.appendChild(script);
   }, []);
 
@@ -354,7 +356,7 @@ export default function BillingPage() {
         return;
       }
 
-      window.location.href = "/payment/succes";
+      router.push("/payment/succes");
     };
 
     const razorpayWindow = window as Window & {
@@ -411,7 +413,7 @@ export default function BillingPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to start free trial.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setStartingTrial(false);
       return;
     }
@@ -438,7 +440,7 @@ export default function BillingPage() {
           )}
           <p className="mt-3 text-sm muted">
             {countdown?.mode === "trial"
-              ? "Free trial is active. No card required."
+              ? "Your AI workforce trial is active. No card required."
               : "Subscription is in paid cycle mode."}
           </p>
         </article>
@@ -458,7 +460,7 @@ export default function BillingPage() {
           )}
           <p className="mt-2 text-xs muted">
             {countdown?.mode === "trial"
-              ? "Trial countdown runs in realtime."
+              ? "Your workspace countdown runs in real time."
               : "Days remaining until next billing."}
           </p>
         </article>
@@ -475,7 +477,7 @@ export default function BillingPage() {
           <p className="mt-2 text-sm muted">
             {latestSubscription?.status === "active"
               ? "Plan is active."
-              : "Upgrade any time from plans below."}
+              : "Unlock Full AI Team any time from the plans below."}
           </p>
         </article>
       </section>
@@ -491,7 +493,7 @@ export default function BillingPage() {
           </div>
           {trialEligible ? (
             <button onClick={() => void startTrial()} disabled={startingTrial || loading} className="btn-brand px-4 py-2 text-sm">
-              {startingTrial ? "Starting..." : "Start 7-Day Trial"}
+              {startingTrial ? "Setting things up..." : "Activate AI Workforce"}
             </button>
           ) : (
             <div className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-white/75">
@@ -503,7 +505,7 @@ export default function BillingPage() {
 
       <section className="mt-4 glass-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Upgrade Plans</h2>
+          <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Unlock Full AI Team</h2>
           <div className="inline-flex rounded-xl border border-[#2f4672] bg-[#111f3c] p-1">
             <button
               onClick={() => setBillingMode("monthly")}
@@ -534,7 +536,7 @@ export default function BillingPage() {
                 disabled={loadingPlan === plan.id || !razorpayReady}
                 className="btn-brand mt-4 w-full px-4 py-2 text-sm"
               >
-                {loadingPlan === plan.id ? "Creating order..." : razorpayReady ? "Choose Plan" : "Preparing checkout..."}
+                {loadingPlan === plan.id ? "Setting things up..." : razorpayReady ? "Activate AI Workforce" : "Preparing checkout..."}
               </button>
             </article>
           ))}
@@ -545,7 +547,7 @@ export default function BillingPage() {
         <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Invoices</h2>
         <div className="mt-4 space-y-2">
           {(history?.invoices ?? []).length === 0 ? (
-            <p className="text-sm muted">No invoices available yet.</p>
+            <p className="text-sm muted">No billing records yet. Your AI workforce billing history will appear here.</p>
           ) : (
             (history?.invoices ?? []).slice(0, 12).map((invoice) => (
               <div key={invoice.id} className="glass-card-soft flex flex-col gap-2 rounded-xl p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -580,7 +582,7 @@ export default function BillingPage() {
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <a href={paymentHelpUrl} target="_blank" rel="noreferrer" className="btn-brand px-4 py-2 text-sm">
-                Activate Plan via WhatsApp
+                Activate AI Workforce via WhatsApp
               </a>
               <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setShowPaymentUpdateModal(false)}>
                 Close

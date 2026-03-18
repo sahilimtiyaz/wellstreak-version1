@@ -501,9 +501,9 @@ export default function SignupPage() {
             <div>
               <p className="text-xs font-semibold tracking-[0.15em] text-blue-300">ONBOARDING</p>
               <h1 className="mt-2 font-[var(--font-space-grotesk)] text-3xl font-bold sm:text-4xl">
-                Create your Well Streak AI workspace
+                Launch your Well Streak AI workspace
               </h1>
-              <p className="mt-2 text-sm muted">Step {currentStepLabel}</p>
+              <p className="mt-2 text-sm muted">Get started in 4 simple steps: Hire - Train - Connect - Go Live</p>
             </div>
             <p className="text-xs muted sm:text-sm">
               Step {currentStepCount} / {totalSteps}
@@ -706,7 +706,7 @@ export default function SignupPage() {
                     placeholder="Coupon Code (optional)"
                   />
                   <p className="text-xs muted">
-                    Use a valid referral code to unlock referral discount on the first paid billing cycle.
+                    Use a valid referral code to unlock a referral discount on your first paid billing cycle.
                   </p>
                   <label className="glass-card-soft flex items-start gap-3 rounded-xl px-3 py-3 text-sm muted">
                     <input
@@ -734,7 +734,7 @@ export default function SignupPage() {
                       checked={form.planType === "trial"}
                       onChange={() => updateForm("planType", "trial")}
                     />
-                    <span className="text-sm sm:text-base">Activate Free Trial - 7 days (No card required)</span>
+                    <span className="text-sm sm:text-base">Activate AI Workforce - 7 days free (No card required)</span>
                   </label>
                   <label className="glass-card-soft flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2">
                     <input
@@ -806,7 +806,7 @@ export default function SignupPage() {
                 className="btn-brand w-full px-4 py-2 text-sm sm:w-auto"
                 disabled={loading}
               >
-                {loading ? "Authenticating..." : "Continue to Company Details"}
+                {loading ? "Setting things up..." : "Proceed to Company Details"}
               </button>
             </div>
           ) : (
@@ -821,7 +821,7 @@ export default function SignupPage() {
               </button>
               {step < detailSteps.length - 1 ? (
                 <button type="button" onClick={() => handleDetailNext()} className="btn-brand w-full px-4 py-2 text-sm sm:w-auto">
-                  Continue
+                  Proceed
                 </button>
               ) : (
                 <button
@@ -830,7 +830,7 @@ export default function SignupPage() {
                   disabled={loading || !form.acceptTerms}
                   className="btn-brand w-full px-4 py-2 text-sm disabled:opacity-50 sm:w-auto"
                 >
-                  {loading ? "Creating..." : "Create Workspace"}
+                  {loading ? "Setting things up..." : "Launch Workspace"}
                 </button>
               )}
             </div>
@@ -844,8 +844,8 @@ export default function SignupPage() {
             title={authCompleted ? "Completing Signup" : "Authenticating Account"}
             subtitle={
               authCompleted
-                ? "Provisioning workspace, profile, and onboarding context."
-                : "Creating secure account and preparing onboarding."
+                ? "Preparing your workspace, profile, and onboarding context."
+                : "Setting up your secure account and onboarding."
             }
             centered
             compact

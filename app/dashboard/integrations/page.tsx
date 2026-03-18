@@ -303,12 +303,12 @@ export default function IntegrationsPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Meta code exchange failed.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setMetaConnecting(false);
       return;
     }
 
-    setStatus("Meta embedded signup completed. Channels connected.");
+    setStatus("Your business channels are connected. Your AI will start handling conversations once connected.");
     await Promise.allSettled([loadIntegrations(headers), loadMetaStatus(headers)]);
     setMetaConnecting(false);
 
@@ -358,7 +358,7 @@ export default function IntegrationsPage() {
 
     const fb = window.FB;
     if (!fb || !sdkReady) {
-      setError("Meta SDK not loaded yet. Please refresh and try again.");
+      setError("Something didn't go as expected. Please refresh and try again.");
       return;
     }
 
@@ -416,7 +416,7 @@ export default function IntegrationsPage() {
       return;
     }
 
-    setStatus("Telegram integration connected and webhook configured.");
+    setStatus("Telegram is connected. Your AI will start handling conversations once connected.");
     await loadIntegrations(headers);
     setWorking(false);
   };
@@ -448,7 +448,7 @@ export default function IntegrationsPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to generate widget token.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setWidgetIssuing(false);
       return;
     }
@@ -465,7 +465,7 @@ export default function IntegrationsPage() {
 
     const token = payload?.data?.token ?? "";
     if (!token) {
-      setError("Widget token generation returned empty token.");
+      setError("Something didn't go as expected. Please try again.");
       setWidgetIssuing(false);
       return;
     }
@@ -480,10 +480,10 @@ export default function IntegrationsPage() {
   const copySnippet = async () => {
     try {
       await navigator.clipboard.writeText(widgetSnippet);
-      setStatus("Widget snippet copied.");
+      setStatus("Widget script copied.");
       setError(null);
     } catch {
-      setError("Failed to copy widget snippet.");
+      setError("Something didn't go as expected. Please try again.");
     }
   };
 
@@ -517,7 +517,7 @@ export default function IntegrationsPage() {
               }
             }}
             onError={() => {
-              setError("Failed to load Meta SDK script.");
+              setError("Something didn't go as expected. Please try again.");
               setSdkReady(false);
             }}
           />
@@ -527,7 +527,7 @@ export default function IntegrationsPage() {
       <section className="grid gap-4 xl:grid-cols-2">
         <article className="glass-card p-4 sm:p-6 xl:col-span-2">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Meta Channels</h2>
-          <p className="mt-2 text-sm muted">Connect WhatsApp + Instagram + Facebook Messenger using one Meta flow.</p>
+          <p className="mt-2 text-sm muted">Connecting your business channels... your AI will start handling conversations once connected.</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -535,7 +535,7 @@ export default function IntegrationsPage() {
               onClick={launchEmbeddedSignup}
               disabled={metaConnecting || !metaAppId || !metaConfigId}
             >
-              {metaConnecting ? "Connecting..." : "Connect Meta Business"}
+              {metaConnecting ? "Connecting your business channels..." : "Add & Activate Meta Business"}
             </button>
             <button
               type="button"
@@ -558,7 +558,7 @@ export default function IntegrationsPage() {
                 <WhatsappIcon className="h-4 w-4" /> WhatsApp
               </p>
               <p className={`mt-1 text-xs ${connectedPlatforms.has("whatsapp") ? "text-emerald-300" : "text-red-300"}`}>
-                {connectedPlatforms.has("whatsapp") ? "Connected" : "Disconnected"}
+                {connectedPlatforms.has("whatsapp") ? "Connected and ready" : "Not active yet"}
               </p>
             </div>
             <div className="glass-card-soft rounded-xl px-3 py-2 text-sm">
@@ -566,7 +566,7 @@ export default function IntegrationsPage() {
                 <InstagramIcon className="h-4 w-4" /> Instagram
               </p>
               <p className={`mt-1 text-xs ${connectedPlatforms.has("instagram") ? "text-emerald-300" : "text-red-300"}`}>
-                {connectedPlatforms.has("instagram") ? "Connected" : "Disconnected"}
+                {connectedPlatforms.has("instagram") ? "Connected and ready" : "Not active yet"}
               </p>
             </div>
             <div className="glass-card-soft rounded-xl px-3 py-2 text-sm">
@@ -574,13 +574,13 @@ export default function IntegrationsPage() {
                 <FacebookIcon className="h-4 w-4" /> Messenger
               </p>
               <p className={`mt-1 text-xs ${connectedPlatforms.has("facebook") ? "text-emerald-300" : "text-red-300"}`}>
-                {connectedPlatforms.has("facebook") ? "Connected" : "Disconnected"}
+                {connectedPlatforms.has("facebook") ? "Connected and ready" : "Not active yet"}
               </p>
             </div>
           </div>
 
           <div className="mt-4 rounded-xl border border-white/15 bg-[#090f1c] p-3 text-xs text-cyan-100">
-            <p><strong>Status:</strong> {metaStatus?.status ?? "pending"}</p>
+            <p><strong>Status:</strong> {metaStatus?.status ?? "preparing connection"}</p>
             <p><strong>Business ID:</strong> {metaStatus?.businessId ?? "—"}</p>
             <p><strong>WABA ID:</strong> {metaStatus?.wabaId ?? "—"}</p>
             <p><strong>Phone Number ID:</strong> {metaStatus?.phoneNumberId ?? "—"}</p>
@@ -606,10 +606,10 @@ export default function IntegrationsPage() {
               placeholder="Telegram bot token"
             />
             <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void testTelegram()} disabled={working}>
-              {working ? "Testing..." : "Test Connection"}
+              {working ? "Connecting your business channels..." : "Add & Activate Connection"}
             </button>
             <p className={`text-xs ${connectedPlatforms.has("telegram") ? "text-emerald-300" : "text-white/60"}`}>
-              {connectedPlatforms.has("telegram") ? "Connected" : "Not connected"}
+              {connectedPlatforms.has("telegram") ? "Connected and ready" : "Not active yet"}
             </p>
           </div>
         </article>
@@ -637,12 +637,12 @@ export default function IntegrationsPage() {
               onClick={() => void issueWidgetToken()}
               disabled={widgetIssuing}
             >
-              {widgetIssuing ? "Generating token..." : "Generate Widget Token"}
+              {widgetIssuing ? "Setting things up..." : "Add & Activate Widget Token"}
             </button>
             {widgetTokenExpiresAt ? (
               <p className="text-xs text-emerald-300">Token valid until: {new Date(widgetTokenExpiresAt).toLocaleString()}</p>
             ) : (
-              <p className="text-xs text-white/60">Generate token after setting your website origin.</p>
+              <p className="text-xs text-white/60">Add your website origin, then activate your widget token.</p>
             )}
           </div>
           <pre className="mt-3 overflow-x-auto rounded-xl border border-white/15 bg-[#090f1c] p-3 text-xs text-cyan-100">{widgetSnippet}</pre>
@@ -663,7 +663,7 @@ export default function IntegrationsPage() {
       {showConnectionDelayModal ? (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#020814]/80 px-4">
           <article className="w-full max-w-lg rounded-2xl border border-white/20 bg-[#0d1a34]/95 p-5 shadow-[0_20px_80px_rgba(4,11,24,0.65)] sm:p-6">
-            <h3 className="font-[var(--font-space-grotesk)] text-2xl font-bold text-white">Connection Delay Notice</h3>
+            <h3 className="font-[var(--font-space-grotesk)] text-2xl font-bold text-white">Connection Notice</h3>
             <p className="mt-3 text-sm leading-relaxed text-slate-200">
               Many businesses are integrating right now.
               <br />
@@ -676,7 +676,7 @@ export default function IntegrationsPage() {
                 Speak With Our Team
               </a>
               <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setShowConnectionDelayModal(false)}>
-                Try Again Later
+                Proceed Later
               </button>
             </div>
           </article>

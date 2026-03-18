@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { SiteHeader } from "@/app/components/site-header";
 import { PLAN_CONFIG } from "@/lib/constants";
 import { formatPrice, inferCurrency } from "@/lib/currency";
@@ -15,6 +16,7 @@ const monthlyPlans: PlanType[] = ["single_monthly", "team_monthly"];
 const yearlyPlans: PlanType[] = ["single_yearly", "team_yearly"];
 
 export default function PricingPage() {
+  const router = useRouter();
   const [billingMode, setBillingMode] = useState<"monthly" | "yearly">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<PlanType | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -87,12 +89,12 @@ export default function PricingPage() {
 
     if (!response.ok) {
       const payload = (await response.json()) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Unable to create payment order.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setLoadingPlan(null);
       return;
     }
 
-    window.location.href = "/payment/succes";
+    router.push("/payment/succes");
   };
 
   return (
@@ -135,7 +137,7 @@ export default function PricingPage() {
               </ul>
 
               <button onClick={() => void startCheckout(plan.id)} disabled={loadingPlan === plan.id} className="btn-brand mt-6 w-full px-4 py-3">
-                {loadingPlan === plan.id ? "Creating order..." : "Select Plan"}
+                {loadingPlan === plan.id ? "Setting things up..." : "Activate AI Workforce"}
               </button>
             </article>
           ))}
@@ -170,7 +172,7 @@ export default function PricingPage() {
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <a href={paymentHelpUrl} target="_blank" rel="noreferrer" className="btn-brand px-4 py-2 text-sm">
-                Activate Plan via WhatsApp
+                Activate AI Workforce via WhatsApp
               </a>
               <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setShowPaymentUpdateModal(false)}>
                 Close

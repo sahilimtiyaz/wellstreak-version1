@@ -302,13 +302,12 @@ export default function HomePage() {
               WELL STREAK AI WORKFORCE
             </p>
             <h1 className="mt-5 font-[var(--font-space-grotesk)] text-3xl font-bold leading-[1.04] sm:text-5xl md:text-6xl">
-              Build a 24/7 AI Workforce
+              Turn Conversations Into Revenue
               <br />
-              That Runs Your Revenue Engine
+              Automatically
             </h1>
             <p className="mt-6 max-w-xl text-base muted sm:text-lg">
-              WellStreak AI transforms operational chaos into structured digital employees that qualify leads, streamline
-              hiring, optimize follow-ups, and reduce inefficiencies without increasing payroll.
+              Hire AI employees that qualify leads, handle support, and follow up 24/7 without hiring staff.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               {isWorkspaceReady ? (
@@ -324,7 +323,7 @@ export default function HomePage() {
                 href={isWorkspaceReady ? (billingRequired ? "/dashboard/billing" : "/chat") : "/pricing"}
                 className="btn-ghost px-5 py-3 font-semibold"
               >
-                {isWorkspaceReady ? (billingRequired ? "Upgrade Plan" : "Open AI Chat") : "View Pricing"}
+                {isWorkspaceReady ? (billingRequired ? "Unlock Full AI Team" : "Open AI Chat") : "View Pricing"}
               </Link>
             </div>
           </div>
@@ -468,7 +467,7 @@ export default function HomePage() {
             <span>Escalation Rules</span>
             <span>24/7 Operations</span>
             <span>Multi-Channel Routing</span>
-            <span>Conversation Analytics</span>
+            <span>Conversation Insights</span>
             <span>Referral Revenue Engine</span>
           </div>
         </section>
@@ -614,7 +613,7 @@ export default function HomePage() {
           <article className="glass-card p-6">
             <p className="text-xs font-semibold tracking-[0.16em] text-blue-300">TRIAL FORM</p>
             <h3 className="mt-3 font-[var(--font-space-grotesk)] text-2xl font-bold sm:text-3xl">Start onboarding in under 5 minutes</h3>
-            <p className="mt-3 muted">Submit your profile and deploy your first AI Employee flow.</p>
+            <p className="mt-3 muted">Start now and launch your first AI Employee workflow in minutes.</p>
           </article>
           <form className="glass-card space-y-4 p-6" onSubmit={submitLeadForm}>
             <input className="input" placeholder="Full Name" value={leadName} onChange={(event) => setLeadName(event.target.value)} />
@@ -626,7 +625,7 @@ export default function HomePage() {
               <option>HR screening automation</option>
             </select>
             <button type="submit" className="btn-brand w-full px-5 py-3" disabled={leadLoading}>
-              {leadLoading ? "Submitting..." : "Request Setup Call"}
+              {leadLoading ? "Setting things up..." : "Start Now"}
             </button>
             {leadStatus ? <p className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{leadStatus}</p> : null}
             {leadError ? <p className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{leadError}</p> : null}

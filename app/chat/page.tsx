@@ -85,7 +85,7 @@ export default function ChatPage() {
       const ctx = await loadClientCompanyContext();
       setContext(ctx);
       if (!ctx?.companyId) {
-        setError("No company context found. Complete signup first.");
+        setError("Something didn't go as expected. Please complete signup first.");
       }
     };
 
@@ -182,7 +182,7 @@ export default function ChatPage() {
     }
 
     if (!selectedAgentId) {
-      setError("Hire and activate at least one AI employee before starting chat.");
+      setError("Add & activate at least one AI employee before starting a conversation.");
       return;
     }
 
@@ -221,7 +221,7 @@ export default function ChatPage() {
 
     const selectedAgent = agents.find((item) => item.id === selectedAgentId);
     if (!selectedAgent) {
-      setError("Selected employee is unavailable. Refresh and try again.");
+      setError("That AI employee is unavailable right now. Please try again.");
       setTyping(false);
       setLoading(false);
       return;
@@ -245,7 +245,7 @@ export default function ChatPage() {
 
     if (!response.ok || !response.body) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to stream AI response.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setTyping(false);
       setLoading(false);
       setAgentStatus("offline");
@@ -320,7 +320,7 @@ export default function ChatPage() {
                 }
               }}
             >
-              {agents.length === 0 ? <option value="">No active employees found</option> : null}
+              {agents.length === 0 ? <option value="">No active AI employees found</option> : null}
               {agents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
                   {agent.displayName} ({agent.roleLabel})
@@ -343,7 +343,7 @@ export default function ChatPage() {
 
           <section className="glass-card flex min-h-[440px] flex-col p-4 sm:min-h-[520px] md:min-h-[640px] lg:col-span-3">
             <div className="chat-scroll flex max-h-[62vh] flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-[#2a3f66] bg-[#081227] p-3">
-              {messages.length === 0 ? <p className="text-sm muted">No messages yet. Start a conversation.</p> : null}
+              {messages.length === 0 ? <p className="text-sm muted">Your AI workforce is ready. Start your first interaction to activate your system.</p> : null}
               {messages.map((message) => (
                 <div
                   key={message.id}
@@ -353,7 +353,7 @@ export default function ChatPage() {
                       : "mr-auto border-[#2b436e] bg-[#101d38]"
                   }`}
                 >
-                  <p>{message.message || (message.sender === "ai" && typing ? "..." : "")}</p>
+                  <p>{message.message || (message.sender === "ai" && typing ? "AI is generating response..." : "")}</p>
                   <p className="mt-1 text-[10px] muted">{new Date(message.created_at).toLocaleTimeString()}</p>
                 </div>
               ))}
@@ -374,11 +374,11 @@ export default function ChatPage() {
                 className="input h-24 sm:flex-1"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask Well Streak AI..."
+                placeholder="Start a conversation... your AI will handle it intelligently."
                 disabled={!hasLiveEmployee}
               />
               <button onClick={() => void sendMessage()} disabled={loading || !hasLiveEmployee} className="btn-brand h-12 w-full px-4 py-2 text-sm sm:h-24 sm:w-28">
-                {loading ? "..." : "Send"}
+                {loading ? "AI is thinking..." : "Start Now"}
               </button>
             </div>
             {!hasLiveEmployee ? (

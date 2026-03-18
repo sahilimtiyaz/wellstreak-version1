@@ -115,10 +115,10 @@ export default function SettingsPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to update company settings.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       return;
     }
-    setStatus("Company settings updated.");
+    setStatus("Company updates applied.");
   };
 
   const inviteTeamMember = async () => {
@@ -140,7 +140,7 @@ export default function SettingsPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to invite team member.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       return;
     }
     const listRes = await fetch("/api/settings/team", { headers });
@@ -148,7 +148,7 @@ export default function SettingsPage() {
       const payload = (await listRes.json()) as { data: TeamMember[] };
       setTeamMembers(payload.data ?? []);
     }
-    setStatus("Team invitation saved.");
+    setStatus("Team access updated.");
     setTeamEmail("");
   };
 
@@ -168,10 +168,10 @@ export default function SettingsPage() {
     });
 
     if (!response.ok) {
-      setError("Failed to update security settings.");
+      setError("Something didn't go as expected. Please try again.");
       return;
     }
-    setStatus("Security settings updated.");
+    setStatus("Security updates applied.");
   };
 
   const changePassword = async () => {
@@ -195,7 +195,7 @@ export default function SettingsPage() {
     }
     const response = await fetch("/api/settings/export", { headers });
     if (!response.ok) {
-      setError("Failed to export workspace data.");
+      setError("Something didn't go as expected. Please try again.");
       return;
     }
     const payload = (await response.json()) as { data: Record<string, unknown> };
@@ -227,10 +227,10 @@ export default function SettingsPage() {
     });
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to disable workspace.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       return;
     }
-    setStatus("Workspace disabled.");
+    setStatus("Workspace access disabled.");
   };
 
   const saveAiModelPreferences = async () => {
@@ -257,33 +257,35 @@ export default function SettingsPage() {
 
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-      setError(payload.error?.message ?? "Failed to update AI model preferences.");
+      setError(payload.error?.message ?? "Something didn't go as expected. Please try again.");
       setAiSaving(false);
       return;
     }
 
-    setStatus("AI model routing preferences saved.");
+    setStatus("AI routing preferences applied.");
     setAiSaving(false);
   };
 
   return (
-    <DashboardShell title="Settings" description="Manage company profile, team members, API/security controls, and account lifecycle.">
+    <DashboardShell title="Settings" description="Manage company profile, team access, AI operations controls, and workspace security.">
       <section className="grid gap-4 lg:grid-cols-2">
         <article className="glass-card p-4 sm:p-6">
-          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Company Info</h2>
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Company Profile</h2>
+          <p className="mt-2 text-sm text-white/70">Built for real business workflows. Keep your workspace identity accurate so AI stays aligned with your business context.</p>
           <div className="mt-3 space-y-2">
             <input className="input" value={companyName} onChange={(event) => setCompanyName(event.target.value)} placeholder="Company name" />
             <input className="input" value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="Industry" />
             <input className="input" value={size} onChange={(event) => setSize(event.target.value)} placeholder="Company size" />
             <input className="input" value={country} onChange={(event) => setCountry(event.target.value)} placeholder="Country" />
             <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void updateCompany()}>
-              Save Company
+              Apply Changes
             </button>
           </div>
         </article>
 
         <article className="glass-card p-4 sm:p-6">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Team Management</h2>
+          <p className="mt-2 text-sm text-white/70">Your data is secure and workspace-isolated. Add the right people to your AI operations system.</p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input className="input sm:flex-1" value={teamEmail} onChange={(event) => setTeamEmail(event.target.value)} placeholder="member@company.com" />
             <select className="input sm:w-40" value={teamRole} onChange={(event) => setTeamRole(event.target.value as "owner" | "admin" | "member")}>
@@ -293,10 +295,10 @@ export default function SettingsPage() {
             </select>
           </div>
           <button type="button" className="btn-brand mt-2 px-4 py-2 text-sm" onClick={() => void inviteTeamMember()}>
-            Invite Member
+            Add & Activate Member
           </button>
           <div className="mt-3 space-y-2">
-            {teamMembers.length === 0 ? <p className="text-sm muted">No team members added yet.</p> : null}
+            {teamMembers.length === 0 ? <p className="text-sm muted">Your AI workforce is ready. Add your first team member to activate collaboration.</p> : null}
             {teamMembers.map((member) => (
               <div key={member.id} className="glass-card-soft rounded-xl px-3 py-2 text-sm">
                 <p className="font-semibold">{member.email}</p>
@@ -309,7 +311,8 @@ export default function SettingsPage() {
 
       <section className="mt-4 grid gap-4 lg:grid-cols-2">
         <article className="glass-card p-4 sm:p-6">
-          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">AI Router Preferences</h2>
+          <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">AI Operations Preferences</h2>
+          <p className="mt-2 text-sm text-white/70">Choose how your AI operations system balances speed, cost, and business intelligence.</p>
           <div className="mt-3 space-y-3">
             <div>
               <label className="mb-1 block text-xs muted">Optimization Strategy</label>
@@ -347,20 +350,21 @@ export default function SettingsPage() {
               </select>
             </div>
             <button type="button" className="btn-brand px-4 py-2 text-sm" onClick={() => void saveAiModelPreferences()} disabled={aiSaving}>
-              {aiSaving ? "Saving..." : "Save AI Preferences"}
+              {aiSaving ? "Setting things up..." : "Apply Changes"}
             </button>
           </div>
         </article>
 
         <article className="glass-card p-4 sm:p-6">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Security</h2>
+          <p className="mt-2 text-sm text-white/70">Your data is secure and workspace-isolated.</p>
           <div className="mt-3 space-y-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={mfaEnabled} onChange={(event) => setMfaEnabled(event.target.checked)} />
-              Enable 2FA toggle for this user
+              Enable 2FA for this user
             </label>
             <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => void updateSecurity()}>
-              Save Security
+              Apply Changes
             </button>
             <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => void changePassword()}>
               Change Password
@@ -370,6 +374,7 @@ export default function SettingsPage() {
 
         <article className="glass-card p-4 sm:p-6">
           <h2 className="font-[var(--font-space-grotesk)] text-xl font-bold">Data & Account</h2>
+          <p className="mt-2 text-sm text-white/70">Export business intelligence, manage workspace access, and keep operations under control.</p>
           <div className="mt-3 space-y-3">
             <button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => void exportData()}>
               Export Workspace Data

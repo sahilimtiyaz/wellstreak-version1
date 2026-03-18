@@ -162,11 +162,12 @@ export default function NewAgentPage() {
   return (
     <DashboardShell
       title="Hire AI Employee"
-      description="Select role, name, channels, and pricing impact. Deployment is instant once hired."
+      description="Create your first AI staff member to start handling conversations."
     >
       <section className="grid gap-4 xl:grid-cols-3">
         <article className="glass-card p-4 sm:p-6 xl:col-span-2">
           <h2 className="font-[var(--font-space-grotesk)] text-2xl font-bold">Employee Configuration</h2>
+          <p className="mt-2 text-sm muted">Built for real business workflows. Launch the right employee and activate your AI operations system instantly.</p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs muted">Role</label>
@@ -248,7 +249,7 @@ export default function NewAgentPage() {
             disabled={loading || contextLoading || trialEmployeeLimitReached}
             className="btn-brand mt-5 px-5 py-3 text-sm"
           >
-            {loading ? "Hiring..." : trialEmployeeLimitReached ? "Trial Limit Reached" : "Hire Employee"}
+            {loading ? "Setting things up..." : trialEmployeeLimitReached ? "Trial Limit Reached" : "Add & Activate Employee"}
           </button>
           {trialEmployeeLimitReached ? (
             <p className="mt-2 text-xs text-amber-300">
