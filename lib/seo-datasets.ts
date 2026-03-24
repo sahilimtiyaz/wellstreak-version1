@@ -280,7 +280,7 @@ function buildIndustryContext(label: string) {
   };
 }
 
-export const INDUSTRIES: IndustryProfile[] = fillToTarget(INDUSTRY_SEEDS, 200, [
+export const INDUSTRIES: IndustryProfile[] = fillToTarget(INDUSTRY_SEEDS, 320, [
   (value) => INDUSTRY_QUALIFIERS.map((qualifier) => `${value} ${qualifier}`),
   (value) => [`${value} teams`, `${value} operations`, `${value} business owners`],
 ]).map((label) => ({
@@ -650,7 +650,7 @@ function buildProblemContext(label: string) {
   };
 }
 
-export const PROBLEMS: ProblemProfile[] = fillToTarget(EXPLICIT_PROBLEMS, 200, [
+export const PROBLEMS: ProblemProfile[] = fillToTarget(EXPLICIT_PROBLEMS, 320, [
   () => PROBLEM_VERBS.flatMap((verb) => PROBLEM_OBJECTS.map((object) => `${verb} ${object}`)),
 ]).map((label) => ({
   label,

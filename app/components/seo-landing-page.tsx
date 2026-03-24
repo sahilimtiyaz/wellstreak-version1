@@ -138,6 +138,15 @@ export function SeoLandingPageView({ page }: { page: SeoLandingPage }) {
                 <Link href="/use-cases" className="text-cyan-200 hover:text-cyan-100">Use Cases</Link>
               </div>
             </section>
+
+            <section className="glass-card p-5">
+              <p className="text-xs font-semibold tracking-[0.12em] text-cyan-200">DISCOVERY HUBS</p>
+              <div className="mt-3 flex flex-col gap-2 text-sm">
+                <Link href="/seo/categories" className="text-cyan-200 hover:text-cyan-100">SEO Categories</Link>
+                <Link href="/seo/latest" className="text-cyan-200 hover:text-cyan-100">Latest Pages</Link>
+                <Link href="/seo/trending" className="text-cyan-200 hover:text-cyan-100">Trending Topics</Link>
+              </div>
+            </section>
           </aside>
         </section>
       </main>

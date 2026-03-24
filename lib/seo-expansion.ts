@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import {
   CHANNELS,
   COMPETITORS,
@@ -21,6 +22,11 @@ export type SeoLandingKind =
   | "problem"
   | "integration"
   | "industry_task"
+  | "industry_lead"
+  | "industry_support"
+  | "role_industry"
+  | "tool_industry"
+  | "process"
   | "channel_task"
   | "integration_task"
   | "competitor_industry"
@@ -145,11 +151,133 @@ function titleCase(value: string) {
     .join(" ");
 }
 
-function pushLandingPage(list: SeoLandingPage[], seen: Set<string>, page: SeoLandingPage) {
-  if (!page.slug || seen.has(page.slug)) {
+type RoleProfile = {
+  label: string;
+  slug: string;
+  objective: string;
+  nextStep: string;
+};
+
+type ToolProfile = {
+  label: string;
+  slug: string;
+  focus: string;
+};
+
+type PageQualityTracker = {
+  seenSlugs: Set<string>;
+  seenHashes: Set<string>;
+  recentTokensByKind: Map<SeoLandingKind, string[][]>;
+};
+
+const ROLE_PROFILES: RoleProfile[] = [
+  {
+    label: "sales",
+    slug: "sales",
+    objective: "qualify intent, surface the right offer, and move the buyer toward a revenue action",
+    nextStep: "book a meeting, confirm buying intent, or route the lead into the next sales stage",
+  },
+  {
+    label: "support",
+    slug: "support",
+    objective: "resolve issues quickly and remove repetitive support pressure from the team",
+    nextStep: "collect the one missing detail, confirm the fix, or escalate with proper context",
+  },
+  {
+    label: "hr",
+    slug: "hr",
+    objective: "screen inbound candidates with structure and collect decision-ready hiring information",
+    nextStep: "shortlist qualified applicants or close the loop professionally",
+  },
+  {
+    label: "assistant",
+    slug: "assistant",
+    objective: "handle operational coordination, handoffs, and high-volume routine communication",
+    nextStep: "confirm the request, trigger the task, or route it to the right teammate",
+  },
+  {
+    label: "automation",
+    slug: "automation",
+    objective: "orchestrate workflow logic between channels, knowledge, and business systems",
+    nextStep: "trigger the next system action with clean operational context",
+  },
+];
+
+const TOOL_TARGETS: ToolProfile[] = [
+  { label: "sales script", slug: "sales-script", focus: "first-response structure and conversion language" },
+  { label: "dm reply", slug: "dm-reply", focus: "short direct replies for social and messaging channels" },
+  { label: "customer support reply", slug: "customer-support-reply", focus: "resolution-first support communication" },
+  { label: "follow-up message", slug: "follow-up-message", focus: "re-engagement and reminder workflows" },
+  { label: "objection handler", slug: "objection-handler", focus: "pricing, timing, and trust objections" },
+];
+
+function createQualityTracker(): PageQualityTracker {
+  return {
+    seenSlugs: new Set<string>(),
+    seenHashes: new Set<string>(),
+    recentTokensByKind: new Map<SeoLandingKind, string[][]>(),
+  };
+}
+
+function normalizeContentTokens(page: SeoLandingPage) {
+  return [
+    page.keyword,
+    page.h1,
+    page.intro,
+    page.workflowBody,
+    page.benefits.join(" "),
+    page.exampleCustomerMessage,
+    page.exampleAiResponse,
+  ]
+    .join(" ")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((token) => token.length > 3);
+}
+
+function jaccardSimilarity(left: string[], right: string[]) {
+  const leftSet = new Set(left);
+  const rightSet = new Set(right);
+  const intersection = Array.from(leftSet).filter((token) => rightSet.has(token)).length;
+  const union = new Set([...leftSet, ...rightSet]).size;
+  return union === 0 ? 0 : intersection / union;
+}
+
+function rememberTokens(tracker: PageQualityTracker, page: SeoLandingPage, tokens: string[]) {
+  const current = tracker.recentTokensByKind.get(page.kind) ?? [];
+  current.push(tokens);
+  if (current.length > 12) {
+    current.shift();
+  }
+  tracker.recentTokensByKind.set(page.kind, current);
+}
+
+function pushLandingPage(list: SeoLandingPage[], tracker: PageQualityTracker, page: SeoLandingPage) {
+  if (!page.slug || tracker.seenSlugs.has(page.slug)) {
     return;
   }
-  seen.add(page.slug);
+  const contentSource = [
+    page.keyword,
+    page.h1,
+    page.intro,
+    page.workflowBody,
+    page.benefits.join("|"),
+    page.exampleCustomerMessage,
+    page.exampleAiResponse,
+  ].join("||");
+  const contentHash = crypto.createHash("sha1").update(contentSource).digest("hex");
+  if (tracker.seenHashes.has(contentHash)) {
+    return;
+  }
+  const tokens = normalizeContentTokens(page);
+  const recentTokens = tracker.recentTokensByKind.get(page.kind) ?? [];
+  if (recentTokens.some((existing) => jaccardSimilarity(existing, tokens) > 0.7)) {
+    return;
+  }
+  tracker.seenSlugs.add(page.slug);
+  tracker.seenHashes.add(contentHash);
+  rememberTokens(tracker, page, tokens);
   list.push(page);
 }
 
@@ -484,7 +612,7 @@ function buildComboPage(
 }
 function buildAllLandingPages() {
   const pages: SeoLandingPage[] = [];
-  const seen = new Set<string>();
+  const seen = createQualityTracker();
 
   INDUSTRIES.forEach((industry) => pushLandingPage(pages, seen, buildIndustryPage(industry)));
   TASKS.forEach((task) => pushLandingPage(pages, seen, buildTaskPage(task)));
@@ -492,9 +620,11 @@ function buildAllLandingPages() {
   COMPETITORS.forEach((competitor) => pushLandingPage(pages, seen, buildCompetitorPage(competitor)));
   PROBLEMS.forEach((problem) => pushLandingPage(pages, seen, buildProblemPage(problem)));
   INTEGRATIONS.forEach((integration) => pushLandingPage(pages, seen, buildIntegrationPage(integration)));
+  INDUSTRIES.forEach((industry) => pushLandingPage(pages, seen, buildIndustryLeadPage(industry)));
+  INDUSTRIES.forEach((industry) => pushLandingPage(pages, seen, buildIndustrySupportPage(industry)));
 
-  INDUSTRIES.slice(0, 200).forEach((industry) => {
-    TASKS.slice(0, 20).forEach((task) => {
+  INDUSTRIES.slice(0, 320).forEach((industry) => {
+    TASKS.slice(0, 90).forEach((task) => {
       pushLandingPage(
         pages,
         seen,
@@ -531,8 +661,8 @@ function buildAllLandingPages() {
     });
   });
 
-  CHANNELS.slice(0, 40).forEach((channel) => {
-    TASKS.slice(0, 25).forEach((task) => {
+  CHANNELS.slice(0, 80).forEach((channel) => {
+    TASKS.slice(0, 50).forEach((task) => {
       pushLandingPage(
         pages,
         seen,
@@ -569,8 +699,8 @@ function buildAllLandingPages() {
     });
   });
 
-  INTEGRATIONS.slice(0, 75).forEach((integration) => {
-    TASKS.slice(0, 20).forEach((task) => {
+  INTEGRATIONS.slice(0, 100).forEach((integration) => {
+    TASKS.slice(0, 40).forEach((task) => {
       pushLandingPage(
         pages,
         seen,
@@ -608,7 +738,7 @@ function buildAllLandingPages() {
   });
 
   COMPETITORS.slice(0, 100).forEach((competitor) => {
-    INDUSTRIES.slice(0, 10).forEach((industry) => {
+    INDUSTRIES.slice(0, 20).forEach((industry) => {
       pushLandingPage(
         pages,
         seen,
@@ -645,8 +775,8 @@ function buildAllLandingPages() {
     });
   });
 
-  PROBLEMS.slice(0, 100).forEach((problem) => {
-    INDUSTRIES.slice(0, 15).forEach((industry) => {
+  PROBLEMS.slice(0, 200).forEach((problem) => {
+    INDUSTRIES.slice(0, 30).forEach((industry) => {
       pushLandingPage(
         pages,
         seen,
@@ -683,8 +813,8 @@ function buildAllLandingPages() {
     });
   });
 
-  INTEGRATIONS.slice(0, 50).forEach((integration) => {
-    INDUSTRIES.slice(0, 20).forEach((industry) => {
+  INTEGRATIONS.slice(0, 70).forEach((integration) => {
+    INDUSTRIES.slice(0, 40).forEach((industry) => {
       pushLandingPage(
         pages,
         seen,
@@ -721,6 +851,22 @@ function buildAllLandingPages() {
     });
   });
 
+  ROLE_PROFILES.forEach((role) => {
+    INDUSTRIES.slice(0, 320).forEach((industry) => {
+      pushLandingPage(pages, seen, buildRoleIndustryPage(role, industry));
+    });
+  });
+
+  TOOL_TARGETS.forEach((tool) => {
+    INDUSTRIES.slice(0, 320).forEach((industry) => {
+      pushLandingPage(pages, seen, buildToolIndustryPage(tool, industry));
+    });
+  });
+
+  PROBLEMS.slice(0, 250).forEach((process) => {
+    pushLandingPage(pages, seen, buildProcessPage(process));
+  });
+
   return pages;
 }
 const ALL_SEO_LANDING_PAGES = buildAllLandingPages();
@@ -737,12 +883,20 @@ function buildKeywordUniverse() {
 
   INDUSTRIES.forEach((industry) => {
     push(`AI for ${industry.label}`);
+    push(`${industry.label} lead automation`);
+    push(`${industry.label} customer support ai`);
     TASKS.slice(0, 60).forEach((task) => {
       push(`AI ${task.label} automation for ${industry.label}`);
       push(`${industry.label} ${task.label} automation`);
     });
     COMPETITORS.slice(0, 40).forEach((competitor) => {
       push(`${competitor.label} alternative for ${industry.label}`);
+    });
+    ROLE_PROFILES.forEach((role) => {
+      push(`AI ${role.label} for ${industry.label}`);
+    });
+    TOOL_TARGETS.forEach((tool) => {
+      push(`best AI ${tool.label} for ${industry.label}`);
     });
   });
 
@@ -758,6 +912,7 @@ function buildKeywordUniverse() {
 
   PROBLEMS.forEach((problem) => {
     push(`how to ${problem.label}`);
+    push(`automate ${problem.label} with ai`);
     INDUSTRIES.slice(0, 60).forEach((industry) => {
       push(`how to ${problem.label} for ${industry.label}`);
     });
@@ -784,6 +939,166 @@ export function getSeoExpansionStats() {
   };
 }
 
+function buildIndustryLeadPage(industry: IndustryProfile): SeoLandingPage {
+  return buildComboPage(
+    `${industry.slug}-lead-automation`,
+    "industry_lead",
+    `${industry.label} lead automation`,
+    `${titleCase(industry.label)} lead automation works best when the conversation flow is built around ${industry.workflow}. WellStreak AI helps teams respond faster, qualify interest correctly, and keep every lead moving toward a business outcome.`,
+    `${titleCase(industry.label)} lead workflow`,
+    `In ${industry.label}, missed lead follow-up usually happens because replies, qualification, and next actions are spread across channels. WellStreak AI puts that lead motion into one operating workflow so the right question and next step happen without delay.`,
+    [
+      `Reduce missed leads in ${industry.label}`,
+      "Qualify intent with one focused question at a time",
+      `Move more conversations toward ${industry.benefit}`,
+    ],
+    `We need faster lead handling for our ${industry.label} business.`,
+    "Sure. Which lead source matters most right now: website, WhatsApp, or Instagram?",
+    [
+      {
+        question: `Why use lead automation for ${industry.label}?`,
+        answer: `Because ${industry.label} teams usually lose momentum when high-intent inquiries wait too long for a structured next step.`,
+      },
+      {
+        question: `What should ${industry.label} teams automate first?`,
+        answer: "Start with first response, basic qualification, and follow-up scheduling for the highest-volume lead source.",
+      },
+    ],
+    [`ai-for-${industry.slug}`, `ai-${TASKS[0]!.slug}-automation`, `${CHANNELS[0]!.slug}-ai-automation`],
+    `Deploy a lead engine for ${industry.label}`,
+    `Use WellStreak AI to turn inbound demand into a structured lead workflow built for ${industry.label}.`,
+    "Industry lead automation page",
+  );
+}
+
+function buildIndustrySupportPage(industry: IndustryProfile): SeoLandingPage {
+  return buildComboPage(
+    `${industry.slug}-customer-support-ai`,
+    "industry_support",
+    `${industry.label} customer support ai`,
+    `${titleCase(industry.label)} customer support AI helps teams standardize support conversations while protecting response quality, escalation logic, and channel speed.`,
+    `${titleCase(industry.label)} support workflow`,
+    `When support teams in ${industry.label} handle the same issues repeatedly, service quality starts to depend on individual response habits. WellStreak AI keeps the workflow structured, asks for one missing detail, and routes only the edge cases that need a human.`,
+    [
+      `Improve support consistency in ${industry.label}`,
+      "Reduce repetitive front-line support workload",
+      "Preserve escalation quality with business context",
+    ],
+    `We need faster customer support for our ${industry.label} operations.`,
+    "Understood. Which support request type creates the most delay today?",
+    [
+      {
+        question: `What does customer support AI do for ${industry.label}?`,
+        answer: "It handles repetitive support conversations, collects the next required detail, and routes complex issues with better context.",
+      },
+      {
+        question: `Can AI reduce support load for ${industry.label} teams?`,
+        answer: "Yes, especially when repetitive questions, booking issues, and status requests are draining front-line capacity.",
+      },
+    ],
+    [`ai-for-${industry.slug}`, `ai-${TASKS[2]!.slug}-automation`, `${CHANNELS[1]!.slug}-ai-automation`],
+    `Launch support workflows for ${industry.label}`,
+    `Use WellStreak AI to deliver faster customer support with structured escalation logic for ${industry.label}.`,
+    "Industry customer support page",
+  );
+}
+
+function buildRoleIndustryPage(role: RoleProfile, industry: IndustryProfile): SeoLandingPage {
+  return buildComboPage(
+    `ai-${role.slug}-for-${industry.slug}`,
+    "role_industry",
+    `ai ${role.label} for ${industry.label}`,
+    `AI ${role.label} for ${industry.label} should behave like an operator inside the business, not a generic chatbot. WellStreak AI aligns the role to ${industry.workflow} so each conversation moves toward the next useful action.`,
+    `${titleCase(role.label)} workflow for ${titleCase(industry.label)}`,
+    `${titleCase(role.label)} teams in ${industry.label} need a system that can ${role.objective}. That only works when the conversation logic follows the realities of ${industry.workflow} instead of generic prompts.`,
+    [
+      `${titleCase(role.label)} workflows adapted to ${industry.label}`,
+      `Move the conversation toward ${role.nextStep}`,
+      "Keep role behavior consistent across every channel",
+    ],
+    `How would AI ${role.label} help our ${industry.label} business?`,
+    `It can help. Which ${industry.label} workflow do you want the ${role.label} role to improve first?`,
+    [
+      {
+        question: `Why use AI ${role.label} for ${industry.label}?`,
+        answer: `Because ${industry.label} teams need role-specific logic that can keep pace with real operational workflow pressure.`,
+      },
+      {
+        question: `What makes AI ${role.label} work better in ${industry.label}?`,
+        answer: "Industry knowledge, short focused replies, and a workflow that always moves to the next business action.",
+      },
+    ],
+    [`ai-for-${industry.slug}`, `${industry.slug}-lead-automation`, `${industry.slug}-customer-support-ai`],
+    `Deploy an AI ${role.label} workflow for ${industry.label}`,
+    `Use WellStreak AI to launch role-specific AI employees tuned to how ${industry.label} teams actually operate.`,
+    "Role and industry page",
+  );
+}
+
+function buildToolIndustryPage(tool: ToolProfile, industry: IndustryProfile): SeoLandingPage {
+  return buildComboPage(
+    `best-ai-${tool.slug}-for-${industry.slug}`,
+    "tool_industry",
+    `best ai ${tool.label} for ${industry.label}`,
+    `The best AI ${tool.label} for ${industry.label} should reflect the way ${industry.workflow} actually works. WellStreak AI combines tool-style output with live role behavior so teams can move from content generation into real operations.`,
+    `${titleCase(tool.label)} workflow for ${titleCase(industry.label)}`,
+    `${titleCase(industry.label)} teams rarely need a standalone generator. They need a system that uses ${tool.focus} inside the real conversation flow and turns that output into a measurable next action.`,
+    [
+      `Apply ${tool.focus} to ${industry.label} workflows`,
+      "Move from generated content into live operational execution",
+      "Keep responses aligned with channel, role, and business objective",
+    ],
+    `What is the best AI ${tool.label} for our ${industry.label} team?`,
+    `The best option depends on which ${industry.label} workflow you want to improve first. What is the main outcome?`,
+    [
+      {
+        question: `What makes the best AI ${tool.label} for ${industry.label}?`,
+        answer: "It should connect generated output to the actual sales, support, or follow-up workflow instead of producing isolated text.",
+      },
+      {
+        question: `Can WellStreak AI replace single-purpose generators?`,
+        answer: "Yes, because it combines generator-style output with live AI employee execution across business channels.",
+      },
+    ],
+    [`ai-for-${industry.slug}`, `ai-${TASKS[4]!.slug}-automation`, `${CHANNELS[2]!.slug}-ai-automation`],
+    `Turn ${tool.label} output into an operating workflow`,
+    `Use WellStreak AI to move beyond one-off generators and deploy the workflow your ${industry.label} team actually needs.`,
+    "Tool and industry page",
+  );
+}
+
+function buildProcessPage(process: ProblemProfile): SeoLandingPage {
+  return buildComboPage(
+    `automate-${process.slug}-with-ai`,
+    "process",
+    `automate ${process.label} with ai`,
+    `If you want to automate ${process.label} with AI, the priority is not writing one clever reply. The priority is defining a workflow that can detect intent, ask one useful question, and move the conversation to the next operational action.`,
+    `How to automate ${process.label} with AI`,
+    `${process.pain} ${process.fix}`,
+    [
+      `Standardize how teams automate ${process.label}`,
+      "Reduce manual decision delays in repetitive message workflows",
+      "Connect customer intent with the next business action",
+    ],
+    `We want to automate ${process.label} with AI.`,
+    "That makes sense. Which message source is creating the most manual work right now?",
+    [
+      {
+        question: `What is the first step to automate ${process.label} with AI?`,
+        answer: "Start with the most repetitive message type and define the single best next action the AI should trigger every time.",
+      },
+      {
+        question: `Can WellStreak AI automate ${process.label} across channels?`,
+        answer: "Yes. The same workflow logic can run across WhatsApp, Instagram, Messenger, and website chat when the business rules are clear.",
+      },
+    ],
+    [`how-to-${process.slug}`, `ai-${TASKS[5]!.slug}-automation`, `${CHANNELS[3]!.slug}-ai-automation`],
+    `Automate ${process.label} with a structured workflow`,
+    `Use WellStreak AI to automate ${process.label} with role-based logic, internal knowledge, and business-safe routing.`,
+    "Process automation page",
+  );
+}
+
 export function getKeywordUniverse() {
   return KEYWORD_UNIVERSE;
 }
@@ -794,6 +1109,27 @@ export function getSeoLandingPage(slug: string) {
 
 export function getAllSeoLandingPages() {
   return ALL_SEO_LANDING_PAGES;
+}
+
+export function getSeoPagesByKind(kind: SeoLandingKind) {
+  return ALL_SEO_LANDING_PAGES.filter((page) => page.kind === kind);
+}
+
+export function getLatestSeoLandingPages(limit = 40) {
+  return ALL_SEO_LANDING_PAGES.slice(-limit).reverse();
+}
+
+export function getTrendingSeoLandingPages(limit = 40) {
+  const highIntentKinds: SeoLandingKind[] = [
+    "industry_task",
+    "role_industry",
+    "tool_industry",
+    "industry_lead",
+    "industry_support",
+    "process",
+    "competitor_industry",
+  ];
+  return ALL_SEO_LANDING_PAGES.filter((page) => highIntentKinds.includes(page.kind)).slice(0, limit);
 }
 
 export function getSeoLandingSlugs() {
